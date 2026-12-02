@@ -57,6 +57,7 @@ interface ConfigFinanceiraState {
   taxa_pix_pct: number;
   taxa_dinheiro_pct: number;
   taxa_debito_pct: number;
+  custo_hora_homem_padrao: number;
   alerta_vencimento_dias: number;
 }
 
@@ -95,6 +96,7 @@ export function RkwWorkspaceView() {
     taxa_pix_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_pix_pct,
     taxa_dinheiro_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_dinheiro_pct,
     taxa_debito_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_debito_pct,
+    custo_hora_homem_padrao: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.custo_hora_homem_padrao,
     alerta_vencimento_dias: 3,
   });
 
@@ -125,6 +127,7 @@ export function RkwWorkspaceView() {
         taxa_dinheiro_pct: data.configFinanceira.taxa_dinheiro_pct,
         taxa_debito_pct: data.configFinanceira.taxa_debito_pct,
         alerta_vencimento_dias: data.configFinanceira.alerta_vencimento_dias ?? 3,
+        custo_hora_homem_padrao: data.configFinanceira.custo_hora_homem_padrao ?? 35,
       });
     }
   }, []);
@@ -1004,7 +1007,14 @@ export function RkwWorkspaceView() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-7">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-8">
+          <NumericField
+            label={t("Hora-Homem Padrão (R$/h)")}
+            value={configFin.custo_hora_homem_padrao}
+            step={1}
+            min={0}
+            onValueChange={(v) => setConfigFin({ ...configFin, custo_hora_homem_padrao: v })}
+          />
           <PercentField
             label={t("Margem Padrão")}
             value={configFin.margem_lucro_padrao_pct}

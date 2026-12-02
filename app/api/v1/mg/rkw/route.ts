@@ -35,6 +35,7 @@ const ConfigFinanceiraPatchSchema = z.object({
   taxa_dinheiro_pct: z.number().finite().min(0).max(30).optional(),
   taxa_debito_pct: z.number().finite().min(0).max(30).optional(),
   taxas_credito_parcelas_json: z.record(z.string(), z.number().finite().min(0).max(40)).optional(),
+  custo_hora_homem_padrao: z.number().finite().min(0).max(5000).optional(),
   alerta_vencimento_dias: z.number().int().min(0).max(60).optional(),
 });
 
@@ -251,6 +252,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           taxa_dinheiro_pct: p.taxa_dinheiro_pct,
           taxa_debito_pct: p.taxa_debito_pct,
           taxas_credito_parcelas_json: creditMap,
+          custo_hora_homem_padrao: p.custo_hora_homem_padrao,
           alerta_vencimento_dias: p.alerta_vencimento_dias,
         });
         void audit({

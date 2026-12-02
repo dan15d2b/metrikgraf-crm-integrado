@@ -12,6 +12,11 @@
 @source "../lib";
 @source "../hooks";
 
+/* Oculta o cabeçalho redundante (h1 + subtítulo) das páginas internas mantendo o espaço limpo */
+.app-hide-page-headers > div > header:first-child:has(> h1) {
+  display: none;
+}
+
 /* Escuro por atributo, não por classe. Equivale ao `darkMode: ["class",
    "[data-theme='dark']"]` do v3: a forma de duas casas do v3 NÃO acumula com
    `.dark` — ela SUBSTITUI o seletor padrão, e o produto inteiro liga o tema

@@ -116,8 +116,8 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
         <main
           className={
             noInbox
-              ? "flex-1 overflow-hidden p-0 pb-[var(--rodape-ocupado,0px)] md:pb-0"
-              : "flex-1 overflow-auto p-4 pb-area-segura sm:p-6"
+              ? "app-hide-page-headers flex-1 overflow-hidden p-0 pb-[var(--rodape-ocupado,0px)] md:pb-0"
+              : "app-hide-page-headers flex-1 overflow-auto p-4 pb-area-segura sm:p-6"
           }
           style={estiloDaReserva(ocupacaoDoRodape)}
           data-rodape-ocupado={ocupacaoDoRodape}

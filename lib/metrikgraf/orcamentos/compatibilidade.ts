@@ -9,7 +9,7 @@
  * - Painéis e controles específicos (páginas, metalon, banner, lona, adesivo, editorial, fita)
  */
 
-import { resolveMachineFamily } from "@/lib/metrikgraf/catalog/categories";
+import { inferMachineGroup, resolveMachineFamily } from "@/lib/metrikgraf/catalog/categories";
 
 export type MotorOrcamentoId =
   | "impressos"
@@ -403,24 +403,45 @@ export function filtrarSubstratosCompativeis<
 }
 
 /**
- * Filtra máquinas compatíveis com a regra do Tipo de Orçamento e formato do substrato.
+ * Filtra máquinas de impressão/corte compatíveis com a regra do Tipo de Orçamento e formato do substrato.
+ * Equipamentos exclusivos de acabamento/pós-impressão (Coladeira, Corte e Vinco, Wire-o, Guilhotina, etc.)
+ * nunca aparecem como máquina de impressão.
  */
 export function filtrarMaquinasCompativeis<
-  T extends { categoria: string; tipo_alimentacao?: string; nome: string },
+  T extends {
+    categoria: string;
+    tipo_alimentacao?: string;
+    nome: string;
+    grupo_maquina?: string | null;
+    tipos_midia_json?: string[] | null;
+  },
 >(machines: T[], regra: RegraCompatibilidadeTipo, formatoSubstratoAtivo?: string | null): T[] {
-  const match = machines.filter((m) => {
+  const nonFinishing = machines.filter((m) => {
+    const grupo = m.grupo_maquina || inferMachineGroup(m.categoria);
+    return grupo !== "acabamento";
+  });
+  const basePool = nonFinishing.length > 0 ? nonFinishing : machines;
+
+  const match = basePool.filter((m) => {
     const fam: string = resolveMachineFamily(m.categoria);
     const alim = (m.tipo_alimentacao ?? "").toLowerCase();
+    const midias = Array.isArray(m.tipos_midia_json) ? m.tipos_midia_json.filter(Boolean) : [];
 
-    if (regra.segmento === "grafica_folha" || formatoSubstratoAtivo === "folha") {
-      if (alim.includes("bobina") || fam === "grande_formato" || fam === "plotter_recorte" || fam === "router_cnc") {
+    if (formatoSubstratoAtivo && midias.length > 0) {
+      if (!midias.includes(formatoSubstratoAtivo)) {
         return false;
       }
-      return true;
+    }
+
+    if (regra.segmento === "grafica_folha" || formatoSubstratoAtivo === "folha") {
+      if (alim.includes("bobina") || fam === "grande_formato" || fam === "plotter_recorte" || fam === "router_cnc" || fam === "laser") {
+        return false;
+      }
+      return fam === "digital_folha" || fam === "offset" || midias.includes("folha");
     }
 
     if (regra.segmento === "comunicacao_visual_bobina" || formatoSubstratoAtivo === "bobina") {
-      return fam === "grande_formato" || fam === "plotter_recorte" || alim.includes("bobina");
+      return fam === "grande_formato" || fam === "plotter_recorte" || alim.includes("bobina") || midias.includes("bobina");
     }
 
     if (regra.segmento === "rigidos_cnc" || formatoSubstratoAtivo === "chapa") {
@@ -430,12 +451,13 @@ export function filtrarMaquinasCompativeis<
         fam === "uv_flatbed" ||
         fam === "laser" ||
         alim.includes("chapa") ||
-        alim.includes("mesa")
+        alim.includes("mesa") ||
+        midias.includes("chapa")
       );
     }
 
     return regra.familiasMaquina.includes(fam);
   });
 
-  return match.length > 0 ? match : machines;
+  return match.length > 0 ? match : basePool;
 }

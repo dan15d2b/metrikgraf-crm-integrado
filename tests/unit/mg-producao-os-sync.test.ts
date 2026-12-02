@@ -1084,6 +1084,7 @@ describe("Task 6 — Produção Unificada, Imposição A4, Baixa Idempotente e S
           margem_lucro_padrao_pct: 0,
           margem_minima_alerta_pct: 0,
           impostos_padrao_pct: 0,
+          custo_hora_homem_padrao: 35,
           ...body.data.taxasPagamento,
         },
         onSubmit: vi.fn(),

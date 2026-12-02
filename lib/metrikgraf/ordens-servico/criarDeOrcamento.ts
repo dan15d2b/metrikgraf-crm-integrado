@@ -108,7 +108,11 @@ function buildSnapshotProducao(
       const wCm = Math.max(0.5, Number(pl.larguraCm ?? pl.largura_cm ?? 21));
       const hCm = Math.max(0.5, Number(pl.alturaCm ?? pl.altura_cm ?? 29.7));
       const sangriaCm = Math.max(0, sangriaMm / 10);
-      const maqNome = String(pl.maquinaNome ?? pl.maquina_nome ?? "Máquina de Produção");
+      const maqNomeBase = String(pl.maquinaNome ?? pl.maquina_nome ?? "Máquina de Produção");
+      const perfilLabel = typeof pl.perfilVelocidadeLabel === "string" && pl.perfilVelocidadeLabel.trim()
+        ? pl.perfilVelocidadeLabel.trim()
+        : null;
+      const maqNome = perfilLabel ? `${maqNomeBase} (${perfilLabel})` : maqNomeBase;
       const subNome = String(pl.substratoNome ?? pl.substrato_nome ?? "Substrato não especificado");
 
       planosSnapshot.push({

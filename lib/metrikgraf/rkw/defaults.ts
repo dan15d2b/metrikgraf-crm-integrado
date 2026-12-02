@@ -194,42 +194,7 @@ export const DEFAULT_RKW_DESPESAS_SEED: Array<{
   criterio_rateio: CriterioRateioRkw;
   ratear_entre_produtivos: boolean;
 }> = [
-  {
-    id: "00000000-0000-4000-8000-000000000201",
-    centroCodigo: "CC-DIG",
-    categoria: "Salários e Encargos",
-    descricao: "Equipe Impressão Digital",
-    valor_mensal: 5100,
-    criterio_rateio: "direto_cc",
-    ratear_entre_produtivos: false,
-  },
-  {
-    id: "00000000-0000-4000-8000-000000000202",
-    centroCodigo: "CC-PLT",
-    categoria: "Salários e Encargos",
-    descricao: "Operadores Plotter Grande Formato",
-    valor_mensal: 4200,
-    criterio_rateio: "direto_cc",
-    ratear_entre_produtivos: false,
-  },
-  {
-    id: "00000000-0000-4000-8000-000000000203",
-    centroCodigo: "CC-CNC",
-    categoria: "Salários e Encargos",
-    descricao: "Operador CNC / Laser & Serralheria",
-    valor_mensal: 3900,
-    criterio_rateio: "direto_cc",
-    ratear_entre_produtivos: false,
-  },
-  {
-    id: "00000000-0000-4000-8000-000000000204",
-    centroCodigo: "CC-ACB",
-    categoria: "Salários e Encargos",
-    descricao: "Equipe Corte, Refile & Acabamento",
-    valor_mensal: 2950,
-    criterio_rateio: "direto_cc",
-    ratear_entre_produtivos: false,
-  },
+  // RKW não inclui operadores diretos (custo de operador entra via Hora-Homem padrão da empresa).
   {
     id: "00000000-0000-4000-8000-000000000205",
     centroCodigo: "CC-ADM",

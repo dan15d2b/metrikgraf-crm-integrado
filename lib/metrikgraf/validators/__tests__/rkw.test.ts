@@ -73,11 +73,11 @@ describe("Validadores & Modelo Base RKW (Passo 3)", () => {
   it("calcula o estado inicial RKW completo (centros, rateios, depreciação e override)", () => {
     const local = buildInitialRkwLocalState();
     expect(local.centros.length).toBe(5);
-    expect(local.despesas.length).toBe(10);
+    expect(local.despesas.length).toBe(6);
     expect(local.maquinas.length).toBe(4);
 
     const calc = computeRkwState(local.centros, local.despesas, local.maquinas);
-    expect(calc.totalDespesasMensais).toBe(35450);
+    expect(calc.totalDespesasMensais).toBe(19300);
     expect(calc.totalHorasEfetivasProdutivas).toBe(640);
     expect(calc.custoHoraMedioParque).toBeGreaterThan(0);
 

@@ -78413,3 +78413,21 @@ grant select, insert, update, delete on table public.arte_provas to authenticate
 grant all on table public.arte_provas to service_role;
 
 notify pgrst, 'reload schema';
+
+
+-- ---------------------------------------------------------------------------
+-- 9266: Hora-Homem padrao e produtividade em maquinas e acabamentos
+-- ---------------------------------------------------------------------------
+alter table public.mg_config_financeira
+  add column if not exists custo_hora_homem_padrao numeric(12,2) not null default 35.00;
+
+alter table public.mg_maquinas
+  add column if not exists grupo_maquina text not null default 'impressao',
+  add column if not exists tipos_midia_json jsonb not null default '[]'::jsonb,
+  add column if not exists perfis_velocidade_json jsonb not null default '[]'::jsonb,
+  add column if not exists operador_tempo_integral boolean not null default true;
+
+alter table public.mg_acabamentos
+  add column if not exists exige_operador boolean not null default true;
+
+notify pgrst, 'reload schema';

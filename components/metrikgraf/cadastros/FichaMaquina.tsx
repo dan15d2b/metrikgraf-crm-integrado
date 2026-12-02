@@ -6,7 +6,10 @@ import { ArrowUpRight, Calculator, RefreshCw } from "lucide-react";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { useT } from "@/hooks/i18n/useT";
 import {
+  buildDefaultSpeedProfiles,
   calcularDepreciacaoHora,
+  inferDefaultMediaTypes,
+  inferMachineGroup,
   MACHINE_FAMILIES,
   resolveMachineFamily,
   type MachineFamilyId,
@@ -101,6 +104,13 @@ export function FichaMaquina({
     onChange({
       ...machine,
       categoria: nextFam,
+      grupo_maquina: inferMachineGroup(nextFam),
+      tipos_midia_json: inferDefaultMediaTypes(template.tipo_alimentacao, nextFam),
+      perfis_velocidade_json: buildDefaultSpeedProfiles({
+        familia: nextFam,
+        velocidadeNominal: template.velocidade_nominal,
+        unidadeVelocidade: template.unidade_velocidade,
+      }),
       tipo_alimentacao: template.tipo_alimentacao,
       unidade_velocidade: template.unidade_velocidade,
       cores_suportadas_json: template.cores_suportadas_json,
@@ -207,6 +217,53 @@ export function FichaMaquina({
               { value: "corte_cnc", label: t("Mesa CNC / Laser") },
             ]}
           />
+          <SelectField
+            label={t("Grupo do Equipamento")}
+            value={machine.grupo_maquina ?? inferMachineGroup(machine.categoria)}
+            onChange={(val) =>
+              onChange({
+                ...machine,
+                grupo_maquina: val as "impressao" | "acabamento" | "corte_cnc",
+              })
+            }
+            options={[
+              { value: "impressao", label: t("Máquina de Impressão (Aparece nos Orçamentos)") },
+              { value: "acabamento", label: t("Acabamento & Pós-impressão (Somente em Acabamentos)") },
+              { value: "corte_cnc", label: t("Corte CNC / Laser / Recorte") },
+            ]}
+          />
+          <FieldShell label={t("Mídias Compatíveis")}>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {[
+                { id: "folha", label: t("Folha / Papel") },
+                { id: "bobina", label: t("Bobina / Rolo") },
+                { id: "chapa", label: t("Chapa Rígida") },
+              ].map((midia) => {
+                const atuais = machine.tipos_midia_json ?? [];
+                const active = atuais.includes(midia.id);
+                return (
+                  <button
+                    key={midia.id}
+                    type="button"
+                    onClick={() => {
+                      const next = active
+                        ? atuais.filter((m) => m !== midia.id)
+                        : [...atuais, midia.id];
+                      onChange({ ...machine, tipos_midia_json: next });
+                    }}
+                    className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition"
+                    style={{
+                      borderColor: active ? "var(--crm-accent)" : "var(--crm-border)",
+                      backgroundColor: active ? "var(--crm-accent-soft)" : "var(--crm-surface-muted)",
+                      color: active ? "var(--crm-accent)" : "var(--crm-text-muted)",
+                    }}
+                  >
+                    {midia.label}
+                  </button>
+                );
+              })}
+            </div>
+          </FieldShell>
           <TextField
             label={t("Fabricante")}
             value={machine.fabricante ?? ""}
@@ -669,13 +726,128 @@ export function FichaMaquina({
             step={5}
             integer
             value={eficienciaPct}
-            onValueChange={(pct) =>
+              onValueChange={(pct) =>
               onChange({
                 ...machine,
                 fator_eficiencia: Math.max(0.1, Math.min(1, Math.round(pct) / 100)),
               })
             }
           />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4" style={{ borderColor: "var(--crm-border)" }}>
+          <CheckboxField
+            label={t("Operador acompanha em tempo integral (soma Hora-Homem durante toda a produção; se desmarcado, soma só no Setup)")}
+            checked={machine.operador_tempo_integral ?? true}
+            onChange={(checked) => onChange({ ...machine, operador_tempo_integral: checked })}
+          />
+        </div>
+
+        <div className="mt-4 space-y-2.5 border-t pt-4" style={{ borderColor: "var(--crm-border)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold" style={{ color: "var(--crm-text)" }}>
+                {t("Perfis de Velocidade / Qualidade (ex.: 720 DPI vs 1080 DPI, Papel Leve vs Grosso)")}
+              </p>
+              <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                {t("Permite escolher o nível de impressão no orçamento e registrar na O.S.")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const list = machine.perfis_velocidade_json ?? [];
+                onChange({
+                  ...machine,
+                  perfis_velocidade_json: [
+                    ...list,
+                    {
+                      id: `perfil_${Date.now().toString(36)}`,
+                      label: list.length === 0 ? "Rápido (720 DPI)" : `Modo ${list.length + 1}`,
+                      velocidade_nominal: machine.velocidade_nominal,
+                      unidade_velocidade: machine.unidade_velocidade,
+                      padrao: list.length === 0,
+                    },
+                  ],
+                });
+              }}
+              className="rounded-lg border px-2.5 py-1.5 text-xs font-bold"
+              style={{
+                borderColor: "var(--crm-accent)",
+                backgroundColor: "var(--crm-accent-soft)",
+                color: "var(--crm-accent)",
+              }}
+            >
+              + {t("Adicionar Perfil")}
+            </button>
+          </div>
+
+          {(machine.perfis_velocidade_json ?? []).length > 0 && (
+            <div className="space-y-2">
+              {(machine.perfis_velocidade_json ?? []).map((perf, idx) => (
+                <div
+                  key={perf.id}
+                  className="grid grid-cols-1 items-center gap-2 rounded-xl border p-2.5 sm:grid-cols-12"
+                  style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface-muted)" }}
+                >
+                  <div className="sm:col-span-6">
+                    <input
+                      type="text"
+                      value={perf.label}
+                      onChange={(e) => {
+                        const next = [...(machine.perfis_velocidade_json ?? [])];
+                        next[idx] = { ...perf, label: e.target.value };
+                        onChange({ ...machine, perfis_velocidade_json: next });
+                      }}
+                      placeholder={t("Ex.: 720 DPI (4 passadas)")}
+                      className="h-9 w-full rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
+                      style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface)" }}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <NumericField
+                      label=""
+                      value={perf.velocidade_nominal}
+                      min={0.1}
+                      onValueChange={(v) => {
+                        const next = [...(machine.perfis_velocidade_json ?? [])];
+                        next[idx] = { ...perf, velocidade_nominal: v };
+                        onChange({ ...machine, perfis_velocidade_json: next });
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold">
+                      <input
+                        type="radio"
+                        name={`padrao-${machine.id}`}
+                        checked={Boolean(perf.padrao)}
+                        onChange={() => {
+                          const next = (machine.perfis_velocidade_json ?? []).map((p, i) => ({
+                            ...p,
+                            padrao: i === idx,
+                          }));
+                          onChange({ ...machine, perfis_velocidade_json: next });
+                        }}
+                      />
+                      {t("Padrão")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = (machine.perfis_velocidade_json ?? []).filter((_, i) => i !== idx);
+                        onChange({ ...machine, perfis_velocidade_json: next });
+                      }}
+                      className="rounded px-2 py-1 text-xs font-bold"
+                      style={{ color: "var(--crm-coral-fg)" }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </SectionCard>
 

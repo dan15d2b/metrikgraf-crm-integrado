@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   calcularDepreciacaoHora,
+  inferDefaultMediaTypes,
+  inferMachineGroup,
   mapPresetToFinishPayload,
   mapPresetToMachinePayload,
   mapPresetToSubstratePayload,
@@ -86,6 +88,35 @@ function throwPgError(error: { code?: string; message?: string }, context: strin
 }
 
 export function mapMachineRow(r: Record<string, unknown>): MachineRecord {
+  const categoria = String(r.categoria);
+  const tipoAlimentacao = String(r.tipo_alimentacao) as MachineRecord["tipo_alimentacao"];
+  const grupoRaw = r.grupo_maquina ? String(r.grupo_maquina) : "";
+  const grupo_maquina =
+    grupoRaw === "impressao" || grupoRaw === "acabamento" || grupoRaw === "corte_cnc"
+      ? grupoRaw
+      : inferMachineGroup(categoria);
+  const tiposMidiaRaw = Array.isArray(r.tipos_midia_json)
+    ? r.tipos_midia_json.map(String).filter(Boolean)
+    : [];
+  const tipos_midia_json =
+    tiposMidiaRaw.length > 0 ? tiposMidiaRaw : inferDefaultMediaTypes(tipoAlimentacao, categoria);
+  const perfisRaw = Array.isArray(r.perfis_velocidade_json)
+    ? (r.perfis_velocidade_json as Array<Record<string, unknown>>)
+    : [];
+  const perfis_velocidade_json = perfisRaw
+    .filter((p) => p && typeof p.label === "string" && Number(p.velocidade_nominal) > 0)
+    .map((p, idx) => ({
+      id: String(p.id ?? `perf-${idx + 1}`),
+      label: String(p.label),
+      velocidade_nominal: Number(p.velocidade_nominal),
+      unidade_velocidade: p.unidade_velocidade ? String(p.unidade_velocidade) : undefined,
+      fator_eficiencia:
+        p.fator_eficiencia !== undefined && p.fator_eficiencia !== null
+          ? Number(p.fator_eficiencia)
+          : undefined,
+      padrao: Boolean(p.padrao),
+    }));
+
   return {
     id: String(r.id),
     preset_origem_codigo: r.preset_origem_codigo ? String(r.preset_origem_codigo) : null,
@@ -93,8 +124,12 @@ export function mapMachineRow(r: Record<string, unknown>): MachineRecord {
     nome: String(r.nome),
     fabricante: String(r.fabricante ?? ""),
     modelo: String(r.modelo ?? ""),
-    categoria: String(r.categoria),
-    tipo_alimentacao: String(r.tipo_alimentacao) as MachineRecord["tipo_alimentacao"],
+    categoria,
+    grupo_maquina,
+    tipos_midia_json,
+    perfis_velocidade_json,
+    operador_tempo_integral: r.operador_tempo_integral === undefined ? true : Boolean(r.operador_tempo_integral),
+    tipo_alimentacao: tipoAlimentacao,
     formato_max_w_mm: Number(r.formato_max_w_mm ?? 0),
     formato_max_h_mm: Number(r.formato_max_h_mm ?? 0),
     formato_min_w_mm: Number(r.formato_min_w_mm ?? 0),
@@ -176,6 +211,7 @@ export function mapFinishRow(r: Record<string, unknown>): FinishRecord {
     tempo_setup_min: Number(r.tempo_setup_min ?? 0),
     velocidade_hora: Number(r.velocidade_hora ?? 0),
     custo_hora_rkw: Number(r.custo_hora_rkw ?? 0),
+    exige_operador: r.exige_operador === undefined ? String(r.categoria ?? "") !== "terceirizado" : Boolean(r.exige_operador),
     quebra_variavel_pct: Number(r.quebra_variavel_pct ?? 0),
     parametros_json: (r.parametros_json as Record<string, unknown>) ?? {},
     ativo: Boolean(r.ativo),
@@ -414,6 +450,13 @@ export async function salvarMaquinaOrg(
     fabricante: d.fabricante,
     modelo: d.modelo,
     categoria: d.categoria,
+    grupo_maquina: d.grupo_maquina ?? inferMachineGroup(d.categoria),
+    tipos_midia_json:
+      d.tipos_midia_json && d.tipos_midia_json.length > 0
+        ? d.tipos_midia_json
+        : inferDefaultMediaTypes(d.tipo_alimentacao, d.categoria),
+    perfis_velocidade_json: d.perfis_velocidade_json ?? [],
+    operador_tempo_integral: d.operador_tempo_integral ?? true,
     tipo_alimentacao: d.tipo_alimentacao,
     formato_max_w_mm: d.formato_max_w_mm,
     formato_max_h_mm: d.formato_max_h_mm,
@@ -586,6 +629,7 @@ export async function salvarAcabamentoOrg(
     tempo_setup_min: d.tempo_setup_min,
     velocidade_hora: d.velocidade_hora,
     custo_hora_rkw: d.custo_hora_rkw,
+    exige_operador: d.exige_operador,
     quebra_variavel_pct: d.quebra_variavel_pct,
     parametros_json: d.parametros_json,
     ativo: d.ativo,
@@ -762,6 +806,10 @@ export async function importarPresetsOrg(
           fabricante: d.fabricante,
           modelo: d.modelo,
           categoria: d.categoria,
+          grupo_maquina: d.grupo_maquina,
+          tipos_midia_json: d.tipos_midia_json,
+          perfis_velocidade_json: d.perfis_velocidade_json,
+          operador_tempo_integral: d.operador_tempo_integral,
           tipo_alimentacao: d.tipo_alimentacao,
           formato_max_w_mm: d.formato_max_w_mm,
           formato_max_h_mm: d.formato_max_h_mm,
@@ -836,6 +884,7 @@ export async function importarPresetsOrg(
         tempo_setup_min: d.tempo_setup_min,
         velocidade_hora: d.velocidade_hora,
         custo_hora_rkw: d.custo_hora_rkw,
+        exige_operador: d.exige_operador,
         quebra_variavel_pct: d.quebra_variavel_pct,
         parametros_json: d.parametros_json,
         ativo: true,

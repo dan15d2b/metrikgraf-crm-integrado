@@ -199,6 +199,71 @@ export function resolveMachineFamily(rawCategoria: string): MachineFamilyId {
   return RAW_TO_MACHINE_FAMILY[rawCategoria] ?? "acabamento_equip";
 }
 
+export function inferMachineGroup(categoria: string): "impressao" | "acabamento" | "corte_cnc" {
+  const fam = resolveMachineFamily(categoria);
+  if (fam === "laminadora" || fam === "guilhotina_dobradeira" || fam === "acabamento_equip") {
+    return "acabamento";
+  }
+  if (fam === "router_cnc" || fam === "laser") {
+    return "corte_cnc";
+  }
+  return "impressao";
+}
+
+export function inferDefaultMediaTypes(tipoAlimentacao: string, categoria: string): string[] {
+  const fam = resolveMachineFamily(categoria);
+  if (tipoAlimentacao === "bobina_rolo") return ["bobina"];
+  if (tipoAlimentacao === "mesa_rigida" || tipoAlimentacao === "corte_cnc") {
+    return fam === "grande_formato" ? ["chapa", "bobina"] : ["chapa"];
+  }
+  return ["folha"];
+}
+
+export function buildDefaultSpeedProfiles(params: {
+  familia: MachineFamilyId;
+  velocidadeNominal: number;
+  unidadeVelocidade: string;
+}) {
+  const v = Math.max(1, params.velocidadeNominal || 1);
+  if (params.familia === "grande_formato") {
+    return [
+      {
+        id: "rapido_720",
+        label: "720 DPI • Rápido (4 passadas)",
+        velocidade_nominal: v,
+        unidade_velocidade: params.unidadeVelocidade,
+        padrao: true,
+      },
+      {
+        id: "qualidade_1080",
+        label: "1080 DPI • Alta Qualidade (6–8 passadas)",
+        velocidade_nominal: Math.max(1, Math.round(v * 0.65 * 10) / 10),
+        unidade_velocidade: params.unidadeVelocidade,
+        padrao: false,
+      },
+    ];
+  }
+  if (params.familia === "digital_folha") {
+    return [
+      {
+        id: "padrao_leve",
+        label: "Papel Leve / Normal (até 170g)",
+        velocidade_nominal: v,
+        unidade_velocidade: params.unidadeVelocidade,
+        padrao: true,
+      },
+      {
+        id: "grosso_fusao",
+        label: "Papel Grosso / Alta Gramatura (+200g)",
+        velocidade_nominal: Math.max(1, Math.round(v * 0.65)),
+        unidade_velocidade: params.unidadeVelocidade,
+        padrao: false,
+      },
+    ];
+  }
+  return [];
+}
+
 export function resolveSubstrateFamily(rawCategoria: string): SubstrateFamilyId {
   return RAW_TO_SUBSTRATE_FAMILY[rawCategoria] ?? "tecidos_outros";
 }
@@ -279,6 +344,15 @@ export function mapPresetToMachinePayload(raw: Record<string, unknown>) {
 
   const rkwEst = Number(raw.custo_hora_rkw_est ?? 80);
   const depEst = Number(raw.depreciacao_hora_est ?? 0);
+  const velocidadeNominal = Number(raw.velocidade_nominal ?? 1000);
+  const unidadeVelocidade = String(raw.unidade_velocidade ?? "fls/h");
+  const grupoMaquina = inferMachineGroup(familia);
+  const tiposMidia = inferDefaultMediaTypes(tipoAlimentacao, familia);
+  const perfisVelocidade = buildDefaultSpeedProfiles({
+    familia,
+    velocidadeNominal,
+    unidadeVelocidade,
+  });
 
   return {
     preset_origem_codigo: typeof raw.codigo === "string" ? raw.codigo : null,
@@ -287,6 +361,10 @@ export function mapPresetToMachinePayload(raw: Record<string, unknown>) {
     fabricante: "",
     modelo: "",
     categoria: familia,
+    grupo_maquina: grupoMaquina,
+    tipos_midia_json: tiposMidia,
+    perfis_velocidade_json: perfisVelocidade,
+    operador_tempo_integral: true,
     tipo_alimentacao: tipoAlimentacao,
     formato_max_w_mm: Number(fmtMax[0] ?? 0),
     formato_max_h_mm: Number(fmtMax[1] ?? 0),
@@ -386,6 +464,7 @@ export function mapPresetToFinishPayload(raw: Record<string, unknown>) {
     tempo_setup_min: Number(raw.setup_min ?? 10),
     velocidade_hora: Number(raw.velocidade_hora ?? 500),
     custo_hora_rkw: Number(raw.custo_hora_rkw_est ?? 45),
+    exige_operador: String(raw.categoria ?? "") !== "terceirizado",
     quebra_variavel_pct: 2,
     parametros_json: {},
     ativo: true,

@@ -134,6 +134,9 @@ export async function obterConfigFinanceiraOrg(
     taxa_dinheiro_pct: Number(data.taxa_dinheiro_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_dinheiro_pct),
     taxa_debito_pct: Number(data.taxa_debito_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_debito_pct),
     taxas_credito_parcelas_json: parcelas,
+    custo_hora_homem_padrao: Number(
+      data.custo_hora_homem_padrao ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.custo_hora_homem_padrao,
+    ),
     alerta_vencimento_dias: Number(data.alerta_vencimento_dias ?? 3),
   };
 }
@@ -154,6 +157,7 @@ export async function salvarConfigFinanceiraOrg(
     taxa_debito_pct: patch.taxa_debito_pct ?? atual.taxa_debito_pct,
     taxas_credito_parcelas_json:
       patch.taxas_credito_parcelas_json ?? atual.taxas_credito_parcelas_json,
+    custo_hora_homem_padrao: patch.custo_hora_homem_padrao ?? atual.custo_hora_homem_padrao,
     alerta_vencimento_dias: patch.alerta_vencimento_dias ?? atual.alerta_vencimento_dias,
     updated_at: new Date().toISOString(),
   };

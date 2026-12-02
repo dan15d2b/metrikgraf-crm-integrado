@@ -4,6 +4,19 @@ import { parseFormulaAst, VARIAVEIS_PADRAO_FORMULA } from "@/lib/metrikgraf/engi
 const nonNegNum = z.number().finite().min(0);
 const posNum = z.number().finite().positive();
 
+export const MachineGroupEnum = z.enum(["impressao", "acabamento", "corte_cnc"]);
+export type MachineGroupId = z.infer<typeof MachineGroupEnum>;
+
+export const MachineSpeedProfileSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1, "Nome do perfil de velocidade é obrigatório").max(80),
+  velocidade_nominal: posNum,
+  unidade_velocidade: z.string().trim().min(1).max(30).optional(),
+  fator_eficiencia: z.number().finite().min(0.1).max(1).optional(),
+  padrao: z.boolean().optional().default(false),
+});
+export type MachineSpeedProfile = z.infer<typeof MachineSpeedProfileSchema>;
+
 export const MachineSchema = z.object({
   preset_origem_codigo: z.string().trim().max(80).nullable().optional(),
   rkw_centro_custo_id: z.string().uuid().nullable().optional(),
@@ -11,6 +24,10 @@ export const MachineSchema = z.object({
   fabricante: z.string().trim().max(100).optional().default(""),
   modelo: z.string().trim().max(100).optional().default(""),
   categoria: z.string().trim().min(2).max(60),
+  grupo_maquina: MachineGroupEnum.optional(),
+  tipos_midia_json: z.array(z.string().trim().min(1)).default([]),
+  perfis_velocidade_json: z.array(MachineSpeedProfileSchema).default([]),
+  operador_tempo_integral: z.boolean().default(true),
   tipo_alimentacao: z.enum(["folha_plana", "bobina_rolo", "mesa_rigida", "corte_cnc"]),
   formato_max_w_mm: nonNegNum,
   formato_max_h_mm: nonNegNum,
@@ -80,6 +97,7 @@ export const FinishSchema = z.object({
   tempo_setup_min: nonNegNum.default(0),
   velocidade_hora: nonNegNum.default(0),
   custo_hora_rkw: nonNegNum.default(0),
+  exige_operador: z.boolean().default(true),
   quebra_variavel_pct: z.number().finite().min(0).max(100).default(0),
   parametros_json: z.record(z.string(), z.unknown()).default({}),
   ativo: z.boolean().default(true),

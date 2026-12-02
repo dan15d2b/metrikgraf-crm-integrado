@@ -17,8 +17,13 @@ import {
 import {
   buildDefaultOrcamentosSeed,
   createBlankOrcamento,
+  createInstalacaoFinishDraft,
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
 } from "@/lib/metrikgraf/orcamentos/defaults";
+import {
+  filtrarMaquinasCompativeis,
+  resolverMotorOrcamento,
+} from "@/lib/metrikgraf/orcamentos/compatibilidade";
 
 const testCatalog = {
   machines: buildLocalMachinesFromCatalog(
@@ -231,5 +236,181 @@ describe("Orcamentos Calculator Engine (Passo 5)", () => {
       resFolha.itens[0]!.custoImpressaoTotal
     );
     expect(resA4.itens[0]!.planos[0]!.insumoDetalhe).toContain("Eq. A4");
+  });
+
+  it("sums standard Hora-Homem on machine and finish/service time and respects operator toggles", () => {
+    const base = createBlankOrcamento({
+      nextNumeroSeq: 1030,
+      cliente: DEFAULT_CLIENTES_SEED[0]!,
+      produto: DEFAULT_PRODUTOS_SEED[0]!,
+      catalog: testCatalog,
+    });
+
+    const instalacao = {
+      ...createInstalacaoFinishDraft(),
+      tempoSetupMinOverride: 15,
+      velocidadeHoraOverride: 60, // 60 m2/h
+    };
+    const quoteWithService = {
+      ...base,
+      itens: [
+        {
+          ...base.itens[0]!,
+          quantidade: 1000,
+          acabamentos: [instalacao],
+        },
+      ],
+    };
+
+    const configComOp = {
+      ...DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+      custo_hora_homem_padrao: 40,
+    };
+    const configSemOp = {
+      ...DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+      custo_hora_homem_padrao: 0,
+    };
+
+    const resComOp = calcularOrcamentoCompleto(quoteWithService, testCatalog, configComOp);
+    const resSemOp = calcularOrcamentoCompleto(quoteWithService, testCatalog, configSemOp);
+
+    const planoComOp = resComOp.itens[0]!.planos[0]!;
+    const planoSemOp = resSemOp.itens[0]!.planos[0]!;
+    expect(planoComOp.custoHoraHomem ?? 0).toBeGreaterThan(0);
+    expect(planoSemOp.custoHoraHomem ?? 0).toBe(0);
+    expect(planoComOp.custoTotalPlano).toBeGreaterThan(planoSemOp.custoTotalPlano);
+
+    const finishComOp = resComOp.itens[0]!.acabamentos[0]!;
+    const finishSemOp = resSemOp.itens[0]!.acabamentos[0]!;
+    expect(finishComOp.tempoMin).toBeGreaterThan(0);
+    expect(finishComOp.custoMaoDeObra ?? 0).toBeGreaterThan(0);
+    expect(finishSemOp.custoMaoDeObra ?? 0).toBe(0);
+    expect(finishComOp.custoAplicado).toBeGreaterThan(finishSemOp.custoAplicado);
+
+    const quoteExigeOpFalse = {
+      ...quoteWithService,
+      itens: [
+        {
+          ...quoteWithService.itens[0]!,
+          acabamentos: [{ ...instalacao, exigeOperador: false }],
+        },
+      ],
+    };
+    const resExigeOpFalse = calcularOrcamentoCompleto(quoteExigeOpFalse, testCatalog, configComOp);
+    expect(resExigeOpFalse.itens[0]!.acabamentos[0]!.custoMaoDeObra ?? 0).toBe(0);
+  });
+
+  it("applies machine speed profiles (720 vs 1080 DPI) and inline productivity/setup overrides", () => {
+    const base = createBlankOrcamento({
+      nextNumeroSeq: 1031,
+      cliente: DEFAULT_CLIENTES_SEED[0]!,
+      produto: DEFAULT_PRODUTOS_SEED[0]!,
+      catalog: testCatalog,
+    });
+    const plotter = testCatalog.machines.find(
+      (m) => (m.perfis_velocidade_json?.length ?? 0) >= 2 && m.grupo_maquina === "impressao"
+    );
+    expect(plotter).toBeDefined();
+
+    const pRapido = plotter!.perfis_velocidade_json![0]!;
+    const pQualidade = plotter!.perfis_velocidade_json![1]!;
+    expect(pRapido.velocidade_nominal).toBeGreaterThan(pQualidade.velocidade_nominal);
+
+    const quoteBase = {
+      ...base,
+      itens: [
+        {
+          ...base.itens[0]!,
+          larguraMm: 1000,
+          alturaMm: 1000,
+          quantidade: 10,
+          planos: [
+            {
+              ...base.itens[0]!.planos[0]!,
+              maquinaCodigo: plotter!.preset_origem_codigo || plotter!.id,
+              substratoFormatoModo: "especifico" as const,
+              perfilVelocidadeId: pRapido.id,
+            },
+          ],
+        },
+      ],
+    };
+
+    const resRapido = calcularOrcamentoCompleto(
+      quoteBase,
+      testCatalog,
+      DEFAULT_CONFIG_FINANCEIRA_COMPLETA
+    );
+    const resQualidade = calcularOrcamentoCompleto(
+      {
+        ...quoteBase,
+        itens: [
+          {
+            ...quoteBase.itens[0]!,
+            planos: [
+              {
+                ...quoteBase.itens[0]!.planos[0]!,
+                perfilVelocidadeId: pQualidade.id,
+              },
+            ],
+          },
+        ],
+      },
+      testCatalog,
+      DEFAULT_CONFIG_FINANCEIRA_COMPLETA
+    );
+
+    expect(resQualidade.itens[0]!.planos[0]!.tempoMinCalculado).toBeGreaterThan(
+      resRapido.itens[0]!.planos[0]!.tempoMinCalculado
+    );
+    expect(resQualidade.itens[0]!.planos[0]!.perfilVelocidadeLabel).toBe(pQualidade.label);
+
+    const resOverride = calcularOrcamentoCompleto(
+      {
+        ...quoteBase,
+        itens: [
+          {
+            ...quoteBase.itens[0]!,
+            planos: [
+              {
+                ...quoteBase.itens[0]!.planos[0]!,
+                velocidadeNominalOverride: 2,
+                tempoAcertoMinOverride: 30,
+              },
+            ],
+          },
+        ],
+      },
+      testCatalog,
+      DEFAULT_CONFIG_FINANCEIRA_COMPLETA
+    );
+    expect(resOverride.itens[0]!.planos[0]!.velocidadeNominalAplicada).toBe(2);
+    expect(resOverride.itens[0]!.planos[0]!.tempoAcertoMinAplicado).toBe(30);
+    expect(resOverride.itens[0]!.planos[0]!.tempoMinCalculado).toBeGreaterThan(
+      resQualidade.itens[0]!.planos[0]!.tempoMinCalculado
+    );
+  });
+
+  it("excludes finishing equipment (Coladeira, Corte e Vinco, Wire-o) from printing machine options", () => {
+    const finishingNames = ["Coladeira", "Corte e Vinco", "Fechadora de Wire-o"];
+    const hasFinishingInSeed = testCatalog.machines.some((m) =>
+      finishingNames.some((n) => m.nome.includes(n))
+    );
+    expect(hasFinishingInSeed).toBe(true);
+
+    const regra = resolverMotorOrcamento({
+      nomeProduto: "Folder A5",
+    });
+    const compatOffsetA5 = filtrarMaquinasCompativeis(
+      testCatalog.machines,
+      regra,
+      "folha"
+    );
+    for (const m of compatOffsetA5) {
+      expect(m.grupo_maquina).not.toBe("acabamento");
+    }
+    expect(
+      compatOffsetA5.some((m) => finishingNames.some((n) => m.nome.includes(n)))
+    ).toBe(false);
   });
 });

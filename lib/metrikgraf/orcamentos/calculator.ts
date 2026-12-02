@@ -119,9 +119,13 @@ export interface CalculatedPlanoResult {
   formatoCorteLabel: string;
   insumoDetalhe: string;
   machineVelocidadeLabel: string;
+  velocidadeNominalAplicada?: number;
+  tempoAcertoMinAplicado?: number;
+  perfilVelocidadeLabel?: string | null;
   custoSubstrato: number;
   custoImpressaoInsumos: number;
   custoMaquinaRkw: number;
+  custoHoraHomem?: number;
   custoMetalon: number;
   custoAcessoriosBanner?: number;
   custoAcessoriosLona?: number;
@@ -153,6 +157,13 @@ export interface CalculatedAcabamentoResult {
   custoAplicado: number;
   hasManualOverride: boolean;
   detalhe: string;
+  tempoSetupMinAplicado?: number;
+  velocidadeHoraAplicada?: number;
+  tempoMin?: number;
+  exigeOperador?: boolean;
+  custoMaterial?: number;
+  custoMaoDeObra?: number;
+  custoMaquina?: number;
 }
 
 export interface RkwComposicaoRow {
@@ -265,7 +276,13 @@ const FALLBACK_MACHINE: MachineRecord = {
   fabricante: "",
   modelo: "",
   categoria: "digital_folha",
+  grupo_maquina: "impressao",
   tipo_alimentacao: "folha_plana",
+  tipos_midia_json: ["folha"],
+  perfis_velocidade_json: [
+    { id: "padrao", label: "Papel Leve / A4", velocidade_nominal: 2400, unidade_velocidade: "fls/h", padrao: true },
+  ],
+  operador_tempo_integral: true,
   formato_max_w_mm: 330,
   formato_max_h_mm: 488,
   formato_min_w_mm: 140,
@@ -426,6 +443,37 @@ function toSubstrateGeom(s: SubstrateRecord): SubstratoGeometriaInput {
   };
 }
 
+function resolveMachineSpeedAndSetup(
+  machine: MachineRecord,
+  plano: OrcamentoPlanoDraft,
+  allowOverrides: boolean,
+): {
+  velocidadeNominal: number;
+  tempoAcertoMin: number;
+  fatorEficiencia: number;
+  perfilLabel: string | null;
+} {
+  const perfis = machine.perfis_velocidade_json ?? [];
+  const activeProfile =
+    (plano.perfilVelocidadeId ? perfis.find((p) => p.id === plano.perfilVelocidadeId) : undefined) ??
+    perfis.find((p) => p.padrao) ??
+    perfis[0];
+
+  const baseVel = activeProfile?.velocidade_nominal ?? machine.velocidade_nominal;
+  const velocidadeNominal =
+    allowOverrides && plano.velocidadeNominalOverride && plano.velocidadeNominalOverride > 0
+      ? plano.velocidadeNominalOverride
+      : baseVel;
+  const tempoAcertoMin =
+    allowOverrides && plano.tempoAcertoMinOverride !== null && plano.tempoAcertoMinOverride !== undefined
+      ? Math.max(0, plano.tempoAcertoMinOverride)
+      : machine.tempo_acerto_min;
+  const fatorEficiencia = activeProfile?.fator_eficiencia ?? machine.fator_eficiencia;
+  const perfilLabel = plano.perfilVelocidadeLabel ?? activeProfile?.label ?? null;
+
+  return { velocidadeNominal, tempoAcertoMin, fatorEficiencia, perfilLabel };
+}
+
 function evaluateSingleMachineOnPlano(params: {
   plano: OrcamentoPlanoDraft;
   item: OrcamentoItemDraft;
@@ -433,11 +481,13 @@ function evaluateSingleMachineOnPlano(params: {
   machine: MachineRecord;
   custoUnitarioSub: number;
   custoHoraRkw: number;
+  custoHoraHomemPadrao?: number;
   allowManualHoursAndCut: boolean;
 }): {
   custoSubstrato: number;
   custoImpressaoInsumos: number;
   custoMaquinaRkw: number;
+  custoHoraHomem: number;
   custoMetalon: number;
   custoAcessoriosBanner?: number;
   custoAcessoriosLona?: number;
@@ -455,10 +505,22 @@ function evaluateSingleMachineOnPlano(params: {
   metrosQuadradosTotais: number;
   tempoMinCalculado: number;
   tempoMinAplicado: number;
+  velocidadeNominalAplicada: number;
+  tempoAcertoMinAplicado: number;
+  perfilVelocidadeLabel: string | null;
   formatoCorteLabel: string;
   insumoDetalhe: string;
 } {
   const { plano, item, substrate, machine } = params;
+  const speedCfg = resolveMachineSpeedAndSetup(machine, plano, params.allowManualHoursAndCut);
+  const horaHomemRate = Math.max(0, params.custoHoraHomemPadrao ?? 0);
+  const computeHoraHomemMaquina = (horasAplicadas: number) => {
+    const horasOp =
+      machine.operador_tempo_integral === false
+        ? Math.min(horasAplicadas, speedCfg.tempoAcertoMin / 60)
+        : horasAplicadas;
+    return round(horasOp * horaHomemRate, 2);
+  };
   const qty = Math.max(1, item.quantidade);
   const wMm = Math.max(10, plano.larguraCm * 10);
   const hMm = Math.max(10, plano.alturaCm * 10);
@@ -636,8 +698,8 @@ function evaluateSingleMachineOnPlano(params: {
       ((plano.larguraCm * plano.alturaCm) / 10000) * qty,
       3
     );
-    const velEff = Math.max(1, machine.velocidade_nominal * machine.fator_eficiencia);
-    let horasCalc = machine.tempo_acerto_min / 60;
+    const velEff = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
+    let horasCalc = speedCfg.tempoAcertoMin / 60;
     if (machine.unidade_velocidade === "mm/min") {
       const perimTotalMm = chapaRes.bandejas.reduce(
         (acc, b) => acc + 2 * (b.larguraPlanificadaCm + b.alturaPlanificadaCm) * 10,
@@ -664,6 +726,7 @@ function evaluateSingleMachineOnPlano(params: {
           ? round(areaM2 * consumables.base, 2)
           : 0;
     const custoMaquinaRkw = round(horasAplic * params.custoHoraRkw, 2);
+    const custoHoraHomem = computeHoraHomemMaquina(horasAplic);
 
     const insumoDetalhe =
       consumables.tipoInsumo === "hora_ferramenta"
@@ -676,6 +739,7 @@ function evaluateSingleMachineOnPlano(params: {
       custoSubstrato,
       custoImpressaoInsumos,
       custoMaquinaRkw,
+      custoHoraHomem,
       custoMetalon,
       custoAcessoriosBanner,
       custoAcessoriosLona,
@@ -688,6 +752,7 @@ function evaluateSingleMachineOnPlano(params: {
         custoSubstrato +
           custoImpressaoInsumos +
           custoMaquinaRkw +
+          custoHoraHomem +
           custoMetalon +
           custoAcessoriosBanner +
           custoAcessoriosLona +
@@ -704,6 +769,9 @@ function evaluateSingleMachineOnPlano(params: {
       metrosQuadradosTotais: areaM2,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
+      velocidadeNominalAplicada: speedCfg.velocidadeNominal,
+      tempoAcertoMinAplicado: speedCfg.tempoAcertoMin,
+      perfilVelocidadeLabel: speedCfg.perfilLabel,
       formatoCorteLabel: `${chapaRes.chapasInteirasNecessarias} chapa(s) (${chapaRes.bandejas.length} pçs)`,
       insumoDetalhe,
     };
@@ -726,8 +794,8 @@ function evaluateSingleMachineOnPlano(params: {
 
     const m2Totais = bobRes.metrosQuadradosTotais;
     const custoSubstrato = round(m2Totais * params.custoUnitarioSub, 2);
-    const velM2Hora = Math.max(1, machine.velocidade_nominal * machine.fator_eficiencia);
-    const horasCalc = round(machine.tempo_acerto_min / 60 + m2Totais / velM2Hora, 4);
+    const velM2Hora = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
+    const horasCalc = round(speedCfg.tempoAcertoMin / 60 + m2Totais / velM2Hora, 4);
     const horasAplic =
       params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
         ? plano.horasMaquinaOverride
@@ -738,6 +806,7 @@ function evaluateSingleMachineOnPlano(params: {
       ? 0
       : round(m2Totais * (consumables.base + consumables.extra), 2);
     const custoMaquinaRkw = round(horasAplic * params.custoHoraRkw, 2);
+    const custoHoraHomem = computeHoraHomemMaquina(horasAplic);
 
     const insumoDetalhe = semImpressao
       ? `Sem Impressão (Recorte) • ${machine.nome}`
@@ -747,6 +816,7 @@ function evaluateSingleMachineOnPlano(params: {
       custoSubstrato,
       custoImpressaoInsumos,
       custoMaquinaRkw,
+      custoHoraHomem,
       custoMetalon,
       custoAcessoriosBanner,
       custoAcessoriosLona,
@@ -759,6 +829,7 @@ function evaluateSingleMachineOnPlano(params: {
         custoSubstrato +
           custoImpressaoInsumos +
           custoMaquinaRkw +
+          custoHoraHomem +
           custoMetalon +
           custoAcessoriosBanner +
           custoAcessoriosLona +
@@ -775,6 +846,9 @@ function evaluateSingleMachineOnPlano(params: {
       metrosQuadradosTotais: m2Totais,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
+      velocidadeNominalAplicada: speedCfg.velocidadeNominal,
+      tempoAcertoMinAplicado: speedCfg.tempoAcertoMin,
+      perfilVelocidadeLabel: speedCfg.perfilLabel,
       formatoCorteLabel: `Bobina ${bobRes.bocaBobinaCm} cm (${bobRes.metrosLinearesBrutos.toFixed(2)} m)`,
       insumoDetalhe,
     };
@@ -894,14 +968,14 @@ function evaluateSingleMachineOnPlano(params: {
       espessuraSubstratoMm: substrate.espessura_mm || 0.12,
       custoUnitarioSubstrato: params.custoUnitarioSub,
       unidadeCompraSubstrato: substrate.unidade_consumo || "folha",
-      tempoAcertoMin: machine.tempo_acerto_min,
+      tempoAcertoMin: speedCfg.tempoAcertoMin,
       perdaAcertoFixa: machine.perda_acerto_fixa,
       perdaVariavelMaquinaPct: machine.perda_variavel_pct,
       quebraAcabamentosCascataPct: ativoAcabs.length > 0 ? 1.5 : 0,
       acertoFixoAcabamentosFolhas: ativoAcabs.length * 3,
-      velocidadeNominal: machine.velocidade_nominal,
+      velocidadeNominal: speedCfg.velocidadeNominal,
       unidadeVelocidade: machine.unidade_velocidade,
-      fatorEficiencia: machine.fator_eficiencia,
+      fatorEficiencia: speedCfg.fatorEficiencia,
       custoHoraRkwEfetivo: params.custoHoraRkw,
       tipoInsumoMaquina: consumables.tipoInsumo,
       valorInsumoBase: consumables.base,
@@ -928,14 +1002,14 @@ function evaluateSingleMachineOnPlano(params: {
             espessuraSubstratoMm: substrate.espessura_mm || 0.12,
             custoUnitarioSubstrato: params.custoUnitarioSub,
             unidadeCompraSubstrato: substrate.unidade_consumo || "folha",
-            tempoAcertoMin: machine.tempo_acerto_min,
+            tempoAcertoMin: speedCfg.tempoAcertoMin,
             perdaAcertoFixa: machine.perda_acerto_fixa,
             perdaVariavelMaquinaPct: machine.perda_variavel_pct,
             quebraAcabamentosCascataPct: ativoAcabs.length > 0 ? 1.5 : 0,
             acertoFixoAcabamentosFolhas: ativoAcabs.length * 3,
-            velocidadeNominal: machine.velocidade_nominal,
+            velocidadeNominal: speedCfg.velocidadeNominal,
             unidadeVelocidade: machine.unidade_velocidade,
-            fatorEficiencia: machine.fator_eficiencia,
+            fatorEficiencia: speedCfg.fatorEficiencia,
             custoHoraRkwEfetivo: params.custoHoraRkw,
             tipoInsumoMaquina: consumables.tipoInsumo,
             valorInsumoBase: consumables.base,
@@ -975,10 +1049,13 @@ function evaluateSingleMachineOnPlano(params: {
           })()
         : `${resConsumo.folhasOuChapasBrutasMaquina} fls máq. (${consumables.tipoInsumo === "offset_chapa_tinta" ? "Chapa + Tinta Offset" : "Insumo"}) • ${machine.nome}`;
 
+  const custoHoraHomemFolha = computeHoraHomemMaquina(resConsumo.horasTotaisMaquina);
+
   return {
     custoSubstrato: resConsumo.custoSubstrato,
     custoImpressaoInsumos: resConsumo.custoImpressaoInsumos,
     custoMaquinaRkw: resConsumo.custoHoraMaquinaRkw,
+    custoHoraHomem: custoHoraHomemFolha,
     custoMetalon,
     custoAcessoriosBanner,
     custoAcessoriosLona,
@@ -989,6 +1066,7 @@ function evaluateSingleMachineOnPlano(params: {
     pesoMetalonKg,
     custoTotalPlano: round(
       resConsumo.custoTotalPlano +
+        custoHoraHomemFolha +
         custoMetalon +
         custoAcessoriosBanner +
         custoAcessoriosLona +
@@ -1005,6 +1083,9 @@ function evaluateSingleMachineOnPlano(params: {
     metrosQuadradosTotais: resConsumo.metrosQuadradosTotais,
     tempoMinCalculado: round(tempoCalc * 60, 1),
     tempoMinAplicado: round(resConsumo.horasTotaisMaquina * 60, 1),
+    velocidadeNominalAplicada: speedCfg.velocidadeNominal,
+    tempoAcertoMinAplicado: speedCfg.tempoAcertoMin,
+    perfilVelocidadeLabel: speedCfg.perfilLabel,
     formatoCorteLabel: bestNesting.corteMae.nomeFormato,
     insumoDetalhe,
   };
@@ -1061,10 +1142,21 @@ function calcularAcabamentoAutomatico(
     areaTotalM2: number;
     perimetroTotalM: number;
     folhasBrutasTotal: number;
+    custoHoraHomemPadrao: number;
   },
   finishesCatalog: FinishRecord[],
   machinesCatalog: MachineRecord[]
-): { valor: number; detalhe: string } {
+): {
+  valor: number;
+  detalhe: string;
+  tempoSetupMinAplicado: number;
+  velocidadeHoraAplicada: number;
+  tempoMin: number;
+  exigeOperador: boolean;
+  custoMaterial: number;
+  custoMaoDeObra: number;
+  custoMaquina: number;
+} {
   const ref =
     (ac.acabamentoCodigo
       ? finishesCatalog.find(
@@ -1075,26 +1167,58 @@ function calcularAcabamentoAutomatico(
 
   const unidade = ref?.unidade_calculo ?? ac.unidadeCalculo;
   const insumoUnit = ref?.custo_insumo_unitario ?? ac.custoInsumoAuto;
-  const setupMin = ref?.tempo_setup_min ?? ac.tempoSetupMinAuto;
-  const velHora = ref?.velocidade_hora ?? ac.velocidadeHoraAuto;
+  const setupMinBase = ref?.tempo_setup_min ?? ac.tempoSetupMinAuto;
+  const velHoraBase = ref?.velocidade_hora ?? ac.velocidadeHoraAuto;
+  const setupMin =
+    ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined
+      ? Math.max(0, ac.tempoSetupMinOverride)
+      : setupMinBase;
+  const velHora =
+    ac.velocidadeHoraOverride !== null && ac.velocidadeHoraOverride !== undefined
+      ? Math.max(0, ac.velocidadeHoraOverride)
+      : velHoraBase;
   const linkedMaq = ref?.maquina_id
     ? machinesCatalog.find((m) => m.id === ref.maquina_id)
     : undefined;
-  const rkwHora = linkedMaq?.custo_hora_rkw_efetivo ?? ref?.custo_hora_rkw ?? ac.custoHoraRkwAuto;
+  const exigeOperador = ac.exigeOperador ?? ref?.exige_operador ?? true;
+  const rkwMaqHora = linkedMaq?.custo_hora_rkw_efetivo ?? (!exigeOperador ? (ref?.custo_hora_rkw ?? ac.custoHoraRkwAuto) : 0);
 
   let mult = params.qty;
   if (unidade === "m2") mult = params.areaTotalM2;
   else if (unidade === "metro_linear") mult = params.perimetroTotalM;
   else if (unidade === "folha") mult = Math.max(1, params.folhasBrutasTotal);
   else if (unidade === "fixo") mult = 1;
-  else if (unidade === "hora") mult = Math.max(1, params.areaTotalM2 / 10);
+  else if (unidade === "hora") mult = Math.max(1, ac.velocidadeHoraOverride ?? (velHora > 0 ? velHora : 1));
 
-  const horas = setupMin / 60 + (velHora > 0 ? mult / velHora : 0);
-  const valor = round(horas * rkwHora + mult * insumoUnit, 2);
+  const horasProd = unidade === "hora" ? mult : velHora > 0 ? mult / velHora : 0;
+  const horas = setupMin / 60 + horasProd;
+  const tempoMin = round(horas * 60, 1);
+  const custoMaterial = round((unidade === "hora" ? 0 : mult) * insumoUnit, 2);
+  const custoMaquina = round(horas * rkwMaqHora, 2);
+  const custoMaoDeObra = exigeOperador ? round(horas * Math.max(0, params.custoHoraHomemPadrao), 2) : 0;
+  const valor = round(custoMaterial + custoMaquina + custoMaoDeObra, 2);
+
+  const partesDetalhe = [
+    unidade === "hora"
+      ? `${horas.toFixed(2)}h`
+      : `${mult.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ${unidade}`,
+    velHora > 0 && unidade !== "hora" ? `${velHora}/h` : null,
+    `Tempo: ${tempoMin.toFixed(0)} min`,
+    exigeOperador && custoMaoDeObra > 0 ? `Hora-Homem: R$ ${custoMaoDeObra.toFixed(2)}` : null,
+    custoMaquina > 0 ? `Máq.: R$ ${custoMaquina.toFixed(2)}` : null,
+    custoMaterial > 0 ? `Mat.: R$ ${custoMaterial.toFixed(2)}` : null,
+  ].filter(Boolean);
 
   return {
     valor,
-    detalhe: `${mult.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ${unidade} • RKW ${horas.toFixed(2)}h`,
+    detalhe: partesDetalhe.join(" • "),
+    tempoSetupMinAplicado: setupMin,
+    velocidadeHoraAplicada: velHora,
+    tempoMin,
+    exigeOperador,
+    custoMaterial,
+    custoMaoDeObra,
+    custoMaquina,
   };
 }
 
@@ -1170,7 +1294,8 @@ export function calcularItemOrcamento(
   catalog: CatalogoCalculo,
   pricingConfig: ConfigFinanceiraHierarquia,
   formaPagamento: FormaPagamentoTipo,
-  parcelasCredito: number
+  parcelasCredito: number,
+  custoHoraHomemPadrao = 35,
 ): CalculatedItemResult {
   const overridesSeen: boolean[] = [];
   const subGroups = buildSubstrateProfileGroups(catalog.substrates);
@@ -1254,6 +1379,7 @@ export function calcularItemOrcamento(
           machine: machineForCand,
           custoUnitarioSub: unitCost,
           custoHoraRkw: plano.custoHoraRkwOverride ?? machineForCand.custo_hora_rkw_efetivo,
+          custoHoraHomemPadrao,
           allowManualHoursAndCut: true,
         });
 
@@ -1335,6 +1461,7 @@ export function calcularItemOrcamento(
       machine: selectedMachine,
       custoUnitarioSub: custoUnitSubAplicado,
       custoHoraRkw: custoHoraRkwAplicado,
+      custoHoraHomemPadrao,
       allowManualHoursAndCut: true,
     });
 
@@ -1374,12 +1501,16 @@ export function calcularItemOrcamento(
       metrosQuadradosTotais: evaluated.metrosQuadradosTotais,
       tempoMinCalculado: evaluated.tempoMinCalculado,
       tempoMinAplicado: evaluated.tempoMinAplicado,
+      velocidadeNominalAplicada: evaluated.velocidadeNominalAplicada,
+      tempoAcertoMinAplicado: evaluated.tempoAcertoMinAplicado,
+      perfilVelocidadeLabel: evaluated.perfilVelocidadeLabel,
       formatoCorteLabel: evaluated.formatoCorteLabel,
       insumoDetalhe: evaluated.insumoDetalhe,
-      machineVelocidadeLabel: `${selectedMachine.velocidade_nominal} ${selectedMachine.unidade_velocidade} • acerto ${selectedMachine.tempo_acerto_min} min`,
+      machineVelocidadeLabel: `${evaluated.velocidadeNominalAplicada} ${selectedMachine.unidade_velocidade} • acerto ${evaluated.tempoAcertoMinAplicado} min${evaluated.perfilVelocidadeLabel ? ` (${evaluated.perfilVelocidadeLabel})` : ""}`,
       custoSubstrato: evaluated.custoSubstrato,
       custoImpressaoInsumos: evaluated.custoImpressaoInsumos,
       custoMaquinaRkw: evaluated.custoMaquinaRkw,
+      custoHoraHomem: evaluated.custoHoraHomem,
       custoMetalon: evaluated.custoMetalon,
       barrasMetalon: evaluated.barrasMetalon,
       pesoMetalonKg: evaluated.pesoMetalonKg,
@@ -1420,6 +1551,7 @@ export function calcularItemOrcamento(
         areaTotalM2,
         perimetroTotalM,
         folhasBrutasTotal,
+        custoHoraHomemPadrao,
       },
       catalog.finishes,
       catalog.machines
@@ -1436,6 +1568,13 @@ export function calcularItemOrcamento(
       custoAplicado,
       hasManualOverride,
       detalhe: hasManualOverride ? `Preço manual (${auto.detalhe})` : auto.detalhe,
+      tempoSetupMinAplicado: auto.tempoSetupMinAplicado,
+      velocidadeHoraAplicada: auto.velocidadeHoraAplicada,
+      tempoMin: auto.tempoMin,
+      exigeOperador: auto.exigeOperador,
+      custoMaterial: auto.custoMaterial,
+      custoMaoDeObra: auto.custoMaoDeObra,
+      custoMaquina: auto.custoMaquina,
     };
   });
 
@@ -1448,7 +1587,7 @@ export function calcularItemOrcamento(
     2
   );
   const custoMaquinaRkwTotal = round(
-    planosCalc.reduce((s, p) => s + p.custoMaquinaRkw, 0),
+    planosCalc.reduce((s, p) => s + p.custoMaquinaRkw + (p.custoHoraHomem ?? 0), 0),
     2
   );
   const custoMetalonTotal = round(
@@ -1533,17 +1672,21 @@ export function calcularItemOrcamento(
       pct: pct(custoImpressaoTotal),
     },
     {
-      componente: "Hora-Máquina RKW",
+      componente: "Hora-Máquina RKW + Hora-Homem",
       detalhe: planosCalc
         .map(
           (p) =>
-            `${p.tempoMinAplicado.toFixed(0)} min (${p.machineVelocidadeLabel}) × R$ ${p.custoHoraRkwAplicado.toFixed(2)}/h`
+            `${p.tempoMinAplicado.toFixed(0)} min (${p.machineVelocidadeLabel}) × R$ ${p.custoHoraRkwAplicado.toFixed(2)}/h${(p.custoHoraHomem ?? 0) > 0 ? ` + Hora-Homem R$ ${(p.custoHoraHomem ?? 0).toFixed(2)}` : ""}`
         )
         .join(" | "),
       custo: custoMaquinaRkwTotal,
       pct: pct(custoMaquinaRkwTotal),
       override: item.planos.some(
-        (p) => p.custoHoraRkwOverride !== null || p.horasMaquinaOverride !== null
+        (p) =>
+          p.custoHoraRkwOverride !== null ||
+          p.horasMaquinaOverride !== null ||
+          p.velocidadeNominalOverride !== null ||
+          p.tempoAcertoMinOverride !== null,
       ),
     },
   ];
@@ -1657,13 +1800,15 @@ export function calcularOrcamentoCompleto(
 
   const formaEng = mapFormaPagamentoToEngine(orcamento.formaPagamento);
 
+  const horaHomemPadrao = configFin.custo_hora_homem_padrao ?? 35;
   const itensCalc = orcamento.itens.map((item) =>
     calcularItemOrcamento(
       item,
       catalog,
       hierarquiaBase,
       formaEng,
-      orcamento.parcelasCredito
+      orcamento.parcelasCredito,
+      horaHomemPadrao,
     )
   );
 
@@ -1898,7 +2043,8 @@ export function calcularSimulacaoMultiQtd(
       catalog,
       hierarquia,
       formaEng,
-      orcamento.parcelasCredito
+      orcamento.parcelasCredito,
+      configFin.custo_hora_homem_padrao ?? 35,
     );
     const deducoes =
       calcItem.valorVendaItemComTaxas * ((hierarquia.impostosGlobalPct + 0) / 100);

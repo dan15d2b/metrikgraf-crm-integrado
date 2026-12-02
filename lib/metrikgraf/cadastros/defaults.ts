@@ -1,6 +1,9 @@
 import { VARIAVEIS_PADRAO_FORMULA } from "@/lib/metrikgraf/engine";
 import { buildInitialRkwLocalState } from "@/lib/metrikgraf/rkw/defaults";
 import {
+  buildDefaultSpeedProfiles,
+  inferDefaultMediaTypes,
+  inferMachineGroup,
   mapPresetToFinishPayload,
   mapPresetToMachinePayload,
   mapPresetToSubstratePayload,
@@ -123,6 +126,22 @@ export const FORMULA_DEFAULT_SEED: FormulaRecord[] = [
 ];
 
 export function createMachineDefaultsForFamily(familia: MachineFamilyId): Omit<MachineRecord, "id"> {
+  const base = buildMachineDefaultsBase(familia);
+  return {
+    ...base,
+    tipo_alimentacao: base.tipo_alimentacao as MachineRecord["tipo_alimentacao"],
+    grupo_maquina: inferMachineGroup(base.categoria),
+    tipos_midia_json: inferDefaultMediaTypes(base.tipo_alimentacao, base.categoria),
+    perfis_velocidade_json: buildDefaultSpeedProfiles({
+      familia,
+      velocidadeNominal: base.velocidade_nominal,
+      unidadeVelocidade: base.unidade_velocidade,
+    }),
+    operador_tempo_integral: true,
+  };
+}
+
+function buildMachineDefaultsBase(familia: MachineFamilyId) {
   switch (familia) {
     case "offset":
       return {
@@ -647,6 +666,7 @@ export function createFinishDefaults(categoria = "bopp"): Omit<FinishRecord, "id
     tempo_setup_min: 10,
     velocidade_hora: 180,
     custo_hora_rkw: 45,
+    exige_operador: categoria !== "terceirizado",
     quebra_variavel_pct: 2,
     parametros_json: {},
     ativo: true,

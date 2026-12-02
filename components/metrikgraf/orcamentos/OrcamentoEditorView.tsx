@@ -16,7 +16,6 @@ import {
   FileCheck2,
   FileSpreadsheet,
   Link2,
-  MapPin,
   MessageCircle,
   Package,
   Plus,
@@ -35,7 +34,6 @@ import {
   PainelEstruturaMetalon,
   computarEstruturaMetalon,
 } from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
-import { PainelAcabamentosEspeciais } from "@/components/metrikgraf/orcamentos/PainelAcabamentosEspeciais";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
@@ -73,6 +71,7 @@ import {
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
   createFinishDraftFromCadastro,
+  createInstalacaoFinishDraft,
   createOrcamentoItemFromProduto,
   formatCondicaoPagamentoTexto,
   type ConfigFinanceiraCompleta,
@@ -86,7 +85,7 @@ import type {
   OrcamentoStatus,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
-type OpTabId = "acabamentos" | "materiais" | "instalacao" | "matrizes" | "obs";
+type OpTabId = "materiais" | "matrizes" | "obs";
 
 interface CrmContactSearchRow {
   id: string;
@@ -296,7 +295,8 @@ export function OrcamentoEditorView({
   );
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [activePlanoIdx, setActivePlanoIdx] = useState(0);
-  const [opTab, setOpTab] = useState<OpTabId>("acabamentos");
+  const [opTab, setOpTab] = useState<OpTabId>("obs");
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [hoverMachineName, setHoverMachineName] = useState<string | null>(null);
   const [comparadorOpen, setComparadorOpen] = useState(false);
   const [showAllComparator, setShowAllComparator] = useState(false);
@@ -666,16 +666,26 @@ export function OrcamentoEditorView({
         maquinaCodigo: null,
         maquinaNome: null,
         custoHoraRkwOverride: null,
+        perfilVelocidadeId: null,
+        perfilVelocidadeLabel: null,
+        velocidadeNominalOverride: null,
+        tempoAcertoMinOverride: null,
       });
       return;
     }
     const found = catalog.machines.find(
       (m) => m.preset_origem_codigo === codigo || m.id === codigo,
     );
+    const defaultProfile =
+      found?.perfis_velocidade_json?.find((p) => p.padrao) ?? found?.perfis_velocidade_json?.[0];
     updateActivePlano({
       maquinaCodigo: codigo,
       maquinaNome: found?.nome ?? codigo,
       custoHoraRkwOverride: null,
+      perfilVelocidadeId: defaultProfile?.id ?? null,
+      perfilVelocidadeLabel: defaultProfile?.label ?? null,
+      velocidadeNominalOverride: null,
+      tempoAcertoMinOverride: null,
     });
   };
 
@@ -830,8 +840,8 @@ export function OrcamentoEditorView({
   const visibleCompRows = showAllComparator ? compRows : compRows.slice(0, 5);
 
   const visibleOpTab: OpTabId =
-    !podeVerCustos && (opTab === "materiais" || opTab === "instalacao" || opTab === "matrizes")
-      ? "acabamentos"
+    !podeVerCustos && (opTab === "materiais" || opTab === "matrizes")
+      ? "obs"
       : opTab;
 
   return (
@@ -1478,9 +1488,9 @@ export function OrcamentoEditorView({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-12">
-          <div className="col-span-2 sm:col-span-6">
-            <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+        <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-12">
+          <div className="col-span-2 sm:col-span-8">
+            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
               {t("Título do Serviço (Impresso no PDF)")} *
             </label>
             <input
@@ -1489,13 +1499,13 @@ export function OrcamentoEditorView({
               onChange={(e) =>
                 updateItemAt(safeItemIdx, (it) => ({ ...it, tituloServico: e.target.value }))
               }
-              className="h-9 w-full rounded-lg border px-3 text-xs font-bold outline-none"
+              className="h-10 w-full rounded-lg border px-3 text-sm font-bold outline-none"
               style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
             />
           </div>
 
           <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
               {t("Prazo (dias úteis)")}
             </label>
             <NumericInput
@@ -1508,13 +1518,13 @@ export function OrcamentoEditorView({
                   prazoDiasUteis: Math.max(1, prazoDiasUteis),
                 }))
               }
-              className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+              className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
               style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
             />
           </div>
 
           <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-accent)" }}>
+            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
               {t("Sangria (mm)")}
             </label>
             <NumericInput
@@ -1524,29 +1534,9 @@ export function OrcamentoEditorView({
               onValueChange={(sangriaMm) =>
                 updateItemAt(safeItemIdx, (it) => ({ ...it, sangriaMm }))
               }
-              className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+              className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
               style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
             />
-            <p className="mt-1 text-[10px] font-medium leading-tight" style={{ color: "var(--crm-text-muted)" }}>
-              = {formatNumberBR(activeItem.sangriaMm / 10, 1, 2)} cm/lado
-            </p>
-          </div>
-
-          <div className="col-span-2 flex items-center sm:col-span-2">
-            <label
-              className="flex h-9 w-full cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-            >
-              <input
-                type="checkbox"
-                checked={activeItem.travaFibra}
-                onChange={(e) =>
-                  updateItemAt(safeItemIdx, (it) => ({ ...it, travaFibra: e.target.checked }))
-                }
-                className="accent-[var(--crm-accent)]"
-              />
-              {t("Trava Fibra")}
-            </label>
           </div>
         </div>
 
@@ -1606,31 +1596,6 @@ export function OrcamentoEditorView({
               style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
             >
               <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-12">
-                {/* Atalhos Rápidos de Formato (contextuais ao Tipo de Orçamento) */}
-                <div className="col-span-2 sm:col-span-12 flex flex-wrap items-center gap-1.5 pb-1">
-                  <span className="text-xs font-bold mr-1" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Formatos Rápidos:")}
-                  </span>
-                  {activeRegraMotor.formatosRapidos.map((pr) => {
-                    const isSelected = activePlano.larguraCm === pr.w && activePlano.alturaCm === pr.h;
-                    return (
-                      <button
-                        key={pr.label}
-                        type="button"
-                        onClick={() => updateActivePlano({ larguraCm: pr.w, alturaCm: pr.h })}
-                        className="rounded-lg border px-2.5 py-1 text-xs font-bold transition hover:opacity-90"
-                        style={{
-                          backgroundColor: isSelected ? "var(--crm-accent-soft)" : "var(--crm-surface)",
-                          borderColor: isSelected ? "var(--crm-accent)" : "var(--crm-border)",
-                          color: isSelected ? "var(--crm-accent)" : "var(--crm-text)",
-                        }}
-                      >
-                        {pr.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <div className={activeRegraMotor.exibirPaginas ? "col-span-2 sm:col-span-4" : "col-span-2 sm:col-span-6"}>
                   <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Nome do Plano")}
@@ -1867,9 +1832,9 @@ export function OrcamentoEditorView({
                 </div>
 
                 <div className="col-span-2 sm:col-span-6">
-                  <div className="mb-0.5 flex items-center justify-between text-[10px]">
+                  <div className="mb-1 flex items-center justify-between text-xs">
                     <span className="font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                      {t("Máquina (Automático ou Busca)")}
+                      {t("Máquina de Impressão")}
                     </span>
                     {podeVerCustos && (
                       <button
@@ -1901,6 +1866,136 @@ export function OrcamentoEditorView({
                   />
                 </div>
               </div>
+
+              {/* Perfis de Velocidade, Produtividade e Tempo da Máquina (editáveis direto no cálculo) */}
+              {(() => {
+                const maqAtiva = activeCalcPlano?.machine;
+                const perfis = maqAtiva?.perfis_velocidade_json ?? [];
+                const unitVel = maqAtiva?.unidade_velocidade ?? "fls/h";
+                const velAtual =
+                  activePlano.velocidadeNominalOverride ??
+                  activeCalcPlano?.velocidadeNominalAplicada ??
+                  maqAtiva?.velocidade_nominal ??
+                  100;
+                const setupAtual =
+                  activePlano.tempoAcertoMinOverride ??
+                  activeCalcPlano?.tempoAcertoMinAplicado ??
+                  maqAtiva?.tempo_acerto_min ??
+                  0;
+                const temAjusteVel =
+                  activePlano.velocidadeNominalOverride !== null ||
+                  activePlano.tempoAcertoMinOverride !== null;
+
+                return (
+                  <div
+                    className="grid grid-cols-1 gap-2.5 rounded-xl border p-3 text-xs sm:grid-cols-12"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                  >
+                    {perfis.length > 0 && (
+                      <div className="sm:col-span-4">
+                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                          {t("Modo / Qualidade")}
+                        </label>
+                        <select
+                          value={activePlano.perfilVelocidadeId ?? perfis.find((p) => p.padrao)?.id ?? perfis[0]?.id ?? ""}
+                          onChange={(e) => {
+                            const sel = perfis.find((p) => p.id === e.target.value);
+                            updateActivePlano({
+                              perfilVelocidadeId: sel?.id ?? null,
+                              perfilVelocidadeLabel: sel?.label ?? null,
+                              velocidadeNominalOverride: null,
+                            });
+                          }}
+                          className="h-9 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
+                          style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+                        >
+                          {perfis.map((pf) => (
+                            <option key={pf.id} value={pf.id}>
+                              {pf.label} ({pf.velocidade_nominal} {unitVel})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className={perfis.length > 0 ? "sm:col-span-3" : "sm:col-span-4"}>
+                      <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                        {t("Produtividade")} ({unitVel})
+                      </label>
+                      <NumericInput
+                        step={10}
+                        min={1}
+                        value={velAtual}
+                        onValueChange={(val) =>
+                          updateActivePlano({ velocidadeNominalOverride: val > 0 ? val : null })
+                        }
+                        className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface-muted)",
+                          borderColor:
+                            activePlano.velocidadeNominalOverride !== null
+                              ? "var(--crm-amber)"
+                              : "var(--crm-border-strong)",
+                        }}
+                      />
+                    </div>
+
+                    <div className={perfis.length > 0 ? "sm:col-span-2" : "sm:col-span-3"}>
+                      <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                        {t("Setup (min)")}
+                      </label>
+                      <NumericInput
+                        step={1}
+                        min={0}
+                        value={setupAtual}
+                        onValueChange={(val) =>
+                          updateActivePlano({ tempoAcertoMinOverride: val >= 0 ? val : null })
+                        }
+                        className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface-muted)",
+                          borderColor:
+                            activePlano.tempoAcertoMinOverride !== null
+                              ? "var(--crm-amber)"
+                              : "var(--crm-border-strong)",
+                        }}
+                      />
+                    </div>
+
+                    <div className={perfis.length > 0 ? "sm:col-span-3 flex flex-col justify-end" : "sm:col-span-5 flex flex-col justify-end"}>
+                      <div className="flex h-9 items-center justify-between gap-2 rounded-lg border px-2.5" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}>
+                        <span className="font-semibold" style={{ color: "var(--crm-text-muted)" }}>
+                          {t("Tempo:")}{" "}
+                          <strong style={{ color: "var(--crm-text)" }}>
+                            {Math.round(activeCalcPlano?.tempoMinAplicado ?? 0)} min
+                          </strong>
+                        </span>
+                        {podeVerCustos && (
+                          <span className="font-mono font-bold" style={{ color: "var(--crm-accent)" }}>
+                            +{formatBRL(activeCalcPlano?.custoHoraHomem ?? 0)}
+                          </span>
+                        )}
+                        {temAjusteVel && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActivePlano({
+                                velocidadeNominalOverride: null,
+                                tempoAcertoMinOverride: null,
+                              })
+                            }
+                            title={t("Voltar ao padrão da máquina")}
+                            className="rounded px-1.5 py-0.5 text-xs font-bold"
+                            style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+                          >
+                            {t("Auto")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {podeVerCustos &&
                 (editingManualRkw ||
@@ -2111,611 +2206,584 @@ export function OrcamentoEditorView({
               </div>
             );
           })()}
-
-          {/* SUB-PAINÉIS TÉCNICOS CONTEXTUAIS (somente para tipos que usam acabamentos especiais) */}
-          {(activeRegraMotor.painelAcabamento !== null ||
-            activePlano.bannerConfig?.enabled ||
-            activePlano.lonaIlhosConfig?.enabled ||
-            activePlano.fitaDuplaFaceConfig?.enabled ||
-            activePlano.adesivoConfig?.enabled ||
-            activePlano.editorialConfig?.enabled) && (
-          <div className="mt-4">
-            <PainelAcabamentosEspeciais
-              allowedTab={activeRegraMotor.painelAcabamento}
-              larguraCm={activePlano.larguraCm}
-              alturaCm={activePlano.alturaCm}
-              quantidade={activeItem.quantidade}
-              bannerConfig={activePlano.bannerConfig}
-              lonaIlhosConfig={activePlano.lonaIlhosConfig}
-              fitaDuplaFaceConfig={activePlano.fitaDuplaFaceConfig}
-              adesivoConfig={activePlano.adesivoConfig}
-              editorialConfig={activePlano.editorialConfig}
-              podeVerCustos={podeVerCustos}
-              onChangeBannerConfig={(patch) =>
-                updateActivePlano({
-                  bannerConfig: {
-                    ...(activePlano.bannerConfig ?? {
-                      enabled: true,
-                      tipoBolsa: "cima_baixo",
-                      sobraBolsaCm: 10,
-                      incluirBastao: true,
-                      tipoBastao: "madeira",
-                      custoBastaoMetro: 1.2,
-                      incluirCordao: true,
-                      custoCordaoMetro: 0.4,
-                      incluirPonteiras: true,
-                      custoPonteiraPar: 0.8,
-                    }),
-                    ...patch,
-                  },
-                })
-              }
-              onChangeLonaConfig={(patch) =>
-                updateActivePlano({
-                  lonaIlhosConfig: {
-                    ...(activePlano.lonaIlhosConfig ?? {
-                      enabled: true,
-                      reforcoBainha: true,
-                      sobraBainhaCm: 4,
-                      modoIlhos: "espacamento",
-                      espacamentoCm: 30,
-                      quantidadeManual: 4,
-                      custoIlhosUnitario: 0.08,
-                      incluirCordaoReforco: true,
-                      custoCordaoMetro: 0.4,
-                      incluirAbracadeiras: false,
-                      custoAbracadeiraUnitario: 0.15,
-                    }),
-                    ...patch,
-                  },
-                })
-              }
-              onChangeFitaConfig={(patch) =>
-                updateActivePlano({
-                  fitaDuplaFaceConfig: {
-                    ...(activePlano.fitaDuplaFaceConfig ?? {
-                      enabled: true,
-                      modo: "perimetro",
-                      espacamentoTirasCm: 30,
-                      metragemManual: 0,
-                      custoMetroLinear: 1.8,
-                    }),
-                    ...patch,
-                  },
-                })
-              }
-              onChangeAdesivoConfig={(patch) =>
-                updateActivePlano({
-                  adesivoConfig: {
-                    ...(activePlano.adesivoConfig ?? {
-                      enabled: true,
-                      tipoCorte: "meio_corte_digital",
-                      laminacao: "sem_laminacao",
-                      custoLaminacaoM2: 8.5,
-                      depilacaoManual: false,
-                      custoDepilacaoM2: 6.0,
-                      mascaraTransferencia: false,
-                      custoMascaraM2: 9.0,
-                      instalacaoLocal: false,
-                      custoInstalacaoM2: 25.0,
-                    }),
-                    ...patch,
-                  },
-                })
-              }
-              onChangeEditorialConfig={(patch) =>
-                updateActivePlano({
-                  editorialConfig: {
-                    ...(activePlano.editorialConfig ?? {
-                      enabled: true,
-                      tipoPublicacao: "livro",
-                      paginasMiolo: 80,
-                      papelMioloNome: "Papel Sulfite/Offset 75g",
-                      espessuraFolhaMm: 0.095,
-                      orelhasQtd: "2",
-                      larguraOrelhaCm: 7,
-                      tipoEncadernacao: "lombada_quadrada",
-                      laminacaoCapa: "bopp_fosco",
-                      vernizUvLocalizado: false,
-                      refileTrilateral: true,
-                      numDobras: 1,
-                      exigeVinco: false,
-                    }),
-                    ...patch,
-                  },
-                })
-              }
-              onApplyQuickDimensions={(w, h) =>
-                updateActivePlano({ larguraCm: w, alturaCm: h })
-              }
-            />
-          </div>
-          )}
         </div>
       </section>
 
-      {/* ABAS OPERACIONAIS */}
+      {/* BLOCO 3: ACABAMENTOS & SERVIÇOS (INCLUI INSTALAÇÃO, TEMPO & HORA-HOMEM) */}
       <section
-        className="overflow-visible rounded-2xl border shadow-xs"
+        className="space-y-3 rounded-2xl border p-4 shadow-xs"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <PillNav<OpTabId>
-          variant="underline"
-          size="xs"
-          ariaLabel={t("Abas operacionais do orçamento")}
-          value={visibleOpTab}
-          onChange={setOpTab}
-          className="px-3 pt-2"
-          items={[
-            { id: "acabamentos", label: t("F7 Acabamentos"), icon: <Scissors className="h-3.5 w-3.5" /> },
-            ...(podeVerCustos
-              ? [
-                  { id: "materiais" as const, label: t("F8 Insumos Avulsos"), icon: <Package className="h-3.5 w-3.5" /> },
-                  { id: "instalacao" as const, label: t("Instalação"), icon: <MapPin className="h-3.5 w-3.5" /> },
-                  { id: "matrizes" as const, label: t("Matrizes / Facas"), icon: <Stamp className="h-3.5 w-3.5" /> },
-                ]
-              : []),
-            { id: "obs", label: t("F9 Obs / O.S."), icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
-          ]}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Scissors className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
+            <h3 className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>
+              {t("Acabamentos & Serviços")}
+            </h3>
+            <span className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+              {t("Produtividade, setup e Hora-Homem calculados no item")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updateItemAt(safeItemIdx, (it) => ({
+                ...it,
+                acabamentos: [...it.acabamentos, createInstalacaoFinishDraft()],
+              }))
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-85"
+            style={{
+              borderColor: "var(--crm-accent)",
+              backgroundColor: "var(--crm-accent-soft)",
+              color: "var(--crm-accent)",
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("Adicionar Instalação")}
+          </button>
+        </div>
+
+        <SearchableSelect
+          value=""
+          resetOnSelect
+          placeholder={t("+ Adicionar acabamento ou serviço...")}
+          searchPlaceholder={t("Buscar acabamento pelo nome...")}
+          options={finishOptions}
+          onChange={(code) => {
+            const found = catalog.finishes.find(
+              (f) => f.preset_origem_codigo === code || f.id === code,
+            );
+            if (!found) return;
+            const nextFinish = createFinishDraftFromCadastro(found, catalog.machines);
+            updateItemAt(safeItemIdx, (it) => ({
+              ...it,
+              acabamentos: [...it.acabamentos, nextFinish],
+            }));
+          }}
         />
 
-        <div className="p-4 text-xs">
-          {visibleOpTab === "acabamentos" && (
-            <div className="space-y-3">
-              <SearchableSelect
-                value=""
-                resetOnSelect
-                placeholder={t("+ Adicionar acabamento ou serviço...")}
-                searchPlaceholder={t("Buscar acabamento pelo nome...")}
-                options={finishOptions}
-                onChange={(code) => {
-                  const found = catalog.finishes.find(
-                    (f) => f.preset_origem_codigo === code || f.id === code,
-                  );
-                  if (!found) return;
-                  const nextFinish = createFinishDraftFromCadastro(found, catalog.machines);
-                  updateItemAt(safeItemIdx, (it) => ({
-                    ...it,
-                    acabamentos: [...it.acabamentos, nextFinish],
-                  }));
-                }}
-              />
+        {activeItem.acabamentos.length === 0 ? (
+          <div
+            className="rounded-xl border border-dashed py-5 text-center text-xs"
+            style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
+          >
+            {t("Nenhum acabamento ou serviço vinculado neste item.")}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {activeItem.acabamentos.map((ac, aIdx) => {
+              const calcAc = activeCalcItem?.acabamentos[aIdx];
+              const isManual = ac.custoManualOverride !== null;
+              const isEditingRow = editingManualFinishId === ac.id;
+              const velAtual = ac.velocidadeHoraOverride ?? calcAc?.velocidadeHoraAplicada ?? ac.velocidadeHoraAuto;
+              const setupAtual = ac.tempoSetupMinOverride ?? calcAc?.tempoSetupMinAplicado ?? ac.tempoSetupMinAuto;
+              const temAjusteTempo =
+                (ac.velocidadeHoraOverride !== null && ac.velocidadeHoraOverride !== undefined) ||
+                (ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined);
 
-              {activeItem.acabamentos.length === 0 ? (
-                <div className="rounded-xl border border-dashed py-5 text-center text-xs" style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}>
-                  {t("Nenhum acabamento vinculado neste item.")}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {activeItem.acabamentos.map((ac, aIdx) => {
-                    const calcAc = activeCalcItem?.acabamentos[aIdx];
-                    const isManual = ac.custoManualOverride !== null;
-                    const isEditingRow = editingManualFinishId === ac.id;
-
-                    return (
-                      <div
-                        key={ac.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2"
-                        style={{
-                          backgroundColor: ac.checked ? "var(--crm-surface-muted)" : "transparent",
-                          borderColor: podeVerCustos && isManual ? "var(--crm-amber)" : "var(--crm-border)",
-                          opacity: ac.checked ? 1 : 0.6,
-                        }}
+              return (
+                <div
+                  key={ac.id}
+                  className="space-y-2 rounded-xl border p-3"
+                  style={{
+                    backgroundColor: ac.checked ? "var(--crm-surface-muted)" : "transparent",
+                    borderColor: podeVerCustos && isManual ? "var(--crm-amber)" : "var(--crm-border)",
+                    opacity: ac.checked ? 1 : 0.65,
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={ac.checked}
+                        onChange={(e) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            acabamentos: it.acabamentos.map((row, idx) =>
+                              idx === aIdx ? { ...row, checked: e.target.checked } : row,
+                            ),
+                          }))
+                        }
+                        className="accent-[var(--crm-accent)]"
+                      />
+                      <span className="truncate text-sm font-bold">{ac.nome}</span>
+                      <span
+                        className="rounded-md px-2 py-0.5 text-xs font-semibold"
+                        style={{ backgroundColor: "var(--crm-surface)", color: "var(--crm-text-muted)" }}
                       >
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
-                          <input
-                            type="checkbox"
-                            checked={ac.checked}
-                            onChange={(e) =>
-                              updateItemAt(safeItemIdx, (it) => ({
-                                ...it,
-                                acabamentos: it.acabamentos.map((row, idx) =>
-                                  idx === aIdx ? { ...row, checked: e.target.checked } : row,
-                                ),
-                              }))
-                            }
-                            className="mt-0.5 accent-[var(--crm-accent)]"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate font-bold">{ac.nome}</span>
-                              <span
-                                className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                style={{ backgroundColor: "var(--crm-surface)", color: "var(--crm-text-muted)" }}
-                              >
-                                {ac.unidadeCalculo}
-                              </span>
-                              {podeVerCustos && isManual && (
-                                <span
-                                  className="rounded px-1.5 py-0.5 text-[9.5px] font-bold"
-                                  style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                                >
-                                  {t("Preço Manual")}
-                                </span>
-                              )}
-                            </div>
-                            {podeVerCustos && calcAc?.detalhe && (
-                              <div className="text-[10.5px]" style={{ color: "var(--crm-text-subtle)" }}>
-                                {calcAc.detalhe}
-                              </div>
-                            )}
+                        {ac.unidadeCalculo}
+                      </span>
+                      {podeVerCustos && isManual && (
+                        <span
+                          className="rounded-md px-2 py-0.5 text-xs font-bold"
+                          style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+                        >
+                          {t("Preço Manual")}
+                        </span>
+                      )}
+                    </label>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {podeVerCustos && (
+                        isEditingRow || isManual ? (
+                          <div className="flex items-center gap-1.5">
+                            <NumericInput
+                              step={1}
+                              min={0}
+                              value={ac.custoManualOverride ?? calcAc?.custoAutomatico ?? 0}
+                              onValueChange={(val) =>
+                                updateItemAt(safeItemIdx, (it) => ({
+                                  ...it,
+                                  acabamentos: it.acabamentos.map((row, idx) =>
+                                    idx === aIdx ? { ...row, custoManualOverride: val } : row,
+                                  ),
+                                }))
+                              }
+                              className="h-9 w-24 rounded-lg border px-2 text-right text-xs font-bold outline-none"
+                              style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-amber)" }}
+                            />
+                            <button
+                              type="button"
+                              title={t("Voltar ao preço automático")}
+                              onClick={() => {
+                                updateItemAt(safeItemIdx, (it) => ({
+                                  ...it,
+                                  acabamentos: it.acabamentos.map((row, idx) =>
+                                    idx === aIdx ? { ...row, custoManualOverride: null } : row,
+                                  ),
+                                }));
+                                setEditingManualFinishId(null);
+                              }}
+                              className="rounded-lg border p-2"
+                              style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface)" }}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
                           </div>
+                        ) : (
+                          <button
+                            type="button"
+                            title={t("Definir preço manual nesta proposta")}
+                            onClick={() => setEditingManualFinishId(ac.id)}
+                            className="rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition hover:opacity-85"
+                            style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface)" }}
+                          >
+                            {formatBRL(calcAc?.custoAplicado ?? 0)}
+                          </button>
+                        )
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            acabamentos: it.acabamentos.filter((_, idx) => idx !== aIdx),
+                          }))
+                        }
+                        className="rounded-lg p-1.5 transition hover:opacity-75"
+                        style={{ color: "var(--crm-coral-fg)" }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {ac.checked && (
+                    <div className="grid grid-cols-2 items-end gap-2.5 border-t pt-2.5 text-xs sm:grid-cols-12" style={{ borderColor: "var(--crm-border)" }}>
+                      <div className="sm:col-span-3">
+                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                          {ac.unidadeCalculo === "hora"
+                            ? t("Horas Estimadas (h)")
+                            : `${t("Produtividade")} (${ac.unidadeCalculo}/h)`}
                         </label>
+                        <NumericInput
+                          step={ac.unidadeCalculo === "hora" ? 0.5 : 10}
+                          min={0}
+                          value={velAtual}
+                          onValueChange={(val) =>
+                            updateItemAt(safeItemIdx, (it) => ({
+                              ...it,
+                              acabamentos: it.acabamentos.map((row, idx) =>
+                                idx === aIdx ? { ...row, velocidadeHoraOverride: val } : row,
+                              ),
+                            }))
+                          }
+                          className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+                          style={{
+                            backgroundColor: "var(--crm-surface)",
+                            borderColor:
+                              ac.velocidadeHoraOverride !== null && ac.velocidadeHoraOverride !== undefined
+                                ? "var(--crm-amber)"
+                                : "var(--crm-border-strong)",
+                          }}
+                        />
+                      </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
-                          {podeVerCustos && (
-                            isEditingRow || isManual ? (
-                              <div className="flex items-center gap-1">
-                                <NumericInput
-                                  step={1}
-                                  min={0}
-                                  value={ac.custoManualOverride ?? calcAc?.custoAutomatico ?? 0}
-                                  onValueChange={(val) =>
-                                    updateItemAt(safeItemIdx, (it) => ({
-                                      ...it,
-                                      acabamentos: it.acabamentos.map((row, idx) =>
-                                        idx === aIdx ? { ...row, custoManualOverride: val } : row,
-                                      ),
-                                    }))
-                                  }
-                                  className="h-8 w-24 rounded-lg border px-2 text-right text-xs font-bold outline-none"
-                                  style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-amber)" }}
-                                />
-                                <button
-                                  type="button"
-                                  title={t("Voltar ao preço automático")}
-                                  onClick={() => {
-                                    updateItemAt(safeItemIdx, (it) => ({
-                                      ...it,
-                                      acabamentos: it.acabamentos.map((row, idx) =>
-                                        idx === aIdx ? { ...row, custoManualOverride: null } : row,
-                                      ),
-                                    }));
-                                    setEditingManualFinishId(null);
-                                  }}
-                                  className="rounded-lg border p-1.5"
-                                  style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface)" }}
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                title={t("Definir preço manual nesta proposta")}
-                                onClick={() => setEditingManualFinishId(ac.id)}
-                                className="rounded-lg border px-2.5 py-1 font-mono text-xs font-bold transition hover:opacity-85"
-                                style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface)" }}
-                              >
-                                {formatBRL(calcAc?.custoAplicado ?? 0)}
-                              </button>
-                            )
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                          {t("Setup (min)")}
+                        </label>
+                        <NumericInput
+                          step={1}
+                          min={0}
+                          value={setupAtual}
+                          onValueChange={(val) =>
+                            updateItemAt(safeItemIdx, (it) => ({
+                              ...it,
+                              acabamentos: it.acabamentos.map((row, idx) =>
+                                idx === aIdx ? { ...row, tempoSetupMinOverride: val } : row,
+                              ),
+                            }))
+                          }
+                          className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
+                          style={{
+                            backgroundColor: "var(--crm-surface)",
+                            borderColor:
+                              ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined
+                                ? "var(--crm-amber)"
+                                : "var(--crm-border-strong)",
+                          }}
+                        />
+                      </div>
+
+                      <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:col-span-7">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                          <span>
+                            {t("Tempo:")}{" "}
+                            <strong style={{ color: "var(--crm-text)" }}>
+                              {Math.round(calcAc?.tempoMin ?? 0)} min
+                            </strong>
+                          </span>
+                          {podeVerCustos && (calcAc?.custoMaoDeObra ?? 0) > 0 && (
+                            <span>
+                              {t("Hora-Homem:")}{" "}
+                              <strong style={{ color: "var(--crm-accent)" }}>
+                                {formatBRL(calcAc?.custoMaoDeObra ?? 0)}
+                              </strong>
+                            </span>
                           )}
+                          {podeVerCustos && (calcAc?.custoMaquina ?? 0) > 0 && (
+                            <span>
+                              {t("Máq.:")} <strong>{formatBRL(calcAc?.custoMaquina ?? 0)}</strong>
+                            </span>
+                          )}
+                          {podeVerCustos && (calcAc?.custoMaterial ?? 0) > 0 && (
+                            <span>
+                              {t("Mat.:")} <strong>{formatBRL(calcAc?.custoMaterial ?? 0)}</strong>
+                            </span>
+                          )}
+                        </div>
 
+                        {temAjusteTempo && (
                           <button
                             type="button"
                             onClick={() =>
                               updateItemAt(safeItemIdx, (it) => ({
                                 ...it,
-                                acabamentos: it.acabamentos.filter((_, idx) => idx !== aIdx),
+                                acabamentos: it.acabamentos.map((row, idx) =>
+                                  idx === aIdx
+                                    ? {
+                                        ...row,
+                                        velocidadeHoraOverride: null,
+                                        tempoSetupMinOverride: null,
+                                      }
+                                    : row,
+                                ),
                               }))
                             }
-                            className="rounded-lg p-1.5 transition hover:opacity-75"
-                            style={{ color: "var(--crm-coral-fg)" }}
+                            className="rounded-lg px-2 py-1 text-xs font-bold"
+                            style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            {t("Auto")}
                           </button>
-                        </div>
+                        )}
                       </div>
-                    );
-                  })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-          {podeVerCustos && visibleOpTab === "materiais" && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span style={{ color: "var(--crm-text-muted)" }}>
-                  {t("Embalagem, fita, parafusos e materiais auxiliares:")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateItemAt(safeItemIdx, (it) => ({
-                      ...it,
-                      insumosAvulsos: [
-                        ...it.insumosAvulsos,
-                        {
-                          id: `ins-${Date.now()}`,
-                          nome: t("Embalagem / Insumo"),
-                          quantidade: 1,
-                          unidade: "un",
-                          custoUnitario: 0,
-                        },
-                      ],
-                    }))
-                  }
-                  className="rounded-lg px-3 py-1.5 text-[11px] font-bold"
-                  style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-                >
-                  + {t("Insumo Avulso")}
-                </button>
-              </div>
+      {/* RECURSOS EXTRAS (RECOLHIDO POR PADRÃO: MATRIZES/FACAS, INSUMOS AVULSOS E OBSERVAÇÕES) */}
+      <section
+        className="overflow-hidden rounded-2xl border shadow-xs"
+        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+      >
+        <button
+          type="button"
+          onClick={() => setExtrasOpen((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[var(--crm-surface-muted)]/60"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Stamp className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
+            <span className="text-xs font-bold uppercase tracking-wide">
+              {t("Facas / Matrizes, Insumos Avulsos e Observações")}
+            </span>
+            {(activeItem.matriz.ativo || activeItem.insumosAvulsos.length > 0 || activeItem.instalacao.ativo) && (
+              <span
+                className="rounded-full px-2 py-0.5 text-xs font-bold"
+                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
+              >
+                {t("Configurado")}
+              </span>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: "var(--crm-accent)" }}>
+            {extrasOpen ? t("Fechar") : t("Abrir")}
+            {extrasOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </span>
+        </button>
 
-              {activeItem.insumosAvulsos.map((ins, idx) => (
-                <div
-                  key={ins.id}
-                  className="grid grid-cols-12 items-center gap-2 rounded-xl border p-2.5"
-                  style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                >
-                  <input
-                    type="text"
-                    value={ins.nome}
-                    onChange={(e) =>
-                      updateItemAt(safeItemIdx, (it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                          rIdx === idx ? { ...row, nome: e.target.value } : row,
-                        ),
-                      }))
-                    }
-                    className="col-span-5 h-8 rounded-lg border px-2 text-xs font-semibold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                  />
-                  <NumericInput
-                    min={0}
-                    value={ins.quantidade}
-                    onValueChange={(quantidade) =>
-                      updateItemAt(safeItemIdx, (it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                          rIdx === idx ? { ...row, quantidade } : row,
-                        ),
-                      }))
-                    }
-                    className="col-span-2 h-8 rounded-lg border px-2 text-xs font-bold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                  />
-                  <NumericInput
-                    step={0.5}
-                    min={0}
-                    value={ins.custoUnitario}
-                    onValueChange={(custoUnitario) =>
-                      updateItemAt(safeItemIdx, (it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                          rIdx === idx ? { ...row, custoUnitario } : row,
-                        ),
-                      }))
-                    }
-                    className="col-span-3 h-8 rounded-lg border px-2 text-xs font-bold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                  />
-                  <div className="col-span-2 text-right">
+        {extrasOpen && (
+          <div className="border-t" style={{ borderColor: "var(--crm-border)" }}>
+            <PillNav<OpTabId>
+              variant="underline"
+              size="xs"
+              ariaLabel={t("Recursos extras do item")}
+              value={visibleOpTab}
+              onChange={setOpTab}
+              className="px-3 pt-2"
+              items={[
+                { id: "obs", label: t("Observações / O.S."), icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
+                ...(podeVerCustos
+                  ? [
+                      { id: "matrizes" as const, label: t("Matrizes / Facas"), icon: <Stamp className="h-3.5 w-3.5" /> },
+                      { id: "materiais" as const, label: t("Insumos Avulsos"), icon: <Package className="h-3.5 w-3.5" /> },
+                    ]
+                  : []),
+              ]}
+            />
+
+            <div className="p-4 text-xs">
+              {podeVerCustos && visibleOpTab === "materiais" && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span style={{ color: "var(--crm-text-muted)" }}>
+                      {t("Embalagem, fita, parafusos e materiais auxiliares:")}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
                         updateItemAt(safeItemIdx, (it) => ({
                           ...it,
-                          insumosAvulsos: it.insumosAvulsos.filter((_, rIdx) => rIdx !== idx),
+                          insumosAvulsos: [
+                            ...it.insumosAvulsos,
+                            {
+                              id: `ins-${Date.now()}`,
+                              nome: t("Embalagem / Insumo"),
+                              quantidade: 1,
+                              unidade: "un",
+                              custoUnitario: 0,
+                            },
+                          ],
                         }))
                       }
-                      className="p-1"
-                      style={{ color: "var(--crm-coral-fg)" }}
+                      className="rounded-lg px-3 py-1.5 text-xs font-bold"
+                      style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      + {t("Insumo Avulso")}
                     </button>
                   </div>
+
+                  {activeItem.insumosAvulsos.map((ins, idx) => (
+                    <div
+                      key={ins.id}
+                      className="grid grid-cols-12 items-center gap-2 rounded-xl border p-2.5"
+                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    >
+                      <input
+                        type="text"
+                        value={ins.nome}
+                        onChange={(e) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
+                              rIdx === idx ? { ...row, nome: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                        className="col-span-5 h-9 rounded-lg border px-2.5 text-xs font-semibold outline-none"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                      <NumericInput
+                        min={0}
+                        value={ins.quantidade}
+                        onValueChange={(quantidade) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
+                              rIdx === idx ? { ...row, quantidade } : row,
+                            ),
+                          }))
+                        }
+                        className="col-span-2 h-9 rounded-lg border px-2 text-xs font-bold outline-none"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                      <NumericInput
+                        step={0.5}
+                        min={0}
+                        value={ins.custoUnitario}
+                        onValueChange={(custoUnitario) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
+                              rIdx === idx ? { ...row, custoUnitario } : row,
+                            ),
+                          }))
+                        }
+                        className="col-span-3 h-9 rounded-lg border px-2 text-xs font-bold outline-none"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                      <div className="col-span-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItemAt(safeItemIdx, (it) => ({
+                              ...it,
+                              insumosAvulsos: it.insumosAvulsos.filter((_, rIdx) => rIdx !== idx),
+                            }))
+                          }
+                          className="p-1"
+                          style={{ color: "var(--crm-coral-fg)" }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
+              )}
 
-          {podeVerCustos && visibleOpTab === "instalacao" && (
-            <div className="space-y-3">
-              <label className="flex cursor-pointer items-center gap-2 font-bold">
-                <input
-                  type="checkbox"
-                  checked={activeItem.instalacao.ativo}
-                  onChange={(e) =>
-                    updateItemAt(safeItemIdx, (it) => ({
-                      ...it,
-                      instalacao: { ...it.instalacao, ativo: e.target.checked },
-                    }))
-                  }
-                  className="accent-[var(--crm-accent)]"
-                />
-                {t("Incluir Custo de Instalação em Campo neste item")}
-              </label>
-
-              {activeItem.instalacao.ativo && (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  <div className="sm:col-span-3">
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
-                      {t("Equipe / Observação")}
-                    </label>
+              {podeVerCustos && visibleOpTab === "matrizes" && (
+                <div className="space-y-3">
+                  <label className="flex cursor-pointer items-center gap-2 font-bold">
                     <input
-                      type="text"
-                      value={activeItem.instalacao.equipeDescricao}
+                      type="checkbox"
+                      checked={activeItem.matriz.ativo}
                       onChange={(e) =>
                         updateItemAt(safeItemIdx, (it) => ({
                           ...it,
-                          instalacao: { ...it.instalacao, equipeDescricao: e.target.value },
+                          matriz: { ...it.matriz, ativo: e.target.checked },
                         }))
                       }
-                      className="h-8 w-full rounded-lg border px-2.5 text-xs outline-none"
+                      className="accent-[var(--crm-accent)]"
+                    />
+                    {t("Utiliza Faca Especial / Clichê / Matriz CNC")}
+                  </label>
+                  {activeItem.matriz.ativo && (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={activeItem.matriz.descricao}
+                        onChange={(e) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            matriz: { ...it.matriz, descricao: e.target.value },
+                          }))
+                        }
+                        className="h-9 rounded-lg border px-2.5 text-xs outline-none sm:col-span-2"
+                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                      />
+                      <NumericInput
+                        step={10}
+                        min={0}
+                        value={activeItem.matriz.custoConfeccao}
+                        onValueChange={(custoConfeccao) =>
+                          updateItemAt(safeItemIdx, (it) => ({
+                            ...it,
+                            matriz: { ...it.matriz, custoConfeccao },
+                          }))
+                        }
+                        className="h-9 rounded-lg border px-2.5 text-xs font-bold outline-none"
+                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                      />
+                      <div className="flex gap-2 sm:col-span-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItemAt(safeItemIdx, (it) => ({
+                              ...it,
+                              matriz: { ...it.matriz, reaproveitar: false },
+                            }))
+                          }
+                          className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                          style={{
+                            borderColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
+                            backgroundColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
+                            color: !activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
+                          }}
+                        >
+                          {t("Matriz Nova")} ({formatBRL(activeItem.matriz.custoConfeccao)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItemAt(safeItemIdx, (it) => ({
+                              ...it,
+                              matriz: { ...it.matriz, reaproveitar: true },
+                            }))
+                          }
+                          className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+                          style={{
+                            borderColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
+                            backgroundColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
+                            color: activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
+                          }}
+                        >
+                          {t("Reaproveitar Matriz (R$ 0,00)")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {visibleOpTab === "obs" && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold" style={{ color: "var(--crm-text-muted)" }}>
+                      {t("Observações Comerciais do Item (PDF)")}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={activeItem.observacoesComerciais ?? ""}
+                      onChange={(e) =>
+                        updateItemAt(safeItemIdx, (it) => ({
+                          ...it,
+                          observacoesComerciais: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border p-2.5 text-xs outline-none"
                       style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
                   <div>
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Horas em Campo")}</label>
-                    <NumericInput step={0.5} min={0} value={activeItem.instalacao.horasCampo} onValueChange={(horasCampo) => updateItemAt(safeItemIdx, (it) => ({ ...it, instalacao: { ...it.instalacao, horasCampo } }))} className="h-8 w-full rounded-lg border px-2 text-xs font-bold outline-none" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }} />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Valor/Hora Equipe (R$)")}</label>
-                    <NumericInput step={5} min={0} value={activeItem.instalacao.valorHoraEquipe} onValueChange={(valorHoraEquipe) => updateItemAt(safeItemIdx, (it) => ({ ...it, instalacao: { ...it.instalacao, valorHoraEquipe } }))} className="h-8 w-full rounded-lg border px-2 text-xs font-bold outline-none" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }} />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Deslocamento (km)")}</label>
-                    <NumericInput min={0} value={activeItem.instalacao.deslocamentoKm} onValueChange={(deslocamentoKm) => updateItemAt(safeItemIdx, (it) => ({ ...it, instalacao: { ...it.instalacao, deslocamentoKm } }))} className="h-8 w-full rounded-lg border px-2 text-xs font-bold outline-none" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }} />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Valor/km (R$)")}</label>
-                    <NumericInput step={0.5} min={0} value={activeItem.instalacao.valorKm} onValueChange={(valorKm) => updateItemAt(safeItemIdx, (it) => ({ ...it, instalacao: { ...it.instalacao, valorKm } }))} className="h-8 w-full rounded-lg border px-2 text-xs font-bold outline-none" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }} />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Andaime / Munck (R$)")}</label>
-                    <NumericInput step={10} min={0} value={activeItem.instalacao.custoInfraEstrutura} onValueChange={(custoInfraEstrutura) => updateItemAt(safeItemIdx, (it) => ({ ...it, instalacao: { ...it.instalacao, custoInfraEstrutura } }))} className="h-8 w-full rounded-lg border px-2 text-xs font-bold outline-none" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }} />
-                  </div>
-                  <div className="flex items-end">
-                    <label className="flex h-8 cursor-pointer items-center gap-1.5 text-[11px] font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={activeItem.instalacao.adicionalNoturnoShopping}
-                        onChange={(e) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            instalacao: {
-                              ...it.instalacao,
-                              adicionalNoturnoShopping: e.target.checked,
-                            },
-                          }))
-                        }
-                        className="accent-[var(--crm-accent)]"
-                      />
-                      {t("Noturno / Shopping (+35%)")}
+                    <label className="mb-1 block text-xs font-bold" style={{ color: "var(--crm-amber-fg)" }}>
+                      {t("Instruções Técnicas Internas (Exclusivo O.S.)")}
                     </label>
+                    <textarea
+                      rows={2}
+                      value={activeItem.instrucoesTecnicasInternas ?? ""}
+                      onChange={(e) =>
+                        updateItemAt(safeItemIdx, (it) => ({
+                          ...it,
+                          instrucoesTecnicasInternas: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border p-2.5 text-xs outline-none"
+                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    />
                   </div>
                 </div>
               )}
             </div>
-          )}
-
-          {podeVerCustos && visibleOpTab === "matrizes" && (
-            <div className="space-y-3">
-              <label className="flex cursor-pointer items-center gap-2 font-bold">
-                <input
-                  type="checkbox"
-                  checked={activeItem.matriz.ativo}
-                  onChange={(e) =>
-                    updateItemAt(safeItemIdx, (it) => ({
-                      ...it,
-                      matriz: { ...it.matriz, ativo: e.target.checked },
-                    }))
-                  }
-                  className="accent-[var(--crm-accent)]"
-                />
-                {t("Utiliza Faca Especial / Clichê / Matriz CNC")}
-              </label>
-              {activeItem.matriz.ativo && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    value={activeItem.matriz.descricao}
-                    onChange={(e) =>
-                      updateItemAt(safeItemIdx, (it) => ({
-                        ...it,
-                        matriz: { ...it.matriz, descricao: e.target.value },
-                      }))
-                    }
-                    className="h-8 rounded-lg border px-2.5 text-xs outline-none sm:col-span-2"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                  />
-                  <NumericInput
-                    step={10}
-                    min={0}
-                    value={activeItem.matriz.custoConfeccao}
-                    onValueChange={(custoConfeccao) =>
-                      updateItemAt(safeItemIdx, (it) => ({
-                        ...it,
-                        matriz: { ...it.matriz, custoConfeccao },
-                      }))
-                    }
-                    className="h-8 rounded-lg border px-2.5 text-xs font-bold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                  />
-                  <div className="flex gap-2 sm:col-span-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          matriz: { ...it.matriz, reaproveitar: false },
-                        }))
-                      }
-                      className="rounded-lg border px-3 py-1 text-[11px] font-bold"
-                      style={{
-                        borderColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
-                        backgroundColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                        color: !activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                      }}
-                    >
-                      {t("Matriz Nova")} ({formatBRL(activeItem.matriz.custoConfeccao)})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          matriz: { ...it.matriz, reaproveitar: true },
-                        }))
-                      }
-                      className="rounded-lg border px-3 py-1 text-[11px] font-bold"
-                      style={{
-                        borderColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
-                        backgroundColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                        color: activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                      }}
-                    >
-                      {t("Reaproveitar Matriz (R$ 0,00)")}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {visibleOpTab === "obs" && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[10.5px] font-bold" style={{ color: "var(--crm-text-muted)" }}>
-                  {t("Observações Comerciais do Item (PDF)")}
-                </label>
-                <textarea
-                  rows={2}
-                  value={activeItem.observacoesComerciais ?? ""}
-                  onChange={(e) =>
-                    updateItemAt(safeItemIdx, (it) => ({
-                      ...it,
-                      observacoesComerciais: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-2 text-xs outline-none"
-                  style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[10.5px] font-bold" style={{ color: "var(--crm-amber-fg)" }}>
-                  {t("Instruções Técnicas Internas (Exclusivo O.S.)")}
-                </label>
-                <textarea
-                  rows={2}
-                  value={activeItem.instrucoesTecnicasInternas ?? ""}
-                  onChange={(e) =>
-                    updateItemAt(safeItemIdx, (it) => ({
-                      ...it,
-                      instrucoesTecnicasInternas: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-2 text-xs outline-none"
-                  style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       {/* FORMA DE PAGAMENTO & CONDIÇÃO */}
@@ -3054,104 +3122,103 @@ export function OrcamentoEditorView({
         </div>
       </section>
 
-      {/* RODAPÉ FIXO DE FECHAMENTO FINANCEIRO (sempre visível durante toda a rolagem) */}
+      {/* RODAPÉ FIXO DE FECHAMENTO FINANCEIRO (espaçado e sem sobreposição) */}
       <footer
-        className="sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-t-2 border-x px-4 py-3 shadow-xl backdrop-blur-md"
+        className="sticky bottom-0 z-30 flex flex-col gap-3 rounded-t-2xl border-t-2 border-x px-5 py-3.5 shadow-xl backdrop-blur-md"
         style={{
           backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-accent)",
         }}
       >
-        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-          {podeVerCustos && (
-            <>
-              <span className="rounded-lg px-2 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                Mat: <strong>{formatBRL(calculado.custoMaterialTotal)}</strong>
-              </span>
-              <span className="rounded-lg px-2 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                {t("Máq:")} <strong>{formatBRL(calculado.custoMaquinaRkwTotal)}</strong>
-              </span>
-              <span className="rounded-lg px-2 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                Acab: <strong>{formatBRL(calculado.custoAcabamentosTotal)}</strong>
-              </span>
-              {calculado.custoInstalacaoTotal > 0 && (
-                <span className="rounded-lg px-2 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                  Inst: <strong>{formatBRL(calculado.custoInstalacaoTotal)}</strong>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+            {podeVerCustos && (
+              <>
+                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                  {t("Material:")} <strong>{formatBRL(calculado.custoMaterialTotal)}</strong>
+                </span>
+                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                  {t("Máquina + H/H:")} <strong>{formatBRL(calculado.custoMaquinaRkwTotal)}</strong>
+                </span>
+                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                  {t("Acab. / Serv.:")} <strong>{formatBRL(calculado.custoAcabamentosTotal)}</strong>
+                </span>
+                {calculado.custoInstalacaoTotal > 0 && (
+                  <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                    {t("Instalação:")} <strong>{formatBRL(calculado.custoInstalacaoTotal)}</strong>
+                  </span>
+                )}
+              </>
+            )}
+
+            <div
+              className="flex items-center gap-2 rounded-xl border px-3 py-1 font-bold"
+              style={{
+                backgroundColor: semaphoreColor.bg,
+                borderColor: semaphoreColor.dot,
+                color: semaphoreColor.text,
+              }}
+            >
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: semaphoreColor.dot }} />
+              {podeVerCustos ? (
+                <>
+                  <span className="text-xs">{t("Margem (%):")}</span>
+                  <NumericInput
+                    min={-50}
+                    max={90}
+                    step={0.5}
+                    value={
+                      calculado.hasTotalManualOverride
+                        ? calculado.margemRealSobreVendaPct
+                        : calculado.margemConfiguradaPct
+                    }
+                    onValueChange={(val) =>
+                      onChangeDraft({
+                        ...draft,
+                        margemOverridePct: val,
+                        totalManualOverride: null,
+                      })
+                    }
+                    className="h-7 w-16 rounded-md border px-1.5 text-right text-xs font-extrabold outline-none"
+                    style={{
+                      backgroundColor: "var(--crm-surface)",
+                      borderColor: "var(--crm-border-strong)",
+                      color: "var(--crm-text)",
+                    }}
+                  />
+                  <span className="text-xs">{semaphoreColor.label}</span>
+                </>
+              ) : (
+                <span className="text-xs" data-testid="semaforo-margem-pill">
+                  {t("Semáforo")}: {semaphoreColor.label}
                 </span>
               )}
-            </>
-          )}
+            </div>
 
-          {/* Semáforo Índigo / Âmbar / Coral — agent vê só status; manager+ vê e edita margem % */}
-          <div
-            className="flex items-center gap-1.5 rounded-xl border px-2 py-1 font-bold"
-            style={{
-              backgroundColor: semaphoreColor.bg,
-              borderColor: semaphoreColor.dot,
-              color: semaphoreColor.text,
-            }}
-          >
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: semaphoreColor.dot }} />
-            {podeVerCustos ? (
-              <>
-                <span className="text-[10.5px]">{t("Margem (%):")}</span>
-                <NumericInput
-                  min={-50}
-                  max={90}
-                  step={0.5}
-                  value={
-                    calculado.hasTotalManualOverride
-                      ? calculado.margemRealSobreVendaPct
-                      : calculado.margemConfiguradaPct
-                  }
-                  onValueChange={(val) =>
-                    onChangeDraft({
-                      ...draft,
-                      margemOverridePct: val,
-                      totalManualOverride: null,
-                    })
-                  }
-                  className="w-14 rounded-md border px-1 py-0.5 text-right text-[11px] font-extrabold outline-none"
-                  style={{
-                    backgroundColor: "var(--crm-surface)",
-                    borderColor: "var(--crm-border-strong)",
-                    color: "var(--crm-text)",
-                  }}
-                />
-                <span className="text-[10px]">{semaphoreColor.label}</span>
-              </>
-            ) : (
-              <span className="text-[10.5px]" data-testid="semaforo-margem-pill">
-                {t("Semáforo")}: {semaphoreColor.label}
+            {!podeVerCustos && calculatingServer && (
+              <span className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                {t("Atualizando valores...")}
               </span>
             )}
           </div>
-
-          {!podeVerCustos && calculatingServer && (
-            <span className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Atualizando valores...")}
-            </span>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2">
-            <div className="text-right tabular-nums">
-              <div className="flex items-center justify-end gap-1 text-[9.5px] font-bold uppercase" style={{ color: "var(--crm-text-subtle)" }}>
-                <span>
-                  {t("Total")} ({draft.itens.length} {draft.itens.length === 1 ? t("item") : t("itens")})
-                </span>
-                {podeVerCustos && calculado.hasTotalManualOverride && (
-                  <button
-                    type="button"
-                    onClick={() => onChangeDraft({ ...draft, totalManualOverride: null })}
-                    className="inline-flex items-center gap-0.5 rounded px-1 font-bold"
-                    style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                  >
-                    <RotateCcw className="h-2.5 w-2.5" /> {t("Auto")}
-                  </button>
-                )}
-              </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-2.5" style={{ borderColor: "var(--crm-border)" }}>
+          <div className="flex flex-wrap items-center gap-4 tabular-nums">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase" style={{ color: "var(--crm-text-subtle)" }}>
+                {t("Total")} ({draft.itens.length} {draft.itens.length === 1 ? t("item") : t("itens")})
+              </span>
+              {podeVerCustos && calculado.hasTotalManualOverride && (
+                <button
+                  type="button"
+                  onClick={() => onChangeDraft({ ...draft, totalManualOverride: null })}
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold"
+                  style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+                >
+                  <RotateCcw className="h-3 w-3" /> {t("Auto")}
+                </button>
+              )}
               {podeVerCustos ? (
                 <NumericInput
                   step={1}
@@ -3160,7 +3227,7 @@ export function OrcamentoEditorView({
                   onValueChange={(val) =>
                     onChangeDraft({ ...draft, totalManualOverride: val })
                   }
-                  className="w-28 rounded-lg border px-2 py-0.5 text-right font-mono text-sm font-extrabold outline-none"
+                  className="h-9 w-32 rounded-lg border px-2.5 text-right font-mono text-base font-extrabold outline-none"
                   style={{
                     backgroundColor: calculado.hasTotalManualOverride
                       ? "var(--crm-amber-soft)"
@@ -3175,7 +3242,7 @@ export function OrcamentoEditorView({
                 />
               ) : (
                 <div
-                  className="font-mono text-base font-extrabold"
+                  className="font-mono text-lg font-extrabold"
                   style={{ color: "var(--crm-accent)" }}
                   data-testid="total-venda-somente-leitura"
                 >
@@ -3183,34 +3250,35 @@ export function OrcamentoEditorView({
                 </div>
               )}
             </div>
-            <div className="hidden text-left text-[10.5px] tabular-nums sm:block" style={{ color: "var(--crm-text-muted)" }}>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: "var(--crm-text-muted)" }}>
               {podeVerCustos && (
-                <div>
-                  {t("Lucro:")} <strong>{formatBRL(calculado.lucroLiquidoReal)}</strong>
-                </div>
+                <span>
+                  {t("Lucro:")} <strong style={{ color: "var(--crm-text)" }}>{formatBRL(calculado.lucroLiquidoReal)}</strong>
+                </span>
               )}
-              <div>
-                {t("Unit.:")} <strong>{formatBRL(activeCalcItem?.valorUnitarioFinal ?? 0)}</strong>
-              </div>
+              <span>
+                {t("Unitário:")} <strong style={{ color: "var(--crm-text)" }}>{formatBRL(activeCalcItem?.valorUnitarioFinal ?? 0)}</strong>
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             {podeVerCustos && (
               <button
                 type="button"
                 onClick={onOpenMemoria}
-                className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-bold transition hover:opacity-85"
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>{t("F5 Memória")}</span>
+                <span>{t("Memória")}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onOpenPdf}
-              className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-bold transition hover:opacity-85"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
               style={{ borderColor: "var(--crm-accent)", color: "var(--crm-accent)" }}
             >
               <Eye className="h-3.5 w-3.5" />
@@ -3220,7 +3288,7 @@ export function OrcamentoEditorView({
               type="button"
               disabled={saving}
               onClick={() => onSave(false)}
-              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold shadow-xs"
               style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -3230,7 +3298,7 @@ export function OrcamentoEditorView({
               type="button"
               disabled={saving || generatingProposal}
               onClick={onGenerateProposal}
-              className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-bold transition hover:opacity-85"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
               style={{ borderColor: "var(--crm-accent)", color: "var(--crm-accent)" }}
             >
               <FileCheck2 className="h-3.5 w-3.5" />

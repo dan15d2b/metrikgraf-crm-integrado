@@ -37,6 +37,7 @@ export interface ConfigFinanceiraCompleta extends ConfigFinanceiraResumo {
   taxa_dinheiro_pct: number;
   taxa_debito_pct: number;
   taxas_credito_parcelas_json: Record<number, number>;
+  custo_hora_homem_padrao: number;
 }
 
 export interface OrcamentoRecord extends OrcamentoPayload {
@@ -70,6 +71,7 @@ export const DEFAULT_CONFIG_FINANCEIRA_COMPLETA: ConfigFinanceiraCompleta = {
   taxa_pix_pct: 0,
   taxa_dinheiro_pct: 0,
   taxa_debito_pct: 1.49,
+  custo_hora_homem_padrao: 35,
   taxas_credito_parcelas_json: {
     1: 3.19,
     2: 4.59,
@@ -219,6 +221,29 @@ export function createFinishDraftFromCadastro(
     custoHoraRkwAuto: linked ? linked.custo_hora_rkw_efetivo : finish.custo_hora_rkw,
     tempoSetupMinAuto: finish.tempo_setup_min,
     velocidadeHoraAuto: finish.velocidade_hora,
+    exigeOperador: finish.exige_operador ?? true,
+    tempoSetupMinOverride: null,
+    velocidadeHoraOverride: null,
+    custoManualOverride: null,
+    fornecedorObs: "",
+  };
+}
+
+export function createInstalacaoFinishDraft(): OrcamentoAcabamentoDraft {
+  return {
+    id: `acb-inst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    acabamentoCodigo: null,
+    nome: "Instalação em Campo / Equipe Técnica",
+    categoria: "instalacao_cv",
+    unidadeCalculo: "hora",
+    checked: true,
+    custoInsumoAuto: 0,
+    custoHoraRkwAuto: 0,
+    tempoSetupMinAuto: 30,
+    velocidadeHoraAuto: 1,
+    exigeOperador: true,
+    tempoSetupMinOverride: null,
+    velocidadeHoraOverride: null,
     custoManualOverride: null,
     fornecedorObs: "",
   };
@@ -252,6 +277,10 @@ export function createBlankPlanoOrcamento(
     horasMaquinaOverride: null,
     custoUnitarioSubstratoOverride: null,
     custoHoraRkwOverride: null,
+    perfilVelocidadeId: null,
+    perfilVelocidadeLabel: null,
+    velocidadeNominalOverride: null,
+    tempoAcertoMinOverride: null,
     bannerConfig: patch?.bannerConfig,
     lonaIlhosConfig: patch?.lonaIlhosConfig,
     fitaDuplaFaceConfig: patch?.fitaDuplaFaceConfig,
@@ -503,6 +532,9 @@ export function createOrcamentoItemFromProduto(
         custoHoraRkwAuto: 0,
         tempoSetupMinAuto: 0,
         velocidadeHoraAuto: 100,
+        exigeOperador: true,
+        tempoSetupMinOverride: null,
+        velocidadeHoraOverride: null,
         custoManualOverride: ac.custo_manual > 0 ? ac.custo_manual : null,
         fornecedorObs: ac.fornecedor_obs ?? "",
       };

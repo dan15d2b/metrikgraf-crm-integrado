@@ -24,6 +24,7 @@ export interface ConfigFinanceiraResumo {
   margem_minima_alerta_pct: number;
   impostos_padrao_pct: number;
   taxa_pix_pct: number;
+  custo_hora_homem_padrao?: number;
 }
 
 export const DEFAULT_CONFIG_FINANCEIRA: ConfigFinanceiraResumo = {
@@ -31,6 +32,7 @@ export const DEFAULT_CONFIG_FINANCEIRA: ConfigFinanceiraResumo = {
   margem_minima_alerta_pct: 20,
   impostos_padrao_pct: 14.7,
   taxa_pix_pct: 0,
+  custo_hora_homem_padrao: 35,
 };
 
 function acabCad(codigo: string, nome: string, unidade: string): AcabamentoReceitaItem {

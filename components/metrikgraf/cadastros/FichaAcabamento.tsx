@@ -205,6 +205,13 @@ export function FichaAcabamento({
             value={finish.quebra_variavel_pct}
             onValueChange={(v) => onChange({ ...finish, quebra_variavel_pct: v })}
           />
+          <div className="flex items-end">
+            <CheckboxField
+              label={t("Exige Operador (soma Hora-Homem padrão da empresa)")}
+              checked={finish.exige_operador ?? true}
+              onChange={(checked) => onChange({ ...finish, exige_operador: checked })}
+            />
+          </div>
           <div
             className="flex flex-col justify-center rounded-lg border px-3 py-2"
             style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
@@ -237,12 +244,14 @@ export function FichaAcabamento({
               clearLabel={t("Nenhuma / Manual / Bancada")}
               placeholder={t("Selecionar máquina vinculada...")}
               searchPlaceholder={t("Buscar máquina pelo nome...")}
-              options={machines.map((m) => ({
-                value: m.id,
-                label: m.nome,
-                group: t(getMachineFamilyMeta(m.categoria).label),
-                rightText: `${formatBRL(m.custo_hora_rkw_efetivo)}/h`,
-              }))}
+              options={machines
+                .filter((m) => (m.grupo_maquina ?? "impressao") !== "impressao")
+                .map((m) => ({
+                  value: m.id,
+                  label: m.nome,
+                  group: t(getMachineFamilyMeta(m.categoria).label),
+                  rightText: `${formatBRL(m.custo_hora_rkw_efetivo)}/h`,
+                }))}
             />
           </FieldShell>
           <FieldShell label={t("Fórmula Configurável (AST)")}>
