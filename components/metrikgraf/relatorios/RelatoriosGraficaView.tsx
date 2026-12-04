@@ -350,17 +350,21 @@ export function RelatoriosGraficaView() {
       )}
 
       {loading && !data ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-2xl border bg-card p-4" />
+            <div key={i} className="h-28 rounded-2xl border bg-card p-4">
+              <div className="ds-esqueleto h-3.5 w-28 rounded" />
+              <div className="ds-esqueleto mt-4 h-7 w-24 rounded" />
+              <div className="ds-esqueleto mt-3 h-3 w-36 rounded" />
+            </div>
           ))}
         </div>
       ) : data ? (
         <>
           {/* KPIs */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="crm-stagger-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <SpotlightCard className="rounded-2xl border p-4">
-              <div className="text-[11px] font-semibold text-muted-foreground">
+              <div className="text-xs font-semibold text-muted-foreground">
                 {t("Taxa de Conversão")}
               </div>
               <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums">

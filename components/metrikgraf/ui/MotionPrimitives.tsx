@@ -56,7 +56,7 @@ export function SpotlightCard({
     <Tag
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className={`relative overflow-hidden transition-[border-color] duration-150 ${className}`}
+      className={`crm-card-interactive relative overflow-hidden ${className}`}
       style={{
         backgroundColor: "var(--crm-surface)",
         borderColor: "var(--crm-border)",
@@ -171,11 +171,13 @@ export function PillNav<T extends string>({
   const paddingClass =
     size === "xs"
       ? isUnderline
-        ? "px-2.5 py-1.5 text-[11px]"
-        : "px-2.5 py-1 text-[11px]"
+        ? "px-3 py-1.5 text-xs"
+        : "px-3 py-1.5 text-xs"
       : isUnderline
         ? "px-3.5 py-2 text-xs"
-        : "px-3 py-1.5 text-xs";
+        : "px-3.5 py-1.5 text-xs";
+
+  const shouldAnimateIndicator = indicator.animate && !prefersReducedMotion();
 
   return (
     <div
@@ -196,7 +198,7 @@ export function PillNav<T extends string>({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute left-0 top-0 ${
-            isUnderline ? "rounded-t-lg border-b-2" : "rounded-lg shadow-xs"
+            isUnderline ? "rounded-none border-b-2" : "rounded-lg shadow-xs"
           }`}
           style={{
             width: `${indicator.width}px`,
@@ -204,8 +206,8 @@ export function PillNav<T extends string>({
             transform: `translate3d(${indicator.x}px, ${indicator.y}px, 0)`,
             backgroundColor: isUnderline ? "var(--crm-accent-soft)" : "var(--crm-accent)",
             borderColor: isUnderline ? "var(--crm-accent)" : undefined,
-            transition: indicator.animate
-              ? "transform 200ms var(--crm-ease-out), width 200ms var(--crm-ease-out), height 200ms var(--crm-ease-out)"
+            transition: shouldAnimateIndicator
+              ? "transform 180ms var(--crm-ease-out), width 180ms var(--crm-ease-out), height 180ms var(--crm-ease-out)"
               : "none",
           }}
         />
@@ -230,8 +232,8 @@ export function PillNav<T extends string>({
             disabled={item.disabled}
             onClick={() => onChange(item.id)}
             className={`no-press relative z-[1] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-semibold transition-colors duration-150 ${
-              fullWidth ? "flex-1" : ""
-            } ${paddingClass} disabled:cursor-not-allowed disabled:opacity-50`}
+              !active ? "hover:text-[var(--crm-text)]" : ""
+            } ${fullWidth ? "flex-1" : ""} ${paddingClass} disabled:cursor-not-allowed disabled:opacity-50`}
             style={{
               backgroundColor: fallbackActiveBg
                 ? isUnderline
@@ -273,7 +275,7 @@ export function CountUp({
   decimals = 0,
   prefix = "",
   suffix = "",
-  durationMs = 380,
+  durationMs = 240,
   className = "",
 }: {
   value: number;

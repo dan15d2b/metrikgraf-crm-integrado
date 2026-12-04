@@ -1394,10 +1394,14 @@ export function CadastrosWorkspaceView() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-pulse text-sm" style={{ color: "var(--crm-text-muted)" }}>
-            {t("Carregando Cadastros Técnicos...")}
+        <div className="mx-auto max-w-[1520px] space-y-4 py-6">
+          <div className="ds-esqueleto h-12 w-full rounded-2xl" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="ds-esqueleto h-36 rounded-2xl" />
+            <div className="ds-esqueleto h-36 rounded-2xl" />
+            <div className="ds-esqueleto h-36 rounded-2xl" />
           </div>
+          <span className="sr-only">{t("Carregando Cadastros Técnicos...")}</span>
         </div>
       }
     >

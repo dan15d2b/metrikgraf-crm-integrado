@@ -141,7 +141,7 @@ export function OrcamentosListView({
           {podeVerCustos && (
             <Link
               href="/app/cadastros-tecnicos"
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85"
+              className="crm-pressable inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface)",
@@ -156,7 +156,7 @@ export function OrcamentosListView({
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -170,7 +170,7 @@ export function OrcamentosListView({
           <button
             type="button"
             onClick={onNewOrcamento}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs hover:brightness-95"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -179,17 +179,17 @@ export function OrcamentosListView({
         </div>
       </div>
 
-      <div className={`grid grid-cols-2 gap-3 ${podeVerCustos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <div className={`crm-stagger-grid grid grid-cols-2 gap-4 ${podeVerCustos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[11px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Em Aberto (Rascunho + Enviado)")}
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-lg font-extrabold tabular-nums">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-xl font-extrabold tabular-nums">
               <CountUp value={kpis.valorAberto} format="currency" />
             </span>
             <span
-              className="rounded-md px-2 py-0.5 text-[10px] font-bold"
+              className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
               style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
             >
               {kpis.qtdAberto} {t("un.")}
@@ -198,18 +198,18 @@ export function OrcamentosListView({
         </SpotlightCard>
 
         <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[11px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Aprovados / O.S.")}
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
             <span
-              className="font-mono text-lg font-extrabold tabular-nums"
+              className="font-mono text-xl font-extrabold tabular-nums"
               style={{ color: "var(--crm-accent)" }}
             >
               <CountUp value={kpis.valorAprovado} format="currency" />
             </span>
             <span
-              className="rounded-md px-2 py-0.5 text-[10px] font-bold"
+              className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
               style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
             >
               {kpis.qtdAprovados} {t("aprov.")}
@@ -219,15 +219,15 @@ export function OrcamentosListView({
 
         {podeVerCustos && (
           <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-            <div className="text-[11px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+            <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
               {t("Margem Média Líquida")}
             </div>
-            <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-lg font-extrabold tabular-nums">
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-xl font-extrabold tabular-nums">
                 <CountUp value={kpis.margemMedia} format="percent" decimals={1} />
               </span>
               <span
-                className="rounded-md px-2 py-0.5 text-[10px] font-bold"
+                className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
                 style={{
                   backgroundColor:
                     kpis.margemMedia >= margemMinimaAlertaPct
@@ -246,14 +246,14 @@ export function OrcamentosListView({
         )}
 
         <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[11px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Total na Carteira Ativa")}
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-lg font-extrabold tabular-nums">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-xl font-extrabold tabular-nums">
               <CountUp value={kpis.totalAtivos} suffix={` ${t("orçamentos")}`} />
             </span>
-            <span className="text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+            <span className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
               {t("Carteira")}
             </span>
           </div>

@@ -1362,9 +1362,9 @@ export function PainelVisualInterativo({
                 </span>
               </div>
               <div className="flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                <div className="h-full transition-all duration-300" style={{ backgroundColor: "var(--crm-accent)", width: `${tel.utilPct}%` }} />
-                <div className="h-full transition-all duration-300" style={{ backgroundColor: "#93C5FD", width: `${tel.retalhoPct}%` }} />
-                <div className="h-full transition-all duration-300" style={{ backgroundColor: "#CBD5E1", width: `${tel.aparaPct}%` }} />
+                <div className="h-full transition-[width] duration-200 ease-out" style={{ backgroundColor: "var(--crm-accent)", width: `${tel.utilPct}%` }} />
+                <div className="h-full transition-[width] duration-200 ease-out" style={{ backgroundColor: "#93C5FD", width: `${tel.retalhoPct}%` }} />
+                <div className="h-full transition-[width] duration-200 ease-out" style={{ backgroundColor: "#CBD5E1", width: `${tel.aparaPct}%` }} />
               </div>
 
               {compact ? (

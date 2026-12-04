@@ -214,3 +214,6 @@ _tmp_*
 proxy-full.txt
 desktop/
 
+
+# Impeccable local developer consent (per-machine)
+.impeccable/config.local.json

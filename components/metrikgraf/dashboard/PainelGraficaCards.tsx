@@ -44,12 +44,16 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
 
   if (isLoading || !data) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((idx) => (
           <div
             key={idx}
-            className="h-24 animate-pulse rounded-xl border border-border bg-surface p-3"
-          />
+            className="h-28 rounded-xl border border-border bg-surface p-4"
+          >
+            <div className="ds-esqueleto h-3.5 w-28 rounded" />
+            <div className="ds-esqueleto mt-4 h-7 w-20 rounded" />
+            <div className="ds-esqueleto mt-3 h-3 w-36 rounded" />
+          </div>
         ))}
       </div>
     );
@@ -58,13 +62,13 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
   const topMaquinas = data.maquinasOcupacao.slice(0, 3);
   const hasFinanceiro = data.financeiro !== null;
   const gridCols = hasFinanceiro
-    ? "grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-    : "grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3";
+    ? "grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    : "grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3";
 
   return (
-    <section aria-label={t("Resumo operacional da gráfica")} className={`grid ${gridCols}`}>
+    <section aria-label={t("Resumo operacional da gráfica")} className={`crm-stagger-grid grid ${gridCols}`}>
       {/* Card 1: O.S. Ativas */}
-      <SpotlightCard className="rounded-xl border p-3.5">
+      <SpotlightCard className="rounded-xl border p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-text-muted">
             <ClipboardList className="h-4 w-4 text-primary" />
@@ -100,7 +104,7 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
       </SpotlightCard>
 
       {/* Card 2: Máquinas Mais Ocupadas */}
-      <SpotlightCard className="rounded-xl border p-3.5">
+      <SpotlightCard className="rounded-xl border p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-text-muted">
             <Cpu className="h-4 w-4 text-primary" />
@@ -108,28 +112,30 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
           </div>
           <Link
             href="/app/producao"
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary hover:underline"
+            className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline"
           >
             {t("Ver fila")}
-            <ArrowUpRight className="h-3 w-3" />
+            <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
         {topMaquinas.length === 0 ? (
           <p className="mt-3 text-xs text-text-muted">{t("Nenhuma máquina ativa cadastrada.")}</p>
         ) : (
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2.5 space-y-2">
             {topMaquinas.map((maq) => (
               <li key={maq.id} className="text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium">{maq.nome}</span>
-                  <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
                     {formatNumberBR(maq.horasAlocadas, 1, 1)}h ({formatNumberBR(maq.ocupacaoPct, 0, 1)}%)
                   </span>
                 </div>
-                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
                   <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.min(100, Math.max(4, maq.ocupacaoPct))}%` }}
+                    className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out"
+                    style={{
+                      transform: `scaleX(${Math.min(1, Math.max(0.04, maq.ocupacaoPct / 100))})`,
+                    }}
                   />
                 </div>
               </li>
@@ -139,7 +145,7 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
       </SpotlightCard>
 
       {/* Card 3: Orçamentos Aguardando */}
-      <SpotlightCard className="rounded-xl border p-3.5">
+      <SpotlightCard className="rounded-xl border p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-text-muted">
             <Calculator className="h-4 w-4 text-primary" />
