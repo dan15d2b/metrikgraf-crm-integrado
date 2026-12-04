@@ -76,6 +76,18 @@ function asRows(data: unknown): Array<Record<string, unknown>> {
 }
 
 /**
+ * Controle reversível das travas rígidas do funil da gráfica.
+ * Em produção fica liberado (false) enquanto o módulo de orçamentos está em
+ * implantação; para reativar, basta definir `MG_TRAVAS_FUNIL_ATIVAS=true`.
+ */
+export function travasFunilGraficaAtivas(): boolean {
+  const raw = process.env.MG_TRAVAS_FUNIL_ATIVAS?.trim().toLowerCase();
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
+/**
  * Aplica as travas rígidas de entrada nas etapas "Acompanhar Proposta" e "Em Produção".
  * Etapas terminais (`is_lost` / `is_won`) e etapas genéricas são sempre liberadas.
  */
@@ -92,6 +104,10 @@ export async function validarTravaEtapaGrafica(
   },
   _opts?: { origemSincronizacao?: "metrikgraf_sync" },
 ): Promise<ResultadoValidacaoTravaGrafica> {
+  if (!travasFunilGraficaAtivas()) {
+    return { ok: true };
+  }
+
   if (targetStage.is_lost || targetStage.is_won) {
     return { ok: true };
   }
