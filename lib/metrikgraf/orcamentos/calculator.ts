@@ -351,12 +351,47 @@ function resolveConsumableValues(
   densidade: DensidadeCor
 ): { tipoInsumo: string; base: number; extra: number } {
   const ins = (machine.custo_insumo_json ?? {}) as Record<string, unknown>;
-  const tipo = String(ins.tipo ?? "energia_setup");
+  const params = (machine.parametros_especificos_json ?? {}) as Record<string, unknown>;
+  const rawTipo = ins.tipo ? String(ins.tipo) : "";
+  const hasClickKeys =
+    ins.click_a4_pb !== undefined ||
+    ins.click_a4_color !== undefined ||
+    ins.click_a3_pb !== undefined ||
+    ins.click_a3_color !== undefined ||
+    ins.pb !== undefined ||
+    ins.cor_media !== undefined;
+  const hasInkKeys =
+    ins.custo_tinta_m2 !== undefined ||
+    ins.custo_tinta_m2_brl !== undefined ||
+    ins.custo_m2_tinta !== undefined ||
+    ins.custo_m2_medio !== undefined;
+
+  const tipo =
+    rawTipo ||
+    (machine.categoria === "digital_folha" || hasClickKeys
+      ? "clique_digital"
+      : machine.categoria === "grande_formato" || hasInkKeys
+        ? "tinta_m2"
+        : "energia_setup");
+
   const isPb = cores.startsWith("1");
 
   if (tipo === "clique_digital") {
+    const perfis = Array.isArray(params.perfis_operacao)
+      ? (params.perfis_operacao as Array<Record<string, unknown>>)
+      : [];
+    const perfilNome =
+      densidade === "Traco" ? "leve" : densidade === "Media" ? "méd" : "hq";
+    const perfilMatch = perfis.find((p) =>
+      String(p.perfil ?? "").toLowerCase().includes(perfilNome)
+    );
+    const clickPerfil = (perfilMatch?.custo_click_brl ?? {}) as Record<string, unknown>;
+
     if (isPb) {
-      return { tipoInsumo: "clique_digital", base: Number(ins.pb ?? 0.06), extra: 0 };
+      const valPb = Number(
+        ins.pb ?? clickPerfil.a3_pb ?? ins.click_a3_pb ?? clickPerfil.a4_pb ?? ins.click_a4_pb ?? 0.06
+      );
+      return { tipoInsumo: "clique_digital", base: valPb, extra: 0 };
     }
     const keyMap: Record<DensidadeCor, string> = {
       Traco: "cor_traco",
@@ -365,9 +400,17 @@ function resolveConsumableValues(
       Chapado: "cor_chapado",
     };
     const key = keyMap[densidade] ?? "cor_media";
+    const valColor = Number(
+      ins[key] ??
+        clickPerfil.a3_color ??
+        ins.click_a3_color ??
+        ins.cor_media ??
+        (ins.click_a4_color !== undefined ? Number(ins.click_a4_color) * 2 : undefined) ??
+        0.28
+    );
     return {
       tipoInsumo: "clique_digital",
-      base: Number(ins[key] ?? ins.cor_media ?? 0.28),
+      base: valColor,
       extra: 0,
     };
   }
@@ -383,7 +426,9 @@ function resolveConsumableValues(
   if (tipo === "tinta_m2") {
     return {
       tipoInsumo: "tinta_m2",
-      base: Number(ins.custo_m2_medio ?? 4.8),
+      base: Number(
+        ins.custo_m2_medio ?? ins.custo_tinta_m2 ?? ins.custo_tinta_m2_brl ?? ins.custo_m2_tinta ?? 4.8
+      ),
       extra: 0,
     };
   }
@@ -957,6 +1002,54 @@ function evaluateSingleMachineOnPlano(params: {
       "folha_maquina"
   );
   const ativoAcabs = item.acabamentos.filter((a) => a.checked);
+
+  // No modo automático com múltiplas opções de corte da folha mãe (ex.: Formato 4 vs Formato 16),
+  // escolhe o corte que gera o MENOR CUSTO TOTAL REAL (substrato + cliques/insumo + hora-máquina),
+  // exatamente como o GE4 faz (evitando escolher formatos minúsculos que multiplicam cliques).
+  if (!(params.allowManualHoursAndCut && plano.cutMode === "manual") && opcoes.length > 1) {
+    let menorCusto = Number.POSITIVE_INFINITY;
+    let melhorOpt = opcoes[0]!;
+    for (const cand of opcoes) {
+      const sim = calcularPlanoConsumo(
+        {
+          nomePlano: plano.nome,
+          tiragem: qty,
+          paginasOuVias: Math.max(1, plano.paginasOuVias),
+          ehPaginado: plano.ehPaginado,
+          cores: plano.cores,
+          densidade: plano.densidade,
+          espessuraSubstratoMm: substrate.espessura_mm || 0.12,
+          custoUnitarioSubstrato: params.custoUnitarioSub,
+          unidadeCompraSubstrato: substrate.unidade_consumo || "folha",
+          tempoAcertoMin: speedCfg.tempoAcertoMin,
+          perdaAcertoFixa: machine.perda_acerto_fixa,
+          perdaVariavelMaquinaPct: machine.perda_variavel_pct,
+          quebraAcabamentosCascataPct: ativoAcabs.length > 0 ? 1.5 : 0,
+          acertoFixoAcabamentosFolhas: ativoAcabs.length * 3,
+          velocidadeNominal: speedCfg.velocidadeNominal,
+          unidadeVelocidade: machine.unidade_velocidade,
+          fatorEficiencia: speedCfg.fatorEficiencia,
+          custoHoraRkwEfetivo: params.custoHoraRkw,
+          tipoInsumoMaquina: consumables.tipoInsumo,
+          valorInsumoBase: consumables.base,
+          valorInsumoExtra: consumables.extra,
+          baseClique,
+        },
+        cand,
+        { montagemManualOverride: null, horasMaquinaOverride: null }
+      );
+      if (
+        sim.custoTotalPlano < menorCusto - 0.01 ||
+        (Math.abs(sim.custoTotalPlano - menorCusto) <= 0.01 &&
+          cand.pecasPorFace > melhorOpt.pecasPorFace)
+      ) {
+        menorCusto = sim.custoTotalPlano;
+        melhorOpt = cand;
+      }
+    }
+    bestNesting = melhorOpt;
+  }
+
   const resConsumo: ResultadoPlanoCalculo = calcularPlanoConsumo(
     {
       nomePlano: plano.nome,
@@ -1236,9 +1329,30 @@ export function calcularComparadorMaquinasPlano(params: {
   machines: MachineRecord[];
   selectedMachineCode: string | null;
 }): PlanoComparadorMaquinaRow[] {
-  const candidates = params.machines.filter((m) =>
-    isMachineCompatibleWithSubstrate(m, params.substrate)
-  );
+  const exigeImpressao = params.plano.cores !== "sem_impressao";
+  const exigeCor = exigeImpressao && !params.plano.cores.startsWith("1");
+
+  const candidates = params.machines.filter((m) => {
+    if (!isMachineCompatibleWithSubstrate(m, params.substrate)) return false;
+    // Não misturar equipamentos de acabamento/guilhotina na comparação de impressoras
+    if (
+      exigeImpressao &&
+      (m.categoria === "acabamento_equip" ||
+        m.categoria === "guilhotina_dobradeira" ||
+        (m.categoria === "router_cnc" && params.substrate.formato_tipo === "folha"))
+    ) {
+      return false;
+    }
+    // Não recomendar máquina somente P&B (ex.: Ricoh MP 6000) para serviço colorido (4x0 / 4x4)
+    if (exigeCor) {
+      const ins = (m.custo_insumo_json ?? {}) as Record<string, unknown>;
+      const pm = (m.parametros_especificos_json ?? {}) as Record<string, unknown>;
+      if (ins.somente_pb === true || pm.modo_cor === "pb") {
+        return false;
+      }
+    }
+    return true;
+  });
   const list = candidates.length > 0 ? candidates : [FALLBACK_MACHINE];
 
   const rows = list.slice(0, 12).map((m) => {
