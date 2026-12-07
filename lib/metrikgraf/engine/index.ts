@@ -6,3 +6,4 @@ export * from "./consumo";
 export * from "./rkw";
 export * from "./precificador";
 export * from "./formulas";
+export * from "./ge4Formulas";

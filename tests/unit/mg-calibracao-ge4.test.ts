@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import {
+  avaliarFormulaGe4,
+  calcularGuilhotinaAutomaticaGe4,
+  GE4_FORMULAS_CATALOGO,
+} from "@/lib/metrikgraf/engine/ge4Formulas";
 import { calcularComparadorMaquinasPlano, calcularOrcamentoCompleto } from "@/lib/metrikgraf/orcamentos/calculator";
 import { DEFAULT_CONFIG_FINANCEIRA_COMPLETA } from "@/lib/metrikgraf/orcamentos/defaults";
 import type { OrcamentoItemDraft } from "@/lib/metrikgraf/validators/orcamentos";
 
-const COUCHE_115: SubstrateRecord = {
+const COUCHE_115 = {
   id: "sub-couche-115",
   nome: "Papel Couché Brilho (Suzano / Nevia)",
   categoria: "papeis",
@@ -20,9 +25,9 @@ const COUCHE_115: SubstrateRecord = {
   custo_unitario: 0.75,
   regras_calculo_json: {},
   ativo: true,
-};
+} as unknown as SubstrateRecord;
 
-const VERSANT_180: MachineRecord = {
+const VERSANT_180 = {
   id: "maq-versant",
   preset_origem_codigo: "IMP-DIG-001",
   rkw_centro_custo_id: "cc-303",
@@ -60,7 +65,7 @@ const VERSANT_180: MachineRecord = {
   },
   parametros_especificos_json: { base_clique: "duplo_banner" },
   ativo: true,
-};
+} as unknown as MachineRecord;
 
 const RICOH_PB: MachineRecord = {
   ...VERSANT_180,
@@ -81,9 +86,10 @@ const COLADEIRA: MachineRecord = {
   parametros_especificos_json: {},
 };
 
-const ITEM_001125: OrcamentoItemDraft = {
+const ITEM_001125 = {
   id: "it-1125",
-  produtoTemplateCodigo: "GE-252",
+  tipoOrcamentoId: null,
+  tipoOrcamentoNome: "Panfletos 10x15 4x0 Cores",
   tituloServico: "Panfletos 10x15 4x0 Cores",
   quantidade: 1000,
   unidadeComercial: "un",
@@ -134,28 +140,39 @@ const ITEM_001125: OrcamentoItemDraft = {
       checked: true,
       custoInsumoAuto: 0,
       custoHoraRkwAuto: 8.49,
+      tempoSetupMinAuto: 10,
+      velocidadeHoraAuto: 180,
+      exigeOperador: true,
       custoManualOverride: 8.49,
-      tempoMinAuto: 19,
-      tempoMinOverride: null,
-      velocidadeNominalOverride: null,
+      tempoSetupMinOverride: null,
+      velocidadeHoraOverride: null,
+      fornecedorObs: "",
     },
   ],
   insumosAvulsos: [],
   instalacao: {
-    habilitada: false,
+    ativo: false,
+    equipeDescricao: "",
     horasCampo: 0,
+    valorHoraEquipe: 0,
     deslocamentoKm: 0,
-    custoHoraCampo: 0,
-    custoPorKm: 0,
+    valorKm: 0,
+    custoInfraEstrutura: 0,
     adicionalNoturnoShopping: false,
-    observacao: "",
   },
-  matriz: { habilitada: false, descricao: "", custoUnico: 0 },
+  matriz: { ativo: false, descricao: "", reaproveitar: false, custoConfeccao: 0 },
   observacoesTecnicas: "",
-};
+  instrucoesTecnicasInternas: "",
+} as unknown as OrcamentoItemDraft;
 
-describe("Calibração GE4 — Orçamento 001125.01 (Greger 1.000 Panfletos 10x15 4x0)", () => {
-  it("escolhe formato de corte ótimo (>= 8 pçs/fl), cobra cliques reais HQ e bate a faixa de R$ 430 do GE4", () => {
+function findFormula(sigla: string) {
+  const f = GE4_FORMULAS_CATALOGO.find((x) => x.sigla === sigla);
+  if (!f) throw new Error(`Fórmula ${sigla} não encontrada`);
+  return f;
+}
+
+describe("Calibração GE4 — Orçamento 001125.01 e Motor de Fórmulas Programáveis", () => {
+  it("001125.01 (Greger 1.000 Panfletos 10x15 4x0): escolhe corte ótimo (9 pçs/fl), cobra cliques HQ e bate R$ 430 do GE4", () => {
     const res = calcularOrcamentoCompleto(
       {
         itens: [ITEM_001125],
@@ -169,29 +186,28 @@ describe("Calibração GE4 — Orçamento 001125.01 (Greger 1.000 Panfletos 10x1
         substrates: [COUCHE_115],
         machines: [VERSANT_180, RICOH_PB, COLADEIRA],
         finishes: [],
-        templates: [],
       },
       {
         ...DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
         impostos_padrao_pct: 11.7,
         margem_lucro_padrao_pct: 30,
-        taxa_pix_pct: 3, // CM 1% + TJ 2% equivalente no GE4
+        taxa_pix_pct: 3,
         custo_hora_homem_padrao: 0,
       }
     );
 
     const plano = res.itens[0]!.planos[0]!;
-    // Nunca escolhe Formato 16 (2 pçs/fl) — escolhe corte ótimo SRA3/33x48 com >= 8 pçs/fl!
-    expect(plano.pecasPorFolha).toBeGreaterThanOrEqual(8);
-    // Cliques reais cobrados (nunca R$ 0,00!)
-    expect(plano.custoImpressaoInsumos).toBeGreaterThan(150);
-    // Preço de venda na faixa real do GE4 (~R$ 410 a R$ 470 vs R$ 430,00 no GE4)
+    expect(plano.pecasPorFolha).toBe(9);
+    expect(plano.folhasInteirasEstoque).toBeGreaterThanOrEqual(29);
+    expect(plano.folhasInteirasEstoque).toBeLessThanOrEqual(31);
+    expect(plano.custoImpressaoInsumos).toBeGreaterThanOrEqual(210);
+    expect(plano.custoImpressaoInsumos).toBeLessThanOrEqual(235);
     const venda = res.itens[0]!.valorVendaItemComTaxas;
-    expect(venda).toBeGreaterThan(390);
-    expect(venda).toBeLessThan(490);
+    expect(venda).toBeGreaterThan(415);
+    expect(venda).toBeLessThan(480);
   });
 
-  it("filtra fora Coladeira (acabamento) e Ricoh MP 6000 (somente P&B) no comparador de panfleto 4x0 colorido", () => {
+  it("filtra fora Coladeira (acabamento) e Ricoh MP 6000 (somente P&B) no comparador colorido 4x0", () => {
     const rows = calcularComparadorMaquinasPlano({
       item: ITEM_001125,
       plano: ITEM_001125.planos[0]!,
@@ -199,7 +215,94 @@ describe("Calibração GE4 — Orçamento 001125.01 (Greger 1.000 Panfletos 10x1
       machines: [VERSANT_180, RICOH_PB, COLADEIRA],
       selectedMachineCode: "IMP-DIG-001",
     });
-
     expect(rows.map((r) => r.maquinaCodigo)).toEqual(["IMP-DIG-001"]);
+  });
+
+  it("Guilhotina Automática GE4 (001125.01: 29 fls mãe, 117 fls máq, 3x3): calcula ~0,30h e ~R$ 8,50", () => {
+    const g = calcularGuilhotinaAutomaticaGe4({
+      incluirCorteEntrada: true,
+      incluirRefileFinal: true,
+      folhasMae: 29,
+      folhasMaquina: 117,
+      formatoCorteN: 4,
+      colunas: 3,
+      linhas: 3,
+      custoHoraGuilhotinaRkw: 28.31,
+    });
+    expect(g.golpes).toBe(18);
+    expect(g.horas).toBeCloseTo(0.3017, 2);
+    expect(g.custo).toBeGreaterThan(7.5);
+    expect(g.custo).toBeLessThan(9.5);
+  });
+
+  it("Banner 80x120cm (2 un): calcula COLBAST + COLCORD + COLPONT via motor de fórmulas GE4", () => {
+    const baseCtx = { QT: 2, QTP: 2, L1: 800, L2: 1200, MONT: 1, PED: 2, custoHoraRkw: 52.41 };
+    const bast = findFormula("COLBAST");
+    const rBast = avaliarFormulaGe4(bast.formula, {
+      ...baseCtx, ACERTO: bast.acertoMinPadrao / 60, PROD: bast.produtividadePadrao,
+      precoMaterialPadrao: bast.precoMaterialPadrao, PAR1: 2,
+    });
+    expect(rBast.erro).toBeNull();
+    expect(rBast.quantidadeMaterial).toBeCloseTo(3.2, 2); // 2 un * 2 bastoes * 0.8m
+    expect(rBast.custoTotal).toBeGreaterThan(10);
+
+    const cord = findFormula("COLCORD");
+    const rCord = avaliarFormulaGe4(cord.formula, {
+      ...baseCtx, ACERTO: cord.acertoMinPadrao / 60, PROD: cord.produtividadePadrao,
+      precoMaterialPadrao: cord.precoMaterialPadrao, PAR1: 100,
+    });
+    expect(rCord.quantidadeMaterial).toBeCloseTo(2.0, 2);
+
+    const pont = findFormula("COLPONT");
+    const rPont = avaliarFormulaGe4(pont.formula, {
+      ...baseCtx, ACERTO: pont.acertoMinPadrao / 60, PROD: pont.produtividadePadrao,
+      precoMaterialPadrao: pont.precoMaterialPadrao, PAR1: 2,
+    });
+    expect(rPont.quantidadeMaterial).toBe(4);
+  });
+
+  it("Lona 200x100cm com Ilhós a cada 30cm (COLILHOS) + REFILAR", () => {
+    const ilh = findFormula("COLILHOS");
+    const rIlh = avaliarFormulaGe4(ilh.formula, {
+      QT: 1, QTP: 1, L1: 2000, L2: 1000, MONT: 1, PED: 1,
+      ACERTO: ilh.acertoMinPadrao / 60, PROD: ilh.produtividadePadrao,
+      precoMaterialPadrao: 1.1, PAR1: 30, custoHoraRkw: 52.41,
+    });
+    expect(rIlh.quantidadeMaterial).toBe(20); // perimetro 6m / 0.30m = 20 ilhoses
+    expect(rIlh.custoMaterial).toBeCloseTo(22.0, 2);
+  });
+
+  it("Placa Rígida Adesivada (ADRIGIDO + RECROUTE) e Apostila (WIREOG + BOPPFOIN)", () => {
+    const router = findFormula("RECROUTE");
+    const rRouter = avaliarFormulaGe4(router.formula, {
+      QT: 2, QTP: 2, L1: 1000, L2: 1000, MONT: 1, PED: 2,
+      ACERTO: router.acertoMinPadrao / 60, PROD: 4, PAR1: 2, custoHoraRkw: 52.41,
+    });
+    expect(rRouter.horas).toBeCloseTo(1.0, 2); // 0.5h acerto + 2m² / 4m²/h = 1.0h
+
+    const wire = findFormula("WIREOG");
+    const rWire = avaliarFormulaGe4(wire.formula, {
+      QT: 50, QTP: 50, L1: 210, L2: 297, MONT: 1, PED: 50,
+      ACERTO: wire.acertoMinPadrao / 60, PROD: wire.produtividadePadrao,
+      precoMaterialPadrao: 0.12, PAR1: 20, custoHoraRkw: 52.41,
+    });
+    expect(rWire.quantidadeMaterial).toBe(1000); // 50 un * 20 aneis
+    expect(rWire.custoMaterial).toBeCloseTo(120, 2);
+  });
+
+  it("Terceirização (SVCTERC) e Instalação Terceirizada m² (INST3OSM)", () => {
+    const terc = findFormula("SVCTERC");
+    const rTerc = avaliarFormulaGe4(terc.formula, {
+      QT: 30, QTP: 30, L1: 300, L2: 300, MONT: 1, PED: 1,
+      ACERTO: 0, PROD: 1, PAR1: 850, custoHoraRkw: 0,
+    });
+    expect(rTerc.custoTotal).toBe(850);
+
+    const inst = findFormula("INST3OSM");
+    const rInst = avaliarFormulaGe4(inst.formula, {
+      QT: 1, QTP: 1, L1: 3000, L2: 2000, MONT: 1, PED: 1,
+      ACERTO: 0, PROD: 1, PAR1: 40, custoHoraRkw: 0,
+    });
+    expect(rInst.custoTotal).toBe(240); // 6m² * R$ 40
   });
 });

@@ -39,6 +39,7 @@ import {
   OsStockCutSvgA4,
 } from "@/components/metrikgraf/ordens-servico/OsImpositionSvgA4";
 import type { OsPrintVia } from "@/components/metrikgraf/ordens-servico/OsPdfA4Modal";
+import { OsDetalhesGePanel } from "@/components/metrikgraf/ordens-servico/OsDetalhesGePanel";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { PillNav, SpotlightCard } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
@@ -1326,6 +1327,14 @@ export function OsWorkspaceView({
                         <span className={chk.concluido ? "line-through opacity-80" : ""}>{chk.texto}</span>
                       </button>
                     ))}
+                  </div>
+
+                  <div className="pt-2">
+                    <OsDetalhesGePanel
+                      osId={activeOs.id}
+                      quantidadeTotal={activeOs.quantidade}
+                      unidadeComercial={activeOs.unidadeComercial}
+                    />
                   </div>
                 </div>
               )}

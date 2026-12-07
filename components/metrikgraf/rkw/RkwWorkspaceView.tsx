@@ -30,6 +30,7 @@ import {
   HistoricoVersoesModal,
   MaquinaRkwModal,
 } from "@/components/metrikgraf/rkw/RkwModals";
+import { RkwFuncionariosImobilizadoPanel } from "@/components/metrikgraf/rkw/RkwFuncionariosImobilizadoPanel";
 import { CountUp, PillNav, SpotlightCard } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
@@ -1065,6 +1066,8 @@ export function RkwWorkspaceView() {
           />
         </div>
       </section>
+
+      <RkwFuncionariosImobilizadoPanel centros={centros} />
 
       {centroModal && (
         <CentroCustoModal

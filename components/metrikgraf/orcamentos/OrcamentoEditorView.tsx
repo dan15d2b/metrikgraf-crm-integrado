@@ -35,6 +35,7 @@ import {
   computarEstruturaMetalon,
 } from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
+import { PainelTelemetriaGe } from "@/components/metrikgraf/orcamentos/PainelTelemetriaGe";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
@@ -316,6 +317,29 @@ export function OrcamentoEditorView({
   useEffect(() => {
     onCalculatedChangeRef.current = onCalculatedChange;
   }, [onCalculatedChange]);
+
+  // Atalhos de teclado estilo GE4 (F2 Gravar | F5 Memória de Cálculo | F8 Outros Materiais | F9 Obs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F2") {
+        e.preventDefault();
+        onSave?.();
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        onOpenMemoria?.();
+      } else if (e.key === "F8" && podeVerCustos) {
+        e.preventDefault();
+        setExtrasOpen(true);
+        setOpTab("materiais");
+      } else if (e.key === "F9") {
+        e.preventDefault();
+        setExtrasOpen(true);
+        setOpTab("obs");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onSave, onOpenMemoria, podeVerCustos]);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
   const activeItem = draft.itens[safeItemIdx]!;
@@ -1812,7 +1836,7 @@ export function OrcamentoEditorView({
 
                 <div className="sm:col-span-3">
                   <label className="mb-0.5 block text-[10px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Densidade")}
+                    {t("Qualidade / Cobertura")}
                   </label>
                   <select
                     value={activePlano.densidade}
@@ -1824,10 +1848,10 @@ export function OrcamentoEditorView({
                     className="h-10 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   >
-                    <option value="Traco">{t("Traço")}</option>
-                    <option value="Media">{t("Média")}</option>
-                    <option value="Pesada">{t("Pesada")}</option>
-                    <option value="Chapado">{t("Chapado")}</option>
+                    <option value="Traco">{t("Leve (Traço)")}</option>
+                    <option value="Media">{t("Média (Padrão)")}</option>
+                    <option value="Pesada">{t("HQ / Pesada")}</option>
+                    <option value="Chapado">{t("HQ+ Chapado")}</option>
                   </select>
                 </div>
 
@@ -2177,6 +2201,32 @@ export function OrcamentoEditorView({
               )}
             </div>
           </div>
+
+          {podeVerCustos && activeCalcPlano && (
+            <div className="mt-4">
+              <PainelTelemetriaGe
+                plano={activeCalcPlano}
+                cores={activePlano.cores}
+                densidade={activePlano.densidade}
+                sangriaMm={activeItem.sangriaMm}
+                margemRealPct={calculado.margemRealSobreVendaPct}
+                margemAlvoPct={draft.margemOverridePct ?? configFinanceira.margem_lucro_padrao_pct}
+                impostosPct={calculado.impostosAplicadosPct}
+                taxaPagamentoPct={calculado.taxaPagamentoPct}
+                comparadorRows={compRows}
+                onSelectMachine={(maquinaCodigo) => {
+                  const found = catalog.machines.find(
+                    (m) => m.preset_origem_codigo === maquinaCodigo || m.id === maquinaCodigo,
+                  );
+                  updateActivePlano({
+                    maquinaCodigo,
+                    maquinaNome: found?.nome ?? null,
+                    custoHoraRkwOverride: null,
+                  });
+                }}
+              />
+            </div>
+          )}
 
           {activePlano.metalonConfig?.enabled && (() => {
             const metalonRes = computarEstruturaMetalon(

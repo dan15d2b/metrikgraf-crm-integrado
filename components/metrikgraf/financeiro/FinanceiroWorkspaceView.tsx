@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { FinanceiroContasPlanoPanel } from "@/components/metrikgraf/financeiro/FinanceiroContasPlanoPanel";
 import {
   ArrowClockwise,
   CalendarCheck,
@@ -1779,6 +1780,8 @@ export function FinanceiroWorkspaceView({
           </Card>
         </div>
       )}
+
+      <FinanceiroContasPlanoPanel />
 
       <FiscalDocumentoA4Modal
         open={Boolean(modalDoc)}
