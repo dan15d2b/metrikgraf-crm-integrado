@@ -457,7 +457,7 @@ export function RkwWorkspaceView() {
         action: "reprocessar",
         payload: { observacao: "Aplicação do Simulador RKW (RKW-CCSim)" },
       });
-      await loadRkw();
+      await loadFromServer();
       toast.success(
         `Simulação aplicada a ${centrosAlterados.length} centro(s) de custo e Mapa RKW reprocessado.`,
       );

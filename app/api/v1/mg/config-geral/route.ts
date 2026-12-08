@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("member", { requestId, resource: "mg_config_geral" });
+  const authz = await requireRole("viewer", { requestId, resource: "mg_config_geral" });
   if (!authz.ok) return authz.response;
 
   try {

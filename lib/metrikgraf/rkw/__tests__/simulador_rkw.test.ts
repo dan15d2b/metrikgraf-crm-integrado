@@ -61,7 +61,7 @@ const DESPESAS: RkwDespesaRecord[] = [
     categoria: "Folha",
     descricao: "Operador Copiadoras",
     valor_mensal: 4000,
-    criterio_rateio: "direto_centro",
+    criterio_rateio: "direto_cc",
     ratear_entre_produtivos: false,
     ativo: true,
   },
