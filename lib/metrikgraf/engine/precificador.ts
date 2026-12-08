@@ -11,6 +11,7 @@ export interface ConfigFinanceiraHierarquia {
   margemGlobalPct: number;
   margemMinimaAlertaPct: number;
   impostosGlobalPct: number;
+  comissaoGlobalPct?: number;
   taxaPixPct: number;
   taxaDinheiroPct: number;
   taxaDebitoPct: number;
@@ -19,6 +20,8 @@ export interface ConfigFinanceiraHierarquia {
   impostosTipoOrcamentoPct?: number | null;
   margemTelaOverridePct?: number | null;
   impostosTelaOverridePct?: number | null;
+  comissaoTelaOverridePct?: number | null;
+  taxaFinTelaOverridePct?: number | null;
 }
 
 /** Resultado detalhado da formação de preço por Mark-up Divisor. */
@@ -29,6 +32,7 @@ export interface ResultadoPrecificacao {
   custoInstalacaoTotal: number;
   custoProducaoTotal: number;
   impostosAplicadosPct: number;
+  comissaoAplicadaPct: number;
   margemAplicadaPct: number;
   taxaPagamentoAplicadaPct: number;
   valorVendaAvista: number;
@@ -39,6 +43,29 @@ export interface ResultadoPrecificacao {
   lucroLiquidoReal: number;
   margemRealSobreVendaPct: number;
   semaforoMargem: SemaforoMargem;
+}
+
+/** Calcula preço de venda total a partir do preço unitário editado pelo operador. */
+export function calcularVendaPorUnitario(precoUnitario: number, quantidade: number): number {
+  const qtd = Math.max(1, quantidade);
+  return round(Math.max(0, precoUnitario) * qtd, 2);
+}
+
+/** Calcula preço de venda total a partir da Margem Real (M.REAL %) editada pelo operador. */
+export function calcularVendaPorMargemReal(params: {
+  custoProducaoTotal: number;
+  margemRealDesejadaPct: number;
+  impostosPct: number;
+  comissaoPct?: number;
+  taxaFinPct?: number;
+}): number {
+  const com = params.comissaoPct ?? 0;
+  const fin = params.taxaFinPct ?? 0;
+  const divisor = Math.max(
+    0.05,
+    1 - (params.impostosPct + com + fin + params.margemRealDesejadaPct) / 100
+  );
+  return round(Math.max(0, params.custoProducaoTotal) / divisor, 2);
 }
 
 /**
@@ -62,23 +89,28 @@ export function calcularPrecoFinal(params: {
     config.margemTelaOverridePct ?? config.margemTipoOrcamentoPct ?? config.margemGlobalPct;
   const impostosPct =
     config.impostosTelaOverridePct ?? config.impostosTipoOrcamentoPct ?? config.impostosGlobalPct;
+  const comissaoPct = config.comissaoTelaOverridePct ?? config.comissaoGlobalPct ?? 0;
 
   const numParcelas = formaPagamento === "CartaoCredito" ? clamp(params.parcelasCredito ?? 1, 1, 12) : 1;
 
   let taxaPagamentoPct = 0;
-  switch (formaPagamento) {
-    case "Dinheiro":
-      taxaPagamentoPct = config.taxaDinheiroPct;
-      break;
-    case "Pix":
-      taxaPagamentoPct = config.taxaPixPct;
-      break;
-    case "CartaoDebito":
-      taxaPagamentoPct = config.taxaDebitoPct;
-      break;
-    case "CartaoCredito":
-      taxaPagamentoPct = config.taxasCreditoParcelasPct[numParcelas] ?? 0;
-      break;
+  if (config.taxaFinTelaOverridePct !== null && config.taxaFinTelaOverridePct !== undefined) {
+    taxaPagamentoPct = Math.max(0, config.taxaFinTelaOverridePct);
+  } else {
+    switch (formaPagamento) {
+      case "Dinheiro":
+        taxaPagamentoPct = config.taxaDinheiroPct;
+        break;
+      case "Pix":
+        taxaPagamentoPct = config.taxaPixPct;
+        break;
+      case "CartaoDebito":
+        taxaPagamentoPct = config.taxaDebitoPct;
+        break;
+      case "CartaoCredito":
+        taxaPagamentoPct = config.taxasCreditoParcelasPct[numParcelas] ?? 0;
+        break;
+    }
   }
 
   const custoProducao = round(
@@ -86,16 +118,16 @@ export function calcularPrecoFinal(params: {
     2
   );
 
-  const divisorBase = Math.max(0.05, 1 - (impostosPct + margemPct) / 100);
+  const divisorBase = Math.max(0.05, 1 - (impostosPct + comissaoPct + margemPct) / 100);
   const valorAvista = round(custoProducao / divisorBase, 2);
 
-  const divisorComTaxa = Math.max(0.05, 1 - (impostosPct + margemPct + taxaPagamentoPct) / 100);
+  const divisorComTaxa = Math.max(0.05, 1 - (impostosPct + comissaoPct + margemPct + taxaPagamentoPct) / 100);
   const valorFinal = round(custoProducao / divisorComTaxa, 2);
 
   const valorUnitario = round(valorFinal / qtd, 4);
   const valorParcela = round(valorFinal / numParcelas, 2);
 
-  const deducoes = valorFinal * ((impostosPct + taxaPagamentoPct) / 100);
+  const deducoes = valorFinal * ((impostosPct + comissaoPct + taxaPagamentoPct) / 100);
   const lucroLiquido = round(valorFinal - custoProducao - deducoes, 2);
   const margemRealPct = valorFinal > 0 ? round((lucroLiquido / valorFinal) * 100, 2) : 0;
 
@@ -113,6 +145,7 @@ export function calcularPrecoFinal(params: {
     custoInstalacaoTotal: round(params.custoInstalacao, 2),
     custoProducaoTotal: custoProducao,
     impostosAplicadosPct: impostosPct,
+    comissaoAplicadaPct: comissaoPct,
     margemAplicadaPct: margemPct,
     taxaPagamentoAplicadaPct: taxaPagamentoPct,
     valorVendaAvista: valorAvista,

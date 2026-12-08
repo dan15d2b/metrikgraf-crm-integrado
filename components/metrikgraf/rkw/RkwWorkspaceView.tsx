@@ -36,7 +36,10 @@ import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
-import { DEFAULT_CONFIG_FINANCEIRA_COMPLETA } from "@/lib/metrikgraf/orcamentos/defaults";
+import {
+  DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+  type CondicaoPagamentoConfig,
+} from "@/lib/metrikgraf/orcamentos/defaults";
 import {
   computeRkwState,
   type RkwCentroRecord,
@@ -55,11 +58,13 @@ interface ConfigFinanceiraState {
   margem_lucro_padrao_pct: number;
   margem_minima_alerta_pct: number;
   impostos_padrao_pct: number;
+  comissao_padrao_pct: number;
   taxa_pix_pct: number;
   taxa_dinheiro_pct: number;
   taxa_debito_pct: number;
   custo_hora_homem_padrao: number;
   alerta_vencimento_dias: number;
+  condicoes_pagamento_json: CondicaoPagamentoConfig[];
 }
 
 interface RkwServerData {
@@ -94,11 +99,13 @@ export function RkwWorkspaceView() {
     margem_lucro_padrao_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_lucro_padrao_pct,
     margem_minima_alerta_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_minima_alerta_pct,
     impostos_padrao_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.impostos_padrao_pct,
+    comissao_padrao_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.comissao_padrao_pct ?? 1,
     taxa_pix_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_pix_pct,
     taxa_dinheiro_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_dinheiro_pct,
     taxa_debito_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_debito_pct,
     custo_hora_homem_padrao: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.custo_hora_homem_padrao,
     alerta_vencimento_dias: 3,
+    condicoes_pagamento_json: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.condicoes_pagamento_json ?? [],
   });
 
   const [expenseSearch, setExpenseSearch] = useState("");
@@ -124,11 +131,17 @@ export function RkwWorkspaceView() {
         margem_lucro_padrao_pct: data.configFinanceira.margem_lucro_padrao_pct,
         margem_minima_alerta_pct: data.configFinanceira.margem_minima_alerta_pct,
         impostos_padrao_pct: data.configFinanceira.impostos_padrao_pct,
+        comissao_padrao_pct: data.configFinanceira.comissao_padrao_pct ?? 1,
         taxa_pix_pct: data.configFinanceira.taxa_pix_pct,
         taxa_dinheiro_pct: data.configFinanceira.taxa_dinheiro_pct,
         taxa_debito_pct: data.configFinanceira.taxa_debito_pct,
         alerta_vencimento_dias: data.configFinanceira.alerta_vencimento_dias ?? 3,
-        custo_hora_homem_padrao: data.configFinanceira.custo_hora_homem_padrao ?? 35,
+        custo_hora_homem_padrao: data.configFinanceira.custo_hora_homem_padrao ?? 0,
+        condicoes_pagamento_json:
+          Array.isArray(data.configFinanceira.condicoes_pagamento_json) &&
+          data.configFinanceira.condicoes_pagamento_json.length > 0
+            ? data.configFinanceira.condicoes_pagamento_json
+            : (DEFAULT_CONFIG_FINANCEIRA_COMPLETA.condicoes_pagamento_json ?? []),
       });
     }
   }, []);
@@ -1008,7 +1021,7 @@ export function RkwWorkspaceView() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-9">
           <NumericField
             label={t("Hora-Homem Padrão (R$/h)")}
             value={configFin.custo_hora_homem_padrao}
@@ -1029,11 +1042,18 @@ export function RkwWorkspaceView() {
             onValueChange={(v) => setConfigFin({ ...configFin, margem_minima_alerta_pct: v })}
           />
           <PercentField
-            label={t("Impostos Padrão")}
+            label={t("Impostos (IMP %)")}
             value={configFin.impostos_padrao_pct}
             step={0.1}
             decimals={2}
             onValueChange={(v) => setConfigFin({ ...configFin, impostos_padrao_pct: v })}
+          />
+          <PercentField
+            label={t("Comissão (COM %)")}
+            value={configFin.comissao_padrao_pct}
+            step={0.1}
+            decimals={2}
+            onValueChange={(v) => setConfigFin({ ...configFin, comissao_padrao_pct: v })}
           />
           <PercentField
             label={t("Taxa PIX")}
@@ -1064,6 +1084,156 @@ export function RkwWorkspaceView() {
             max={60}
             onValueChange={(v) => setConfigFin({ ...configFin, alerta_vencimento_dias: v })}
           />
+        </div>
+
+        {/* Tabela de Condições de Pagamento (PAGTO -> FIN %) */}
+        <div className="mt-5 border-t border-slate-200 pt-4">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-slate-900">
+                {t("Condições de Pagamento (PAGTO → FIN %)")}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {t(
+                  "Ao selecionar uma condição em PAGTO na tela de orçamento, a taxa FIN % cadastrada abaixo é preenchida automaticamente.",
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setConfigFin({
+                  ...configFin,
+                  condicoes_pagamento_json: [
+                    ...configFin.condicoes_pagamento_json,
+                    {
+                      id: `pagto_${Date.now().toString(36)}`,
+                      nome: "Nova Condição",
+                      forma_pagamento: "Boleto",
+                      parcelas: 1,
+                      taxa_fin_pct: 2.0,
+                      padrao: false,
+                    },
+                  ],
+                })
+              }
+              className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {t("Adicionar Condição")}
+            </button>
+          </div>
+
+          <div className="overflow-x-auto rounded border border-slate-200">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
+                  <th className="px-2 py-1.5 text-left">Nome (exibido em PAGTO)</th>
+                  <th className="w-36 px-2 py-1.5 text-left">Forma</th>
+                  <th className="w-24 px-2 py-1.5 text-center">Parcelas</th>
+                  <th className="w-28 px-2 py-1.5 text-right">Taxa FIN %</th>
+                  <th className="w-20 px-2 py-1.5 text-center">Padrão</th>
+                  <th className="w-9 px-1 py-1.5"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {configFin.condicoes_pagamento_json.map((cond, idx) => (
+                  <tr key={`${cond.id}-${idx}`} className="border-b border-slate-100">
+                    <td className="px-1.5 py-1">
+                      <input
+                        type="text"
+                        value={cond.nome}
+                        onChange={(e) => {
+                          const next = [...configFin.condicoes_pagamento_json];
+                          next[idx] = { ...cond, nome: e.target.value };
+                          setConfigFin({ ...configFin, condicoes_pagamento_json: next });
+                        }}
+                        className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                      />
+                    </td>
+                    <td className="px-1.5 py-1">
+                      <select
+                        value={cond.forma_pagamento}
+                        onChange={(e) => {
+                          const next = [...configFin.condicoes_pagamento_json];
+                          next[idx] = { ...cond, forma_pagamento: e.target.value };
+                          setConfigFin({ ...configFin, condicoes_pagamento_json: next });
+                        }}
+                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs outline-none focus:border-sky-700"
+                      >
+                        <option value="Pix">PIX</option>
+                        <option value="Dinheiro">Dinheiro</option>
+                        <option value="Debito">Cartão Débito</option>
+                        <option value="Credito">Cartão Crédito</option>
+                        <option value="Boleto">Boleto</option>
+                        <option value="Faturado">Faturado</option>
+                      </select>
+                    </td>
+                    <td className="px-1.5 py-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={cond.parcelas}
+                        onChange={(e) => {
+                          const next = [...configFin.condicoes_pagamento_json];
+                          next[idx] = { ...cond, parcelas: Math.max(1, parseInt(e.target.value, 10) || 1) };
+                          setConfigFin({ ...configFin, condicoes_pagamento_json: next });
+                        }}
+                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center font-mono text-xs outline-none focus:border-sky-700"
+                      />
+                    </td>
+                    <td className="px-1.5 py-1">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={50}
+                        value={cond.taxa_fin_pct}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          const next = [...configFin.condicoes_pagamento_json];
+                          next[idx] = { ...cond, taxa_fin_pct: Number.isFinite(v) && v >= 0 ? v : 0 };
+                          setConfigFin({ ...configFin, condicoes_pagamento_json: next });
+                        }}
+                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
+                      />
+                    </td>
+                    <td className="px-1.5 py-1 text-center">
+                      <input
+                        type="radio"
+                        name="condicao-pagto-padrao"
+                        checked={Boolean(cond.padrao)}
+                        onChange={() => {
+                          const next = configFin.condicoes_pagamento_json.map((c, i) => ({
+                            ...c,
+                            padrao: i === idx,
+                          }));
+                          setConfigFin({ ...configFin, condicoes_pagamento_json: next });
+                        }}
+                      />
+                    </td>
+                    <td className="px-1 py-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfigFin({
+                            ...configFin,
+                            condicoes_pagamento_json: configFin.condicoes_pagamento_json.filter(
+                              (_, i) => i !== idx,
+                            ),
+                          })
+                        }
+                        className="text-sm font-bold text-slate-400 hover:text-red-600"
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 

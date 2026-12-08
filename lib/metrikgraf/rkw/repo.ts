@@ -130,10 +130,15 @@ export async function obterConfigFinanceiraOrg(
     margem_lucro_padrao_pct: Number(data.margem_lucro_padrao_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_lucro_padrao_pct),
     margem_minima_alerta_pct: Number(data.margem_minima_alerta_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_minima_alerta_pct),
     impostos_padrao_pct: Number(data.impostos_padrao_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.impostos_padrao_pct),
+    comissao_padrao_pct: Number(data.comissao_padrao_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.comissao_padrao_pct ?? 1),
     taxa_pix_pct: Number(data.taxa_pix_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_pix_pct),
     taxa_dinheiro_pct: Number(data.taxa_dinheiro_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_dinheiro_pct),
     taxa_debito_pct: Number(data.taxa_debito_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.taxa_debito_pct),
     taxas_credito_parcelas_json: parcelas,
+    condicoes_pagamento_json:
+      Array.isArray(data.condicoes_pagamento_json) && data.condicoes_pagamento_json.length > 0
+        ? (data.condicoes_pagamento_json as ConfigFinanceiraCompleta["condicoes_pagamento_json"])
+        : DEFAULT_CONFIG_FINANCEIRA_COMPLETA.condicoes_pagamento_json,
     custo_hora_homem_padrao: Number(
       data.custo_hora_homem_padrao ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.custo_hora_homem_padrao,
     ),
@@ -152,11 +157,14 @@ export async function salvarConfigFinanceiraOrg(
     margem_lucro_padrao_pct: patch.margem_lucro_padrao_pct ?? atual.margem_lucro_padrao_pct,
     margem_minima_alerta_pct: patch.margem_minima_alerta_pct ?? atual.margem_minima_alerta_pct,
     impostos_padrao_pct: patch.impostos_padrao_pct ?? atual.impostos_padrao_pct,
+    comissao_padrao_pct: patch.comissao_padrao_pct ?? atual.comissao_padrao_pct ?? 1,
     taxa_pix_pct: patch.taxa_pix_pct ?? atual.taxa_pix_pct,
     taxa_dinheiro_pct: patch.taxa_dinheiro_pct ?? atual.taxa_dinheiro_pct,
     taxa_debito_pct: patch.taxa_debito_pct ?? atual.taxa_debito_pct,
     taxas_credito_parcelas_json:
       patch.taxas_credito_parcelas_json ?? atual.taxas_credito_parcelas_json,
+    condicoes_pagamento_json:
+      patch.condicoes_pagamento_json ?? atual.condicoes_pagamento_json,
     custo_hora_homem_padrao: patch.custo_hora_homem_padrao ?? atual.custo_hora_homem_padrao,
     alerta_vencimento_dias: patch.alerta_vencimento_dias ?? atual.alerta_vencimento_dias,
     updated_at: new Date().toISOString(),

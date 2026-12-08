@@ -135,6 +135,22 @@ export function mapOrcamentoRow(
       snap.margemOverridePct !== undefined ? (snap.margemOverridePct as number | null) : null,
     impostosOverridePct:
       snap.impostosOverridePct !== undefined ? (snap.impostosOverridePct as number | null) : null,
+    comissaoOverridePct:
+      snap.comissaoOverridePct !== undefined
+        ? (snap.comissaoOverridePct as number | null)
+        : r.comissao_pct !== undefined && r.comissao_pct !== null
+          ? Number(r.comissao_pct)
+          : null,
+    taxaFinOverridePct:
+      snap.taxaFinOverridePct !== undefined
+        ? (snap.taxaFinOverridePct as number | null)
+        : r.taxa_pagamento_pct !== undefined && r.taxa_pagamento_pct !== null
+          ? Number(r.taxa_pagamento_pct)
+          : null,
+    condicaoPagamentoId:
+      typeof snap.condicaoPagamentoId === "string" ? snap.condicaoPagamentoId : null,
+    quantidadeOs: Number(r.quantidade_os ?? snap.quantidadeOs ?? 1),
+    prazoEntregaTexto: String(r.prazo_entrega_texto ?? snap.prazoEntregaTexto ?? "Entrega a combinar"),
     totalManualOverride:
       r.total_manual_override !== null && r.total_manual_override !== undefined
         ? Number(r.total_manual_override)
@@ -1348,8 +1364,11 @@ export async function salvarOrcamentoOrg(
           parcelas_credito: d.parcelasCredito,
           condicao_pagamento_texto: d.condicaoPagamentoTexto,
           impostos_pct: calc.impostosAplicadosPct,
+          comissao_pct: calc.comissaoAplicadaPct,
           margem_lucro_pct: calc.margemRealSobreVendaPct,
           taxa_pagamento_pct: calc.taxaPagamentoPct,
+          quantidade_os: d.quantidadeOs ?? 1,
+          prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
           total_manual_override: d.totalManualOverride ?? null,
           custo_total: calc.custoTotal,
           valor_total: calc.valorFinalComTaxas,
@@ -1399,8 +1418,11 @@ export async function salvarOrcamentoOrg(
         parcelas_credito: d.parcelasCredito,
         condicao_pagamento_texto: d.condicaoPagamentoTexto,
         impostos_pct: calc.impostosAplicadosPct,
+        comissao_pct: calc.comissaoAplicadaPct,
         margem_lucro_pct: calc.margemRealSobreVendaPct,
         taxa_pagamento_pct: calc.taxaPagamentoPct,
+        quantidade_os: d.quantidadeOs ?? 1,
+        prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
         total_manual_override: d.totalManualOverride ?? null,
         custo_total: calc.custoTotal,
         valor_total: calc.valorFinalComTaxas,
@@ -1436,13 +1458,14 @@ export async function salvarOrcamentoOrg(
     .from("mg_orcamentos")
     .select("numero_sequencial")
     .eq("organization_id", organizationId)
+    .lt("numero_sequencial", 9000)
     .order("numero_sequencial", { ascending: false })
     .limit(1)
     .maybeSingle();
 
   const nextSeq = Math.max(
-    1001,
-    Number((maxSeqRow as { numero_sequencial?: number } | null)?.numero_sequencial ?? 1000) + 1,
+    1126,
+    Number((maxSeqRow as { numero_sequencial?: number } | null)?.numero_sequencial ?? 1125) + 1,
   );
   const codigoExibicao = formatCodigoOrcamento(nextSeq, 1);
 
@@ -1470,8 +1493,11 @@ export async function salvarOrcamentoOrg(
       parcelas_credito: d.parcelasCredito,
       condicao_pagamento_texto: d.condicaoPagamentoTexto,
       impostos_pct: calc.impostosAplicadosPct,
+      comissao_pct: calc.comissaoAplicadaPct,
       margem_lucro_pct: calc.margemRealSobreVendaPct,
       taxa_pagamento_pct: calc.taxaPagamentoPct,
+      quantidade_os: d.quantidadeOs ?? 1,
+      prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
       total_manual_override: d.totalManualOverride ?? null,
       custo_total: calc.custoTotal,
       valor_total: calc.valorFinalComTaxas,

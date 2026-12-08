@@ -15,6 +15,8 @@ import {
   type MachineFamilyId,
 } from "@/lib/metrikgraf/catalog/categories";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
+import { getMachineDensityModes } from "@/lib/metrikgraf/orcamentos/calculator";
+import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
 import {
   CheckboxField,
   CurrencyField,
@@ -626,33 +628,40 @@ export function FichaMaquina({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {machine.modos_impressao_json.map((modo) => (
-              <span
-                key={modo}
-                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px]"
-                style={{
-                  borderColor: "var(--crm-border-strong)",
-                  backgroundColor: "var(--crm-surface-muted)",
-                  color: "var(--crm-text)",
-                }}
-              >
-                {modo}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      ...machine,
-                      modos_impressao_json: machine.modos_impressao_json.filter((m) => m !== modo),
-                    })
-                  }
-                  className="ml-0.5 text-[10px] font-bold hover:opacity-70"
-                  style={{ color: "var(--crm-coral)" }}
-                  title={t("Remover modo")}
+            {machine.modos_impressao_json.map((modo, idx) => {
+              const modoKey = typeof modo === "string" ? modo : `${modo.id}-${idx}`;
+              const modoLabel =
+                typeof modo === "string"
+                  ? modo
+                  : `${modo.label} (${formatBRL(modo.custo_unitario)}/${modo.unidade})`;
+              return (
+                <span
+                  key={modoKey}
+                  className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px]"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface-muted)",
+                    color: "var(--crm-text)",
+                  }}
                 >
-                  ×
-                </button>
-              </span>
-            ))}
+                  {modoLabel}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...machine,
+                        modos_impressao_json: machine.modos_impressao_json.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="ml-0.5 text-[10px] font-bold hover:opacity-70"
+                    style={{ color: "var(--crm-coral)" }}
+                    title={t("Remover modo")}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
             <input
               type="text"
               value={newModo}
@@ -850,6 +859,154 @@ export function FichaMaquina({
           )}
         </div>
       </SectionCard>
+
+      {/* DENSIDADES / COBERTURAS (DENS — PUXADAS AUTOMATICAMENTE NO ORÇAMENTO) */}
+      {(machine.grupo_maquina ?? inferMachineGroup(machine.categoria)) === "impressao" && (() => {
+        const densModes: MachineDensityMode[] = getMachineDensityModes(machine);
+        const saveDensModes = (nextModes: MachineDensityMode[]) => {
+          onChange({ ...machine, modos_impressao_json: nextModes });
+        };
+        return (
+          <SectionCard>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <FieldGroupLabel label={t("Densidades / Coberturas (DENS — ligadas ao Orçamento)")} />
+                <p className="text-[11px] text-slate-500">
+                  {t(
+                    "Ao escolher esta máquina em IMPRES no orçamento, o seletor DENS carrega exatamente estas opções com seu custo e velocidade.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  saveDensModes([
+                    ...densModes,
+                    {
+                      id: `dens_${Date.now().toString(36)}`,
+                      label: `Densidade ${densModes.length + 1}`,
+                      custo_unitario: 0.6,
+                      unidade: familia === "grande_formato" ? "m2" : "clq",
+                      velocidade_nominal: machine.velocidade_nominal,
+                    },
+                  ])
+                }
+                className="rounded border border-sky-700 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                + {t("Adicionar Densidade")}
+              </button>
+            </div>
+
+            <div className="overflow-x-auto rounded border border-slate-200">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
+                    <th className="w-28 px-2 py-1.5 text-left">Código</th>
+                    <th className="px-2 py-1.5 text-left">Nome (exibido em DENS)</th>
+                    <th className="w-28 px-2 py-1.5 text-right">Custo (R$)</th>
+                    <th className="w-24 px-2 py-1.5 text-center">Unidade</th>
+                    <th className="w-28 px-2 py-1.5 text-right">Velocidade</th>
+                    <th className="w-9 px-1 py-1.5"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {densModes.map((dm, idx) => (
+                    <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
+                      <td className="px-1.5 py-1">
+                        <input
+                          type="text"
+                          value={dm.id}
+                          onChange={(e) => {
+                            const next = [...densModes];
+                            next[idx] = { ...dm, id: e.target.value };
+                            saveDensModes(next);
+                          }}
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 font-mono text-xs outline-none focus:border-sky-700"
+                        />
+                      </td>
+                      <td className="px-1.5 py-1">
+                        <input
+                          type="text"
+                          value={dm.label}
+                          onChange={(e) => {
+                            const next = [...densModes];
+                            next[idx] = { ...dm, label: e.target.value };
+                            saveDensModes(next);
+                          }}
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                        />
+                      </td>
+                      <td className="px-1.5 py-1">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={dm.custo_unitario}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            const next = [...densModes];
+                            next[idx] = { ...dm, custo_unitario: Number.isFinite(v) && v >= 0 ? v : 0 };
+                            saveDensModes(next);
+                          }}
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
+                        />
+                      </td>
+                      <td className="px-1.5 py-1">
+                        <select
+                          value={dm.unidade}
+                          onChange={(e) => {
+                            const next = [...densModes];
+                            next[idx] = { ...dm, unidade: e.target.value };
+                            saveDensModes(next);
+                          }}
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs outline-none focus:border-sky-700"
+                        >
+                          <option value="clq">clq</option>
+                          <option value="m2">m²</option>
+                        </select>
+                      </td>
+                      <td className="px-1.5 py-1">
+                        <input
+                          type="number"
+                          step="1"
+                          min={1}
+                          value={dm.velocidade_nominal ?? machine.velocidade_nominal}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            const next = [...densModes];
+                            next[idx] = {
+                              ...dm,
+                              velocidade_nominal: Number.isFinite(v) && v > 0 ? v : undefined,
+                            };
+                            saveDensModes(next);
+                          }}
+                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-none focus:border-sky-700"
+                        />
+                      </td>
+                      <td className="px-1 py-1 text-center">
+                        <button
+                          type="button"
+                          onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
+                          className="text-sm font-bold text-slate-400 hover:text-red-600"
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {densModes.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-400">
+                        Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </SectionCard>
+        );
+      })()}
 
       <SectionCard>
         <FieldGroupLabel

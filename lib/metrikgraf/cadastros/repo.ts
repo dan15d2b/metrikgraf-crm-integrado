@@ -142,7 +142,21 @@ export function mapMachineRow(r: Record<string, unknown>): MachineRecord {
       ? r.cores_suportadas_json.map(String)
       : [],
     modos_impressao_json: Array.isArray(r.modos_impressao_json)
-      ? r.modos_impressao_json.map(String)
+      ? r.modos_impressao_json.map((item) => {
+          if (item && typeof item === "object" && "id" in item && "label" in item) {
+            const obj = item as Record<string, unknown>;
+            return {
+              id: String(obj.id),
+              label: String(obj.label),
+              custo_unitario: Number(obj.custo_unitario ?? 0),
+              unidade: String(obj.unidade ?? "clq"),
+              ...(obj.velocidade_nominal !== undefined && obj.velocidade_nominal !== null
+                ? { velocidade_nominal: Number(obj.velocidade_nominal) }
+                : {}),
+            };
+          }
+          return String(item);
+        })
       : [],
     tempo_acerto_min: Number(r.tempo_acerto_min ?? 0),
     perda_acerto_fixa: Number(r.perda_acerto_fixa ?? 0),

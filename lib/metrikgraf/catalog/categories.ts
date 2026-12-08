@@ -175,6 +175,12 @@ const RAW_TO_SUBSTRATE_FAMILY: Record<string, SubstrateFamilyId> = {
 };
 
 export const FINISH_CATEGORY_LABELS: Record<string, string> = {
+  corte_guilhotina: "Corte / Guilhotina",
+  laminacao_bopp: "Laminação / BOPP",
+  dobra_vinco_encadernacao: "Dobra / Vinco / Encadernação",
+  plotter_router_laser: "Plotter / Router / Laser",
+  comunicacao_visual: "Comunicação Visual",
+  instalacao_terceiros: "Instalação / Embalagem / Terceiros",
   bopp: "Laminação BOPP / Prolan",
   laminacao_cv: "Laminação Fria CV",
   verniz_enobrecimento: "Verniz Total / Localizado",

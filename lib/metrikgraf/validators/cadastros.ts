@@ -17,6 +17,15 @@ export const MachineSpeedProfileSchema = z.object({
 });
 export type MachineSpeedProfile = z.infer<typeof MachineSpeedProfileSchema>;
 
+export const MachineDensityModeSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1).max(100),
+  custo_unitario: nonNegNum,
+  unidade: z.string().trim().min(1).max(20).default("clq"),
+  velocidade_nominal: posNum.optional(),
+});
+export type MachineDensityMode = z.infer<typeof MachineDensityModeSchema>;
+
 export const MachineSchema = z.object({
   preset_origem_codigo: z.string().trim().max(80).nullable().optional(),
   rkw_centro_custo_id: z.string().uuid().nullable().optional(),
@@ -38,7 +47,7 @@ export const MachineSchema = z.object({
   margem_lateral_mm: nonNegNum.default(0),
   kerf_mm: nonNegNum.default(0),
   cores_suportadas_json: z.array(z.string()).default([]),
-  modos_impressao_json: z.array(z.string()).default([]),
+  modos_impressao_json: z.array(z.union([z.string(), MachineDensityModeSchema])).default([]),
   tempo_acerto_min: nonNegNum.default(0),
   perda_acerto_fixa: nonNegNum.default(0),
   perda_variavel_pct: z.number().finite().min(0).max(100).default(0),

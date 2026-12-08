@@ -527,6 +527,7 @@ export function OrcamentosWorkspaceView({
       custoMatrizesInsumosTotal: 0,
       custoTotal: 0,
       impostosAplicadosPct: 0,
+      comissaoAplicadaPct: 0,
       margemConfiguradaPct: 0,
       taxaPagamentoPct: 0,
       valorVendaAvista: pdfPreviewTarget.valorTotalCalculado ?? 0,

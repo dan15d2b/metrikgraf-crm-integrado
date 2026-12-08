@@ -139,7 +139,10 @@ export function FichaAcabamento({
               { value: "m2", label: t("Metro Quadrado (m²)") },
               { value: "metro_linear", label: t("Metro Linear (m)") },
               { value: "folha", label: t("Por Folha de Máquina") },
+              { value: "golpe", label: t("Por Golpe (Guilhotina)") },
               { value: "unidade", label: t("Por Unidade (un)") },
+              { value: "cento", label: t("Por Cento (100 un)") },
+              { value: "milheiro", label: t("Por Milheiro (1.000 un)") },
               { value: "par", label: t("Por Par") },
               { value: "hora", label: t("Por Hora (h)") },
               { value: "fixo", label: t("Valor Fixo / Job") },
@@ -268,6 +271,40 @@ export function FichaAcabamento({
               }))}
             />
           </FieldShell>
+        </div>
+
+        <FieldGroupLabel label={t("Parâmetros de Fórmula (Painel de Acabamentos)")} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <TextField
+            label={t("Sigla / Código Curto")}
+            value={getStr(params, "sigla", "")}
+            onChange={(v) => setParam("sigla", v.toUpperCase())}
+            placeholder="Ex.: BOPPFOIN, COLILHOS, WIREOG"
+          />
+          <TextField
+            label={t("Centro de Custo RKW")}
+            value={getStr(params, "cc", "")}
+            onChange={(v) => setParam("cc", v)}
+            placeholder="Ex.: 401, 403, 404, 3OS"
+          />
+          <TextField
+            label={t("Rótulo Parâmetro 1 (PAR1)")}
+            value={getStr(params, "par1_label", "")}
+            onChange={(v) => setParam("par1_label", v || undefined)}
+            placeholder="Ex.: Espaçamento (cm) ou Lados"
+          />
+          <TextField
+            label={t("Rótulo Parâmetro 2 (PAR2)")}
+            value={getStr(params, "par2_label", "")}
+            onChange={(v) => setParam("par2_label", v || undefined)}
+            placeholder="Ex.: Qt. anéis/un ou Nº pessoas"
+          />
+          <TextField
+            label={t("Rótulo Parâmetro 3 (PAR3)")}
+            value={getStr(params, "par3_label", "")}
+            onChange={(v) => setParam("par3_label", v || undefined)}
+            placeholder="Ex.: Deslocamento (R$)"
+          />
         </div>
 
         {(finish.categoria === "corte_dobra_vinco" || finish.categoria === "embalagem_montagem") && (

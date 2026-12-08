@@ -33,11 +33,22 @@ export interface TenantEmpresaInfo {
   logoUrl: string | null;
 }
 
+export interface CondicaoPagamentoConfig {
+  id: string;
+  nome: string;
+  forma_pagamento: string;
+  parcelas: number;
+  taxa_fin_pct: number;
+  padrao?: boolean;
+}
+
 export interface ConfigFinanceiraCompleta extends ConfigFinanceiraResumo {
   taxa_dinheiro_pct: number;
   taxa_debito_pct: number;
   taxas_credito_parcelas_json: Record<number, number>;
   custo_hora_homem_padrao: number;
+  comissao_padrao_pct?: number;
+  condicoes_pagamento_json?: CondicaoPagamentoConfig[];
 }
 
 export interface OrcamentoRecord extends OrcamentoPayload {
@@ -65,13 +76,25 @@ export const DEFAULT_TENANT_EMPRESA: TenantEmpresaInfo = {
 };
 
 export const DEFAULT_CONFIG_FINANCEIRA_COMPLETA: ConfigFinanceiraCompleta = {
-  margem_lucro_padrao_pct: 35,
+  margem_lucro_padrao_pct: 30,
   margem_minima_alerta_pct: 20,
-  impostos_padrao_pct: 14.7,
+  impostos_padrao_pct: 11.8,
+  comissao_padrao_pct: 1,
   taxa_pix_pct: 0,
   taxa_dinheiro_pct: 0,
   taxa_debito_pct: 1.49,
-  custo_hora_homem_padrao: 35,
+  custo_hora_homem_padrao: 0,
+  condicoes_pagamento_json: [
+    { id: "pix", nome: "À vista / PIX", forma_pagamento: "Pix", parcelas: 1, taxa_fin_pct: 0, padrao: true },
+    { id: "dinheiro", nome: "Dinheiro", forma_pagamento: "Dinheiro", parcelas: 1, taxa_fin_pct: 0 },
+    { id: "debito", nome: "Cartão Débito", forma_pagamento: "Debito", parcelas: 1, taxa_fin_pct: 1.49 },
+    { id: "boleto_30", nome: "Boleto 30 dias", forma_pagamento: "Boleto", parcelas: 1, taxa_fin_pct: 2.0 },
+    { id: "credito_1x", nome: "Cartão Crédito 1x", forma_pagamento: "Credito", parcelas: 1, taxa_fin_pct: 3.19 },
+    { id: "credito_2x", nome: "Cartão Crédito 2x", forma_pagamento: "Credito", parcelas: 2, taxa_fin_pct: 4.59 },
+    { id: "credito_3x", nome: "Cartão Crédito 3x", forma_pagamento: "Credito", parcelas: 3, taxa_fin_pct: 5.99 },
+    { id: "credito_6x", nome: "Cartão Crédito 6x", forma_pagamento: "Credito", parcelas: 6, taxa_fin_pct: 10.19 },
+    { id: "faturado_30_60", nome: "Faturado 30/60 dias", forma_pagamento: "Faturado", parcelas: 2, taxa_fin_pct: 4.0 },
+  ],
   taxas_credito_parcelas_json: {
     1: 3.19,
     2: 4.59,

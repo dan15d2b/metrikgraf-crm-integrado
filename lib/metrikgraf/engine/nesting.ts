@@ -435,9 +435,27 @@ export function calcularOpcoesNesting(
   }
 
   return resultados.sort((a, b) => {
+    // Em máquinas de folha plana com bandeja banner (> 488 mm, ex.: Xerox Versant 330x660),
+    // nunca priorizar corte em tira banner (ex.: 64x22 cm) quando existir corte padrão (<= 488 mm, ex.: 32x44 / 33x48).
+    if (maquina.tipoAlimentacao === "folha_plana") {
+      const bannerA = Math.max(a.papelLarguraMm, a.papelAlturaMm) > 488 ? 1 : 0;
+      const bannerB = Math.max(b.papelLarguraMm, b.papelAlturaMm) > 488 ? 1 : 0;
+      if (bannerA !== bannerB) return bannerA - bannerB;
+    }
+
     const prodA = a.pecasPorFace * a.corteMae.formatoN;
     const prodB = b.pecasPorFace * b.corteMae.formatoN;
     if (prodB !== prodA) return prodB - prodA;
+
+    // Desempate por menor razão de aspecto (prefere 32x44 em vez de tira 64x22)
+    const ratioA =
+      Math.max(a.papelLarguraMm, a.papelAlturaMm) /
+      Math.max(1, Math.min(a.papelLarguraMm, a.papelAlturaMm));
+    const ratioB =
+      Math.max(b.papelLarguraMm, b.papelAlturaMm) /
+      Math.max(1, Math.min(b.papelLarguraMm, b.papelAlturaMm));
+    if (Math.abs(ratioA - ratioB) > 0.25) return ratioA - ratioB;
+
     return b.aproveitamentoManchaPct - a.aproveitamentoManchaPct;
   });
 }

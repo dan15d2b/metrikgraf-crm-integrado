@@ -1,0 +1,456 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Plus, Search, X } from "lucide-react";
+import type { FinishRecord, MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import { GE4_FORMULAS_CATALOGO } from "@/lib/metrikgraf/engine";
+import { createFinishDraftFromCadastro } from "@/lib/metrikgraf/orcamentos/defaults";
+import type {
+  OrcamentoAcabamentoDraft,
+  OrcamentoPlanoDraft,
+} from "@/lib/metrikgraf/validators/orcamentos";
+
+const CATEGORIAS_PAINEL: Array<{ id: string; label: string }> = [
+  { id: "todos", label: "Todos" },
+  { id: "corte_guilhotina", label: "Corte / Guilhotina" },
+  { id: "laminacao_bopp", label: "Laminação / BOPP" },
+  { id: "dobra_vinco_encadernacao", label: "Dobra / Vinco / Encad." },
+  { id: "plotter_router_laser", label: "Plotter / Router / Laser" },
+  { id: "comunicacao_visual", label: "Comunicação Visual" },
+  { id: "instalacao_terceiros", label: "Instalação / Terceiros" },
+];
+
+interface PainelAcabamentosModalProps {
+  open: boolean;
+  onClose: () => void;
+  finishes: FinishRecord[];
+  machines: MachineRecord[];
+  planos: OrcamentoPlanoDraft[];
+  initialSearch?: string;
+  activePlanoId?: string | null;
+  onInclude: (acabamento: OrcamentoAcabamentoDraft) => void;
+}
+
+function getFinishParamMeta(finish: FinishRecord): {
+  sigla: string;
+  cc: string;
+  par1Label?: string;
+  par1Default?: number;
+  par2Label?: string;
+  par2Default?: number;
+  par3Label?: string;
+  par3Default?: number;
+  dificuldades?: string[];
+} {
+  const params = (finish.parametros_json ?? {}) as Record<string, unknown>;
+  const cod = (finish.preset_origem_codigo ?? "").toUpperCase();
+  const preset = GE4_FORMULAS_CATALOGO.find(
+    (p) => cod === `GE-${p.codigoGe}-${p.sigla}` || cod === p.sigla || cod === p.codigoGe,
+  );
+  return {
+    sigla: String(params.sigla ?? preset?.sigla ?? cod.replace(/^GE-\d+-/, "") ?? "ACAB"),
+    cc: String(params.cc ?? preset?.centroCustoCodigo ?? ""),
+    par1Label: (params.par1_label as string | undefined) ?? preset?.par1Label,
+    par1Default: preset?.par1Default,
+    par2Label: (params.par2_label as string | undefined) ?? preset?.par2Label,
+    par2Default: preset?.par2Default,
+    par3Label: (params.par3_label as string | undefined) ?? preset?.par3Label,
+    par3Default: preset?.par3Default,
+    dificuldades: Array.isArray(params.dificuldades)
+      ? (params.dificuldades as string[])
+      : undefined,
+  };
+}
+
+export function PainelAcabamentosModal({
+  open,
+  onClose,
+  finishes,
+  machines,
+  planos,
+  initialSearch = "",
+  activePlanoId = null,
+  onInclude,
+}: PainelAcabamentosModalProps) {
+  const [search, setSearch] = useState(initialSearch);
+  const [categoria, setCategoria] = useState("todos");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [planoId, setPlanoId] = useState<string>(activePlanoId ?? "");
+  const [par1, setPar1] = useState<string>("");
+  const [par2, setPar2] = useState<string>("");
+  const [par3, setPar3] = useState<string>("");
+  const [dificuldade, setDificuldade] = useState<"facil" | "media" | "dificil">("media");
+  const [custoManual, setCustoManual] = useState<string>("");
+
+  const activeFinishes = useMemo(
+    () => finishes.filter((f) => f.ativo !== false),
+    [finishes],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activeFinishes.filter((f) => {
+      if (categoria !== "todos" && f.categoria !== categoria) return false;
+      if (!q) return true;
+      const meta = getFinishParamMeta(f);
+      return (
+        f.nome.toLowerCase().includes(q) ||
+        (f.preset_origem_codigo ?? "").toLowerCase().includes(q) ||
+        meta.sigla.toLowerCase().includes(q) ||
+        f.categoria.toLowerCase().includes(q)
+      );
+    });
+  }, [activeFinishes, categoria, search]);
+
+  const selectedFinish = useMemo(() => {
+    if (selectedId) {
+      const found = activeFinishes.find((f) => f.id === selectedId);
+      if (found) return found;
+    }
+    return filtered[0] ?? null;
+  }, [activeFinishes, filtered, selectedId]);
+
+  const selectedMeta = useMemo(
+    () => (selectedFinish ? getFinishParamMeta(selectedFinish) : null),
+    [selectedFinish],
+  );
+
+  if (!open) return null;
+
+  const handleSelectRow = (f: FinishRecord) => {
+    setSelectedId(f.id);
+    const meta = getFinishParamMeta(f);
+    setPar1(meta.par1Default !== undefined ? String(meta.par1Default) : "");
+    setPar2(meta.par2Default !== undefined ? String(meta.par2Default) : "");
+    setPar3(meta.par3Default !== undefined ? String(meta.par3Default) : "");
+    setDificuldade("media");
+    setCustoManual("");
+  };
+
+  const handleConfirm = (finish: FinishRecord) => {
+    const base = createFinishDraftFromCadastro(finish, machines);
+    const parsedPar1 = par1.trim() !== "" ? Number(par1.replace(",", ".")) : null;
+    const parsedPar2 = par2.trim() !== "" ? Number(par2.replace(",", ".")) : null;
+    const parsedPar3 = par3.trim() !== "" ? Number(par3.replace(",", ".")) : null;
+    const parsedManual = custoManual.trim() !== "" ? Number(custoManual.replace(",", ".")) : null;
+    const meta = getFinishParamMeta(finish);
+
+    onInclude({
+      ...base,
+      planoId: planoId || null,
+      par1: parsedPar1 !== null && Number.isFinite(parsedPar1) ? parsedPar1 : null,
+      par2: parsedPar2 !== null && Number.isFinite(parsedPar2) ? parsedPar2 : null,
+      par3: parsedPar3 !== null && Number.isFinite(parsedPar3) ? parsedPar3 : null,
+      dificuldade: meta.dificuldades ? dificuldade : null,
+      custoManualOverride:
+        parsedManual !== null && Number.isFinite(parsedManual) && parsedManual >= 0
+          ? parsedManual
+          : null,
+      incluirCorteEntrada: true,
+      incluirRefileFinal: true,
+    });
+    setCustoManual("");
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded border border-slate-300 bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Topo */}
+        <div className="flex items-center justify-between border-b border-slate-300 bg-slate-900 px-4 py-2.5 text-white">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold">
+              Painel Completo de Acabamentos &amp; Processos
+            </span>
+            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+              {filtered.length} de {activeFinishes.length} cadastrados
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+            aria-label="Fechar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Busca + Categorias */}
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[260px] flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por nome ou código (ex.: BOPP, Ilhós, Wire-o, Plotter, Router, Metalon, Instalação...)"
+                className="h-8 w-full rounded border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-sky-700"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-slate-600">Aplicar no Plano:</label>
+              <select
+                value={planoId}
+                onChange={(e) => setPlanoId(e.target.value)}
+                className="h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+              >
+                <option value="">Todos os planos</option>
+                {planos.map((pl, idx) => (
+                  <option key={pl.id} value={pl.id}>
+                    {String(idx + 1).padStart(2, "0")} — {pl.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-1">
+            {CATEGORIAS_PAINEL.map((cat) => {
+              const active = categoria === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoria(cat.id)}
+                  className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Corpo em 2 colunas: Lista Completa | Parâmetros do Processo Selecionado */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1.55fr_1fr]">
+          {/* Lista */}
+          <div className="overflow-y-auto border-r border-slate-200">
+            <table className="w-full border-collapse text-xs">
+              <thead className="sticky top-0 bg-slate-100 text-[10.5px] font-bold uppercase text-slate-600">
+                <tr>
+                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-left">Código</th>
+                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-left">
+                    Acabamento / Processo
+                  </th>
+                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-right">RKW/h</th>
+                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-right">Insumo</th>
+                  <th className="w-16 border-b border-slate-300 px-2 py-1.5 text-center">Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((f) => {
+                  const meta = getFinishParamMeta(f);
+                  const isSel = selectedFinish?.id === f.id;
+                  return (
+                    <tr
+                      key={f.id}
+                      onClick={() => handleSelectRow(f)}
+                      onDoubleClick={() => handleConfirm(f)}
+                      className={`cursor-pointer border-b border-slate-100 ${
+                        isSel ? "bg-sky-50 font-semibold text-slate-900" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                        {meta.sigla}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-slate-900">{f.nome}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-slate-700">
+                        {f.custo_hora_rkw > 0 ? `R$ ${f.custo_hora_rkw.toFixed(2)}` : "—"}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-slate-700">
+                        {f.custo_insumo_unitario > 0
+                          ? `R$ ${f.custo_insumo_unitario.toFixed(2)}`
+                          : "—"}
+                      </td>
+                      <td className="px-2 py-1 text-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectRow(f);
+                            handleConfirm(f);
+                          }}
+                          className="inline-flex h-6 items-center gap-0.5 rounded border border-sky-700 bg-sky-600 px-2 text-[11px] font-semibold text-white hover:bg-sky-700"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-xs text-slate-500">
+                      Nenhum acabamento encontrado para &ldquo;{search}&rdquo;.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Detalhes e Parâmetros do Acabamento Selecionado */}
+          <div className="flex flex-col justify-between bg-slate-50 p-4">
+            {selectedFinish && selectedMeta ? (
+              <div className="space-y-3">
+                <div className="border-b border-slate-200 pb-2">
+                  <div className="flex items-center justify-between">
+                    <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sky-800">
+                      {selectedMeta.sigla}
+                    </span>
+                    {selectedMeta.cc && (
+                      <span className="font-mono text-[11px] text-slate-500">
+                        CC {selectedMeta.cc}
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="mt-1.5 text-sm font-bold text-slate-900">{selectedFinish.nome}</h4>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-600">
+                    Unidade: {selectedFinish.unidade_calculo} • Setup:{" "}
+                    {selectedFinish.tempo_setup_min} min • Prod.: {selectedFinish.velocidade_hora}/h
+                  </p>
+                </div>
+
+                {selectedMeta.dificuldades && (
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Dificuldade do Recorte / Processo
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(["facil", "media", "dificil"] as const).map((dif) => (
+                        <button
+                          key={dif}
+                          type="button"
+                          onClick={() => setDificuldade(dif)}
+                          className={`h-7 rounded border text-xs font-semibold ${
+                            dificuldade === dif
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {dif === "facil" ? "Fácil" : dif === "media" ? "Média" : "Difícil"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedMeta.par1Label && (
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      {selectedMeta.par1Label}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={par1}
+                      onChange={(e) => setPar1(e.target.value)}
+                      placeholder={
+                        selectedMeta.par1Default !== undefined
+                          ? String(selectedMeta.par1Default)
+                          : "0"
+                      }
+                      className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
+                    />
+                  </div>
+                )}
+
+                {selectedMeta.par2Label && (
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      {selectedMeta.par2Label}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={par2}
+                      onChange={(e) => setPar2(e.target.value)}
+                      placeholder={
+                        selectedMeta.par2Default !== undefined
+                          ? String(selectedMeta.par2Default)
+                          : "0"
+                      }
+                      className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
+                    />
+                  </div>
+                )}
+
+                {selectedMeta.par3Label && (
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      {selectedMeta.par3Label}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={par3}
+                      onChange={(e) => setPar3(e.target.value)}
+                      placeholder={
+                        selectedMeta.par3Default !== undefined
+                          ? String(selectedMeta.par3Default)
+                          : "0"
+                      }
+                      className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1 border-t border-slate-200 pt-2">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Custo Manual Opcional (deixe vazio para automático)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={custoManual}
+                    onChange={(e) => setCustoManual(e.target.value)}
+                    placeholder="Automático (fórmula / RKW)"
+                    className="h-8 w-full rounded border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-500">
+                Selecione um acabamento na lista ao lado.
+              </div>
+            )}
+
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-8 rounded border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!selectedFinish}
+                onClick={() => selectedFinish && handleConfirm(selectedFinish)}
+                className="inline-flex h-8 items-center gap-1.5 rounded border border-sky-800 bg-sky-700 px-3.5 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Incluir no Orçamento
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

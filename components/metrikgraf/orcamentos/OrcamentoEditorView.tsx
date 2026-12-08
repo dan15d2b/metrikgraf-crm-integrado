@@ -1,123 +1,63 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   Calculator,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  CreditCard,
   Eye,
   FileCheck2,
-  FileSpreadsheet,
-  Link2,
+  Maximize2,
   MessageCircle,
-  Package,
   Plus,
   RotateCcw,
   Save,
-  Scissors,
   Search,
-  Stamp,
-  Trash2,
-  User,
+  SlidersHorizontal,
   UserPlus,
-  Wrench,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
 import {
   PainelEstruturaMetalon,
   computarEstruturaMetalon,
 } from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
-import { PainelTelemetriaGe } from "@/components/metrikgraf/orcamentos/PainelTelemetriaGe";
-import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
-import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
-import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
-import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
-import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
-import {
-  MACHINE_FAMILIES,
-  SUBSTRATE_FAMILIES,
-  getFinishCategoryLabel,
-  resolveMachineFamily,
-  resolveSubstrateFamily,
-} from "@/lib/metrikgraf/catalog/categories";
-import {
-  filtrarMaquinasCompativeis,
-  filtrarSubstratosCompativeis,
-  resolverMotorOrcamento,
-} from "@/lib/metrikgraf/orcamentos/compatibilidade";
-import {
-  buildSubstrateProfileGroups,
-  findProfileForSubstrateCode,
-} from "@/lib/metrikgraf/catalog/substrateVariations";
+import type { FinishRecord, MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
+import {
+  calcularVendaPorMargemReal,
+  calcularVendaPorUnitario,
+  round,
+} from "@/lib/metrikgraf/engine";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import {
   calcularOrcamentoCompleto,
+  getMachineDensityModes,
   type CalculatedOrcamentoResult,
+  type CalculatedPlanoResult,
   type CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
-  CONDICAO_PAGAMENTO_OPTIONS,
-  FORMAS_PAGAMENTO_OPTIONS,
-  STATUS_ORCAMENTO_META,
+  DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
   createFinishDraftFromCadastro,
-  createInstalacaoFinishDraft,
   createOrcamentoItemFromProduto,
-  formatCondicaoPagamentoTexto,
+  type CondicaoPagamentoConfig,
   type ConfigFinanceiraCompleta,
   type OrcamentoRecord,
 } from "@/lib/metrikgraf/orcamentos/defaults";
 import type {
-  CondicaoPagamentoTipo,
   FormaPagamentoOrcamento,
+  OrcamentoAcabamentoDraft,
   OrcamentoItemDraft,
   OrcamentoPlanoDraft,
   OrcamentoStatus,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
-type OpTabId = "materiais" | "matrizes" | "obs";
-
-interface CrmContactSearchRow {
-  id: string;
-  name: string | null;
-  display_name: string | null;
-  email: string | null;
-  phone_number: string | null;
-  cpf_cnpj?: string | null;
-}
-
-const FORMA_LABELS: Record<FormaPagamentoOrcamento, string> = {
-  Pix: "PIX",
-  Dinheiro: "Dinheiro",
-  CartaoDebito: "Débito",
-  CartaoCredito: "Crédito",
-  BoletoPJ: "Boleto / Faturado",
-} as const;
-
-const CONDICAO_LABELS: Record<CondicaoPagamentoTipo, string> = {
-  a_vista: "À Vista (100% Integral)",
-  sinal_50_50: "50% Entrada + 50% Entrega",
-  faturado: "Faturado (Sem entrada)",
-  entrada_personalizada: "Entrada Personalizada (%)",
-  parcelado: "Parcelado (Cartão)",
-} as const;
-
-const SEMAFORO_META_TEXT = {
-  indigo_saudavel: "Saudável",
-  ambar_atencao: "Atenção",
-  coral_abaixo_minimo: "Crítica",
-} as const;
+type RightTabId = "acab" | "out" | "obs" | "mem" | "cv";
 
 interface OrcamentoEditorViewProps {
   draft: OrcamentoRecord;
@@ -148,6 +88,35 @@ interface OrcamentoEditorViewProps {
   onCalculatedChange?: (calc: CalculatedOrcamentoResult) => void;
 }
 
+function parseLocaleNumber(raw: string): number | null {
+  const cleaned = raw.trim().replace(/\s+/g, "");
+  if (!cleaned) return null;
+  // Se contém vírgula, trata ponto como milhar e vírgula como decimal
+  const normalized = cleaned.includes(",")
+    ? cleaned.replace(/\./g, "").replace(",", ".")
+    : cleaned;
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : null;
+}
+
+function mapCondicaoToForma(forma: string): FormaPagamentoOrcamento {
+  const f = forma.toLowerCase();
+  if (f.includes("dinheiro")) return "Dinheiro";
+  if (f.includes("deb")) return "CartaoDebito";
+  if (f.includes("cred")) return "CartaoCredito";
+  if (f.includes("boleto") || f.includes("fatur")) return "BoletoPJ";
+  return "Pix";
+}
+
+function isGuilhotinaFinish(ac: OrcamentoAcabamentoDraft): boolean {
+  const cod = (ac.acabamentoCodigo ?? "").toUpperCase();
+  return (
+    cod === "GE-372-GUILHOT" ||
+    cod === "GUILHOT" ||
+    ac.nome.toLowerCase().startsWith("guilhotina")
+  );
+}
+
 function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoResult {
   const total = draft.valorTotalCalculado ?? 0;
   return {
@@ -174,6 +143,15 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
           folhasLiquidasMaquina: 1,
           folhasBrutasMaquina: 1,
           folhasInteirasEstoque: 1,
+          folhaMaeWCm: 66,
+          folhaMaeHCm: 96,
+          corteMaqWCm: 33,
+          corteMaqHCm: 48,
+          formatoCorteN: 4,
+          colunas: 1,
+          linhas: 1,
+          aparaPct: 0,
+          pesoEstimadoKg: 0,
           metrosLinearesBobina: 0,
           metrosQuadradosTotais: 0,
           tempoMinCalculado: 0,
@@ -201,7 +179,7 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
             comercialWidthCm: pl.larguraCm,
             comercialHeightCm: pl.alturaCm,
             bleedMm: it.sangriaMm,
-            gripperMm: 12,
+            gripperMm: 5,
             machineMaxWCm: 33,
             machineMaxHCm: 48.8,
             tiragem: it.quantidade,
@@ -234,36 +212,144 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
     custoMatrizesInsumosTotal: 0,
     custoTotal: 0,
     impostosAplicadosPct: 0,
+    comissaoAplicadaPct: 0,
     margemConfiguradaPct: 0,
     taxaPagamentoPct: 0,
     valorVendaAvista: total,
     valorCalculadoComTaxas: total,
     valorFinalComTaxas: total,
-    valorParcela:
-      draft.formaPagamento === "CartaoCredito" && draft.parcelasCredito > 1
-        ? total / draft.parcelasCredito
-        : total,
-    exigeEntrada:
-      draft.condicaoPagamento === "sinal_50_50" ||
-      draft.condicaoPagamento === "entrada_personalizada",
-    valorEntrada:
-      draft.condicaoPagamento === "sinal_50_50"
-        ? total * 0.5
-        : draft.condicaoPagamento === "entrada_personalizada"
-          ? total * ((draft.entradaPct || 30) / 100)
-          : 0,
-    valorSaldo:
-      draft.condicaoPagamento === "sinal_50_50"
-        ? total * 0.5
-        : draft.condicaoPagamento === "entrada_personalizada"
-          ? total * (1 - (draft.entradaPct || 30) / 100)
-          : total,
+    valorParcela: total,
+    exigeEntrada: false,
+    valorEntrada: 0,
+    valorSaldo: total,
     lucroLiquidoReal: 0,
     margemRealSobreVendaPct: 0,
     semaforoMargem: draft.semaforoMargem ?? "indigo_saudavel",
     hasTotalManualOverride: false,
     overridesDetectados: [],
   };
+}
+
+/** Miniatura SVG limpa do aproveitamento (sincronizada 100% com FORM, CORTE e MONT do motor). */
+function MiniNestingSvg({ plano }: { plano: CalculatedPlanoResult | undefined }) {
+  const fmW = plano?.folhaMaeWCm ?? 66;
+  const fmH = plano?.folhaMaeHCm ?? 96;
+  const fcW = plano?.corteMaqWCm ?? 33;
+  const fcH = plano?.corteMaqHCm ?? 48;
+  const n = Math.max(1, plano?.formatoCorteN ?? 4);
+  const mont = Math.max(1, plano?.pecasPorFolha ?? 1);
+  const cols = Math.max(1, plano?.colunas ?? (mont <= 4 ? 2 : 3));
+  const rows = Math.max(1, plano?.linhas ?? Math.ceil(mont / cols));
+  const apara = plano?.aparaPct ?? 0;
+
+  const isBobina = plano?.substratoTipo === "bobina";
+  const cutCols = isBobina ? 1 : n >= 4 ? 2 : n >= 2 ? 2 : 1;
+  const cutRows = isBobina ? 1 : Math.max(1, Math.ceil(n / cutCols));
+
+  const sheetX = 6;
+  const sheetY = 6;
+  const sheetW = 178;
+  const sheetH = 104;
+  const activeW = sheetW / cutCols;
+  const activeH = sheetH / cutRows;
+
+  const pad = 4;
+  const gap = 2;
+  const cellW = Math.max(4, (activeW - pad * 2 - gap * (cols - 1)) / cols);
+  const cellH = Math.max(4, (activeH - pad * 2 - gap * (rows - 1)) / rows);
+
+  const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (rects.length >= mont) break;
+      rects.push({
+        x: sheetX + pad + c * (cellW + gap),
+        y: sheetY + pad + r * (cellH + gap),
+        w: cellW,
+        h: cellH,
+      });
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center">
+      <svg viewBox="0 0 206 126" className="block h-[126px] w-[206px]">
+        <rect
+          x={sheetX}
+          y={sheetY}
+          width={sheetW}
+          height={sheetH}
+          fill="#f8fafc"
+          stroke="#94a3b8"
+          strokeWidth="1"
+        />
+        <rect
+          x={sheetX}
+          y={sheetY}
+          width={activeW}
+          height={activeH}
+          fill="#ffffff"
+          stroke="#0f172a"
+          strokeWidth="1.3"
+        />
+        {Array.from({ length: cutCols - 1 }).map((_, idx) => (
+          <line
+            key={`vc-${idx}`}
+            x1={sheetX + activeW * (idx + 1)}
+            y1={sheetY}
+            x2={sheetX + activeW * (idx + 1)}
+            y2={sheetY + sheetH}
+            stroke="#64748b"
+            strokeWidth="0.9"
+            strokeDasharray="3,2"
+          />
+        ))}
+        {Array.from({ length: cutRows - 1 }).map((_, idx) => (
+          <line
+            key={`hr-${idx}`}
+            x1={sheetX}
+            y1={sheetY + activeH * (idx + 1)}
+            x2={sheetX + sheetW}
+            y2={sheetY + activeH * (idx + 1)}
+            stroke="#64748b"
+            strokeWidth="0.9"
+            strokeDasharray="3,2"
+          />
+        ))}
+        <g stroke="#0284c7" strokeWidth="0.9" fill="#f0f9ff">
+          {rects.map((rc, i) => (
+            <rect key={i} x={rc.x} y={rc.y} width={rc.w} height={rc.h} />
+          ))}
+        </g>
+        <text
+          x={sheetX + sheetW / 2}
+          y="122"
+          fontSize="9"
+          fontFamily="Consolas, monospace"
+          fill="#475569"
+          textAnchor="middle"
+        >
+          {isBobina ? `BOBINA ${fmW} cm` : `FORM ${fmH} cm`}
+        </text>
+        <text
+          x="196"
+          y={sheetY + sheetH / 2}
+          fontSize="9"
+          fontFamily="Consolas, monospace"
+          fill="#475569"
+          textAnchor="middle"
+          transform={`rotate(-90 196 ${sheetY + sheetH / 2})`}
+        >
+          {isBobina ? `${(fmH / 100).toFixed(1)}m` : `${fmW} cm`}
+        </text>
+      </svg>
+      <div className="mt-1 font-mono text-[10px] text-slate-600">
+        {isBobina
+          ? `BOBINA ${fmW} cm • ${mont} col • Apara ${apara.toFixed(1).replace(".", ",")}%`
+          : `CORTE ${fcW}×${fcH} (${n}×) • MONT ${cols}×${rows} • Apara ${apara.toFixed(1).replace(".", ",")}%`}
+      </div>
+    </div>
+  );
 }
 
 export function OrcamentoEditorView({
@@ -275,10 +361,9 @@ export function OrcamentoEditorView({
   configFinanceira,
   podeVerCustos,
   saving,
-  savingContact = false,
-  generatingProposal = false,
-  sendingWhatsApp = false,
-  whatsAppSyncInfo = null,
+  savingContact,
+  generatingProposal,
+  sendingWhatsApp,
   onBackToList,
   onSave,
   onSaveAsContact,
@@ -289,1097 +374,626 @@ export function OrcamentoEditorView({
   onOpenMultiQtd,
   onCalculatedChange,
 }: OrcamentoEditorViewProps) {
-  const t = useT();
-  const locale = useTagDeIdioma();
-  const [clientExpanded, setClientExpanded] = useState(
-    Boolean(draft.isNew || !draft.cliente.nomeRazao),
-  );
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [activePlanoIdx, setActivePlanoIdx] = useState(0);
-  const [opTab, setOpTab] = useState<OpTabId>("obs");
-  const [extrasOpen, setExtrasOpen] = useState(false);
-  const [hoverMachineName, setHoverMachineName] = useState<string | null>(null);
-  const [comparadorOpen, setComparadorOpen] = useState(false);
-  const [showAllComparator, setShowAllComparator] = useState(false);
+  const [rightTab, setRightTab] = useState<RightTabId>("acab");
+  const [acabPanelOpen, setAcabPanelOpen] = useState(false);
+  const [acabQuickSearch, setAcabQuickSearch] = useState("");
+  const [nestingExpanded, setNestingExpanded] = useState(false);
+  const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
+  const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
 
-  const [editingManualSubstrato, setEditingManualSubstrato] = useState(false);
-  const [editingManualRkw, setEditingManualRkw] = useState(false);
-  const [editingManualFinishId, setEditingManualFinishId] = useState<string | null>(null);
-
-  const [crmSearchQ, setCrmSearchQ] = useState("");
-  const [crmResults, setCrmResults] = useState<CrmContactSearchRow[]>([]);
-  const [searchingCrm, setSearchingCrm] = useState(false);
-
-  const [serverCalc, setServerCalc] = useState<CalculatedOrcamentoResult | null>(null);
-  const [calculatingServer, setCalculatingServer] = useState(false);
-  const onCalculatedChangeRef = useRef(onCalculatedChange);
-
-  useEffect(() => {
-    onCalculatedChangeRef.current = onCalculatedChange;
-  }, [onCalculatedChange]);
-
-  // Atalhos de teclado estilo GE4 (F2 Gravar | F5 Memória de Cálculo | F8 Outros Materiais | F9 Obs)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "F2") {
-        e.preventDefault();
-        onSave?.();
-      } else if (e.key === "F5") {
-        e.preventDefault();
-        onOpenMemoria?.();
-      } else if (e.key === "F8" && podeVerCustos) {
-        e.preventDefault();
-        setExtrasOpen(true);
-        setOpTab("materiais");
-      } else if (e.key === "F9") {
-        e.preventDefault();
-        setExtrasOpen(true);
-        setOpTab("obs");
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onSave, onOpenMemoria, podeVerCustos]);
+  // Inputs de texto controlados para edição fluida de Preço de Venda, Unitário e M.REAL
+  const [vendaDraftText, setVendaDraftText] = useState<string | null>(null);
+  const [unitDraftText, setUnitDraftText] = useState<string | null>(null);
+  const [mrealDraftText, setMrealDraftText] = useState<string | null>(null);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
-  const activeItem = draft.itens[safeItemIdx]!;
-  const safePlanoIdx = Math.min(activePlanoIdx, Math.max(0, activeItem.planos.length - 1));
-  const activePlano = activeItem.planos[safePlanoIdx]!;
-
-  const localCalculado = useMemo(
-    () => (podeVerCustos ? calcularOrcamentoCompleto(draft, catalog, configFinanceira) : null),
-    [podeVerCustos, draft, catalog, configFinanceira],
+  const activeItem = draft.itens[safeItemIdx] ?? draft.itens[0];
+  const safePlanoIdx = Math.min(
+    activePlanoIdx,
+    Math.max(0, (activeItem?.planos.length ?? 1) - 1),
   );
+  const activePlano = activeItem?.planos[safePlanoIdx] ?? activeItem?.planos[0];
 
-  // Para agent/viewer (!podeVerCustos), o servidor calcula preços finais de venda e imposição
-  // sem jamais devolver custos RKW, lucros ou % de margem para o browser.
-  useEffect(() => {
-    if (podeVerCustos) {
-      if (localCalculado) onCalculatedChangeRef.current?.(localCalculado);
-      return;
+  const condicoesPagamento: CondicaoPagamentoConfig[] = useMemo(() => {
+    if (
+      Array.isArray(configFinanceira.condicoes_pagamento_json) &&
+      configFinanceira.condicoes_pagamento_json.length > 0
+    ) {
+      return configFinanceira.condicoes_pagamento_json;
     }
+    return DEFAULT_CONFIG_FINANCEIRA_COMPLETA.condicoes_pagamento_json ?? [];
+  }, [configFinanceira.condicoes_pagamento_json]);
 
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      setCalculatingServer(true);
-      apiClient
-        .post<{ data: { calculated?: CalculatedOrcamentoResult } }>(
-          "/api/v1/mg/orcamentos/calcular",
-          draft,
-        )
-        .then((res) => {
-          const calcRes = res?.data?.calculated;
-          if (!cancelled && calcRes) {
-            setServerCalc(calcRes);
-            onCalculatedChangeRef.current?.(calcRes);
-          }
-        })
-        .catch(() => {
-          // Mantém última resposta válida ou fallback sem spammar toast durante digitação rápida
-        })
-        .finally(() => {
-          if (!cancelled) setCalculatingServer(false);
-        });
-    }, 220);
+  const calc: CalculatedOrcamentoResult = useMemo(() => {
+    if (!podeVerCustos) return buildFallbackCalculated(draft);
+    return calcularOrcamentoCompleto(
+      {
+        itens: draft.itens,
+        formaPagamento: draft.formaPagamento,
+        parcelasCredito: draft.parcelasCredito,
+        margemOverridePct: draft.margemOverridePct,
+        impostosOverridePct: draft.impostosOverridePct,
+        comissaoOverridePct: draft.comissaoOverridePct ?? null,
+        taxaFinOverridePct: draft.taxaFinOverridePct ?? null,
+        totalManualOverride: draft.totalManualOverride,
+        condicaoPagamento: draft.condicaoPagamento,
+        entradaPct: draft.entradaPct,
+      },
+      catalog,
+      configFinanceira,
+    );
+  }, [catalog, configFinanceira, draft, podeVerCustos]);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [podeVerCustos, draft, localCalculado]);
-
-  // Autocomplete sob demanda na rota oficial de Contatos do CRM (?search=)
   useEffect(() => {
-    const q = crmSearchQ.trim();
-    if (q.length < 2) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      setSearchingCrm(true);
-      apiClient
-        .get<{ data: CrmContactSearchRow[] }>(
-          `/api/v1/contacts?search=${encodeURIComponent(q)}&limit=8`,
-        )
-        .then((res) => {
-          if (!cancelled) {
-            const rows = res?.data;
-            setCrmResults(Array.isArray(rows) ? rows : []);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setCrmResults([]);
-        })
-        .finally(() => {
-          if (!cancelled) setCalculatingCrmEnd();
-        });
-    }, 220);
+    onCalculatedChange?.(calc);
+  }, [calc, onCalculatedChange]);
 
-    function setCalculatingCrmEnd() {
-      setSearchingCrm(false);
-    }
+  const activeItemCalc = calc.itens[safeItemIdx] ?? calc.itens[0];
+  const activePlanoCalc = activeItemCalc?.planos[safePlanoIdx] ?? activeItemCalc?.planos[0];
+  const activeMachine: MachineRecord | null = activePlanoCalc?.machine ?? null;
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [crmSearchQ]);
+  // Máquinas de impressão compatíveis com o substrato atual
+  const compatiblePrinters = useMemo(() => {
+    const sub = activePlanoCalc?.substrate;
+    return catalog.machines.filter((m) => {
+      if (!m.ativo) return false;
+      if (m.categoria === "acabamento_equip" || m.categoria === "guilhotina_dobradeira") {
+        return false;
+      }
+      if (!sub) return true;
+      if (sub.formato_tipo === "bobina") return m.tipo_alimentacao === "bobina_rolo";
+      if (sub.formato_tipo === "chapa") {
+        return (
+          m.tipo_alimentacao === "mesa_rigida" ||
+          m.tipo_alimentacao === "corte_cnc" ||
+          m.categoria === "router_cnc" ||
+          m.categoria === "laser"
+        );
+      }
+      return m.tipo_alimentacao === "folha_plana";
+    });
+  }, [activePlanoCalc?.substrate, catalog.machines]);
 
-  const fallbackCalc = useMemo(() => buildFallbackCalculated(draft), [draft]);
-  const calculado = podeVerCustos ? (localCalculado ?? fallbackCalc) : (serverCalc ?? fallbackCalc);
-
-  const activeCalcItem = calculado.itens[safeItemIdx] ?? calculado.itens[0];
-  const activeCalcPlano = activeCalcItem?.planos[safePlanoIdx] ?? activeCalcItem?.planos[0];
-
-  const activeProdutoTipo = useMemo(
-    () => tiposOrcamento.find((p) => p.id === activeItem.tipoOrcamentoId) ?? null,
-    [tiposOrcamento, activeItem.tipoOrcamentoId],
+  const activeDensityModes = useMemo(
+    () => (activeMachine ? getMachineDensityModes(activeMachine) : []),
+    [activeMachine],
   );
 
-  const activeRegraMotor = useMemo(
-    () =>
-      resolverMotorOrcamento({
-        motorExplicito:
-          (activeProdutoTipo as unknown as { motor_calculo?: string } | null)?.motor_calculo ?? null,
-        categoria:
-          (activeProdutoTipo as unknown as { categoria?: string } | null)?.categoria ?? null,
-        nomeProduto: activeProdutoTipo?.nome ?? null,
-        tituloServico: activeItem.tituloServico,
-      }),
-    [activeProdutoTipo, activeItem.tituloServico],
+  // Substratos ativos ordenados
+  const activeSubstrates = useMemo(
+    () => catalog.substrates.filter((s) => s.ativo !== false),
+    [catalog.substrates],
   );
 
-  const compatibleSubstrates = useMemo(
-    () => filtrarSubstratosCompativeis(catalog.substrates, activeRegraMotor),
-    [catalog.substrates, activeRegraMotor],
-  );
+  // Clientes filtrados no autocomplete
+  const filteredClientes = useMemo(() => {
+    const q = (draft.cliente.nomeRazao ?? "").trim().toLowerCase();
+    if (!q) return clientes.slice(0, 12);
+    return clientes
+      .filter(
+        (c) =>
+          c.nome_razao.toLowerCase().includes(q) ||
+          (c.nome_fantasia ?? "").toLowerCase().includes(q) ||
+          (c.cpf_cnpj ?? "").includes(q.replace(/\D/g, "")) ||
+          (c.telefone_solicitante ?? "").includes(q),
+      )
+      .slice(0, 12);
+  }, [clientes, draft.cliente.nomeRazao]);
 
-  const substrateGroups = useMemo(
-    () => buildSubstrateProfileGroups(compatibleSubstrates),
-    [compatibleSubstrates],
-  );
+  // Helpers de mutação do draft
+  const updateItem = (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => {
+    const nextItens = draft.itens.map((it, idx) => (idx === safeItemIdx ? updater(it) : it));
+    onChangeDraft({ ...draft, itens: nextItens });
+  };
 
-  const activeSubResolution = useMemo(() => {
-    const codeRes = findProfileForSubstrateCode(substrateGroups, activePlano.substratoCodigo);
-    const group =
-      (activePlano.substratoPerfilKey
-        ? substrateGroups.find((g) => g.profileKey === activePlano.substratoPerfilKey)
-        : undefined) ?? codeRes.group ?? substrateGroups[0] ?? null;
-
-    const spec =
-      activePlano.substratoEspecificacao &&
-      group?.especificacoes.includes(activePlano.substratoEspecificacao)
-        ? activePlano.substratoEspecificacao
-        : (codeRes.candidate?.especificacao ?? group?.especificacoes[0] ?? null);
-
-    const formatsForSpec = group
-      ? group.candidates.filter((c) => !spec || c.especificacao === spec)
-      : [];
-
-    return { group, spec, formatsForSpec };
-  }, [
-    substrateGroups,
-    activePlano.substratoCodigo,
-    activePlano.substratoPerfilKey,
-    activePlano.substratoEspecificacao,
-  ]);
-
-  const updateItemAt = (
-    index: number,
-    updater: (prev: OrcamentoItemDraft) => OrcamentoItemDraft,
+  const updatePlano = (
+    planoIdx: number,
+    updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft,
   ) => {
-    onChangeDraft({
-      ...draft,
-      itens: draft.itens.map((it, idx) => (idx === index ? updater(it) : it)),
-    });
-  };
-
-  const updateActivePlano = (patch: Partial<OrcamentoPlanoDraft>) => {
-    updateItemAt(safeItemIdx, (item) => ({
-      ...item,
-      planos: item.planos.map((pl, pIdx) => (pIdx === safePlanoIdx ? { ...pl, ...patch } : pl)),
+    updateItem((it) => ({
+      ...it,
+      planos: it.planos.map((pl, idx) => (idx === planoIdx ? updater(pl) : pl)),
     }));
-  };
-
-  const handleSelectClient = (cliId: string) => {
-    if (!cliId) return;
-    const found = clientes.find((c) => c.id === cliId);
-    if (!found) return;
-    onChangeDraft({
-      ...draft,
-      contactId: found.id,
-      cliente: clientRecordToSnapshot(found),
-    });
-  };
-
-  const handleBindSearchedContact = (c: CrmContactSearchRow) => {
-    const displayName = (c.display_name || c.name || "").trim();
-    const doc = c.cpf_cnpj ? c.cpf_cnpj : draft.cliente.cpfCnpj;
-    onChangeDraft({
-      ...draft,
-      contactId: c.id,
-      cliente: {
-        ...draft.cliente,
-        clienteId: c.id,
-        nomeRazao: displayName || draft.cliente.nomeRazao,
-        solicitanteNome: c.name ?? displayName ?? draft.cliente.solicitanteNome,
-        telefoneSolicitante: c.phone_number || draft.cliente.telefoneSolicitante,
-        email: c.email ?? draft.cliente.email,
-        cpfCnpj: doc ?? null,
-      },
-    });
-    setCrmSearchQ("");
-    setCrmResults([]);
-    toast.success(t("Contato do CRM vinculado ao orçamento."));
-  };
-
-  const handleUnlinkContact = () => {
-    onChangeDraft({
-      ...draft,
-      contactId: null,
-      cliente: {
-        ...draft.cliente,
-        clienteId: null,
-      },
-    });
-    toast.info(t("Vínculo com contato removido (modo digitável na hora)."));
-  };
-
-  const handleApplyTipoOrcamento = (produtoId: string) => {
-    if (!produtoId) return;
-    const prod = tiposOrcamento.find((p) => p.id === produtoId);
-    if (!prod) return;
-    const templateItem = createOrcamentoItemFromProduto(prod, catalog, safeItemIdx + 1);
-    updateItemAt(safeItemIdx, (curr) => ({
-      ...templateItem,
-      id: curr.id,
-      quantidade: curr.quantidade > 0 ? curr.quantidade : templateItem.quantidade,
-    }));
-    setActivePlanoIdx(0);
-    toast.success(t("Modelo do produto carregado no item ativo."));
   };
 
   const handleAddItem = () => {
-    const newItem = createOrcamentoItemFromProduto(
-      tiposOrcamento[0] ?? null,
-      catalog,
-      draft.itens.length + 1,
-    );
+    const prod = tiposOrcamento[0] ?? null;
+    const novo: OrcamentoItemDraft = prod
+      ? createOrcamentoItemFromProduto(prod, catalog)
+      : {
+          ...activeItem!,
+          id: `item-${Date.now()}`,
+          tituloServico: `Item ${String(draft.itens.length + 1).padStart(2, "0")}`,
+          planos: [createBlankPlanoOrcamento({ nome: "Plano 01" })],
+        };
     onChangeDraft({
       ...draft,
-      itens: [...draft.itens, newItem],
+      totalManualOverride: null,
+      itens: [...draft.itens, novo],
     });
     setActiveItemIdx(draft.itens.length);
-    setActivePlanoIdx(0);
-  };
-
-  const handleDuplicateItem = (index: number) => {
-    const src = draft.itens[index];
-    if (!src) return;
-    const clone: OrcamentoItemDraft = {
-      ...structuredClone(src),
-      id: `itm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      tituloServico: `${src.tituloServico} (${t("Cópia")})`,
-    };
-    onChangeDraft({
-      ...draft,
-      itens: [...draft.itens, clone],
-    });
-    setActiveItemIdx(draft.itens.length);
-    setActivePlanoIdx(0);
-  };
-
-  const handleRemoveItem = (index: number) => {
-    if (draft.itens.length <= 1) {
-      toast.warning(t("O orçamento precisa ter pelo menos 1 item."));
-      return;
-    }
-    const next = draft.itens.filter((_, i) => i !== index);
-    onChangeDraft({ ...draft, itens: next });
-    setActiveItemIdx(Math.max(0, index - 1));
     setActivePlanoIdx(0);
   };
 
   const handleAddPlano = () => {
-    const nextIdx = activeItem.planos.length + 1;
-    const blank = createBlankPlanoOrcamento({
-      nome: `${t("Plano")} #${nextIdx}`,
-      substratoPerfilKey: activePlano.substratoPerfilKey,
-      substratoEspecificacao: activePlano.substratoEspecificacao,
-      substratoFormatoModo: activePlano.substratoFormatoModo ?? "auto_melhor",
-      substratoCodigo: activePlano.substratoCodigo,
-      substratoNome: activePlano.substratoNome,
-      maquinaCodigo: activePlano.maquinaCodigo,
-      maquinaNome: activePlano.maquinaNome,
+    const nextNum = (activeItem?.planos.length ?? 0) + 1;
+    const base = createBlankPlanoOrcamento({
+      nome: nextNum === 2 ? "Miolo / Plano 02" : `Plano ${String(nextNum).padStart(2, "0")}`,
     });
-    updateItemAt(safeItemIdx, (item) => ({
-      ...item,
-      planos: [...item.planos, blank],
-    }));
-    setActivePlanoIdx(activeItem.planos.length);
-  };
-
-  const handleRemovePlano = (pIdx: number) => {
-    if (activeItem.planos.length <= 1) {
-      toast.warning(t("O item precisa ter pelo menos 1 plano de produção."));
-      return;
-    }
-    updateItemAt(safeItemIdx, (item) => ({
-      ...item,
-      planos: item.planos.filter((_, idx) => idx !== pIdx),
-    }));
-    setActivePlanoIdx(Math.max(0, pIdx - 1));
-  };
-
-  const applySubstrateGroupSelection = (profileKey: string, specOverride?: string | null) => {
-    const grp = substrateGroups.find((g) => g.profileKey === profileKey);
-    if (!grp) return;
-    const nextSpec =
-      specOverride && grp.especificacoes.includes(specOverride)
-        ? specOverride
-        : (grp.especificacoes[0] ?? null);
-    const matchingCand =
-      grp.candidates.find((c) => !nextSpec || c.especificacao === nextSpec) ?? grp.candidates[0];
-    const isChapa = grp.formatoTipo === "chapa";
-    const isAcm = isChapa && grp.profileName.toLowerCase().includes("acm");
-
-    updateActivePlano({
-      substratoPerfilKey: grp.profileKey,
-      substratoEspecificacao: nextSpec,
-      substratoFormatoModo: "auto_melhor",
-      substratoCodigo: matchingCand?.key ?? null,
-      substratoNome: matchingCand?.substrate.nome ?? grp.profileName,
-      custoUnitarioSubstratoOverride: null,
-      chapaConfig: isChapa
-        ? activePlano.chapaConfig ?? {
-            tipoServico: isAcm ? "bandeja_acm" : "chapa_plana",
-            fatiamentoModo: "automatico",
-            colunasManuais: 1,
-            linhasManuais: 1,
-            dobraUniforme: true,
-            dobraSuperiorCm: isAcm ? 3.5 : 0,
-            dobraInferiorCm: isAcm ? 3.5 : 0,
-            dobraEsquerdaCm: isAcm ? 3.5 : 0,
-            dobraDireitaCm: isAcm ? 3.5 : 0,
-            retornoDobraCm: 0,
-            juntaDilatacaoCm: isAcm ? 1 : 0,
-            profundidadeTotemCm: 25,
-            facesTotem: 2,
-            diametroFresaMm: 6,
-            distanciaEntrePecasMm: 10,
-            margemBordaChapaMm: 15,
-          }
-        : undefined,
-    });
-  };
-
-  const handleSelectFormatoSubstrato = (val: string) => {
-    if (val === "__auto__") {
-      updateActivePlano({ substratoFormatoModo: "auto_melhor" });
-      return;
-    }
-    const cand = activeSubResolution.formatsForSpec.find((c) => c.key === val);
-    updateActivePlano({
+    const novoPlano: OrcamentoPlanoDraft = {
+      ...base,
+      larguraCm: activePlano?.larguraCm ?? 10,
+      alturaCm: activePlano?.alturaCm ?? 15,
+      cores: activePlano?.cores ?? "4x0",
       substratoFormatoModo: "especifico",
-      substratoCodigo: val,
-      substratoNome: cand?.substrate.nome ?? activePlano.substratoNome,
-    });
+    };
+    updateItem((it) => ({ ...it, planos: [...it.planos, novoPlano] }));
+    setActivePlanoIdx(nextNum - 1);
   };
 
-  const handleSelectMachine = (codigo: string) => {
-    if (!codigo) {
-      updateActivePlano({
-        maquinaCodigo: null,
-        maquinaNome: null,
-        custoHoraRkwOverride: null,
-        perfilVelocidadeId: null,
-        perfilVelocidadeLabel: null,
-        velocidadeNominalOverride: null,
-        tempoAcertoMinOverride: null,
-      });
-      return;
-    }
-    const found = catalog.machines.find(
-      (m) => m.preset_origem_codigo === codigo || m.id === codigo,
+  const handleRemovePlano = (idx: number) => {
+    if (!activeItem || activeItem.planos.length <= 1) return;
+    updateItem((it) => ({
+      ...it,
+      planos: it.planos.filter((_, i) => i !== idx),
+    }));
+    setActivePlanoIdx(Math.max(0, idx - 1));
+  };
+
+  const handleSelectTipoOrcamento = (tipoId: string) => {
+    const prod = tiposOrcamento.find((t) => t.id === tipoId);
+    if (!prod) return;
+    const templateItem = createOrcamentoItemFromProduto(prod, catalog);
+    updateItem((it) => ({
+      ...templateItem,
+      id: it.id,
+      quantidade: it.quantidade > 0 ? it.quantidade : templateItem.quantidade,
+    }));
+    setActivePlanoIdx(0);
+  };
+
+  const handleChangeMachine = (machineCodeOrId: string) => {
+    const maq = catalog.machines.find(
+      (m) => m.preset_origem_codigo === machineCodeOrId || m.id === machineCodeOrId,
     );
-    const defaultProfile =
-      found?.perfis_velocidade_json?.find((p) => p.padrao) ?? found?.perfis_velocidade_json?.[0];
-    updateActivePlano({
-      maquinaCodigo: codigo,
-      maquinaNome: found?.nome ?? codigo,
+    const modes = maq ? getMachineDensityModes(maq) : [];
+    const defaultMode = modes[Math.min(1, Math.max(0, modes.length - 1))] ?? modes[0] ?? null;
+    updatePlano(safePlanoIdx, (pl) => ({
+      ...pl,
+      maquinaCodigo: maq ? maq.preset_origem_codigo || maq.id : machineCodeOrId,
+      maquinaNome: maq?.nome ?? pl.maquinaNome,
+      densidadeModoId: defaultMode?.id ?? null,
       custoHoraRkwOverride: null,
-      perfilVelocidadeId: defaultProfile?.id ?? null,
-      perfilVelocidadeLabel: defaultProfile?.label ?? null,
-      velocidadeNominalOverride: null,
-      tempoAcertoMinOverride: null,
-    });
+    }));
   };
 
-  const handleSendWhatsApp = () => {
-    if (onSendWhatsApp) {
-      onSendWhatsApp();
+  const handleChangeDensity = (densId: string) => {
+    const mode = activeDensityModes.find((m) => m.id === densId);
+    const mappedDens =
+      densId.includes("leve") || densId === "4p" || densId === "720dpi"
+        ? "Traco"
+        : densId.includes("hq") || densId.includes("pesad") || densId === "8p" || densId === "1440dpi"
+          ? "Pesada"
+          : "Media";
+    updatePlano(safePlanoIdx, (pl) => ({
+      ...pl,
+      densidadeModoId: densId,
+      densidade: mappedDens,
+      perfilVelocidadeLabel: mode?.label ?? pl.perfilVelocidadeLabel,
+    }));
+  };
+
+  const handleLookupCnpj = async () => {
+    const digits = (draft.cliente.cpfCnpj || draft.cliente.nomeRazao || "").replace(/\D/g, "");
+    if (digits.length !== 14) {
+      toast.info("Digite um CNPJ com 14 números no campo Cliente ou Documento para buscar.");
       return;
     }
-    toast.info(t("Salve ou informe o nome do cliente antes de enviar pelo WhatsApp."));
+    setLookingUpCnpj(true);
+    try {
+      const { data } = await apiClient.get<{
+        data?: {
+          razao_social?: string;
+          nome_fantasia?: string;
+          telefone?: string;
+          email?: string;
+          endereco_completo?: string;
+        };
+      }>(`/api/v1/mg/clientes/cnpj/${digits}`);
+      if (data) {
+        onChangeDraft({
+          ...draft,
+          cliente: {
+            ...draft.cliente,
+            tipoPessoa: "PJ",
+            cpfCnpj: digits,
+            nomeRazao: data.nome_fantasia || data.razao_social || draft.cliente.nomeRazao,
+            nomeFantasia: data.nome_fantasia ?? draft.cliente.nomeFantasia,
+            telefoneSolicitante: data.telefone || draft.cliente.telefoneSolicitante,
+            email: data.email || draft.cliente.email,
+            enderecoCompleto: data.endereco_completo || draft.cliente.enderecoCompleto,
+          },
+        });
+        toast.success("Dados do CNPJ preenchidos.");
+      }
+    } catch {
+      toast.error("Não foi possível consultar este CNPJ agora.");
+    } finally {
+      setLookingUpCnpj(false);
+    }
   };
 
-  const updatePaymentSelection = (next: {
-    formaPagamento?: FormaPagamentoOrcamento;
-    condicaoPagamento?: CondicaoPagamentoTipo;
-    entradaPct?: number;
-    prazoFaturamentoDias?: number;
-    parcelasCredito?: number;
-  }) => {
-    const forma = next.formaPagamento ?? draft.formaPagamento;
-    let cond = next.condicaoPagamento ?? draft.condicaoPagamento ?? "a_vista";
+  // Guilhotina (Corte de entrada + Refile final)
+  const guilhotinaDraft = activeItem?.acabamentos.find(isGuilhotinaFinish) ?? null;
+  const guilhotinaCalc = guilhotinaDraft
+    ? activeItemCalc?.acabamentos.find((a) => a.id === guilhotinaDraft.id) ?? null
+    : null;
+  const chkCorteEntrada = guilhotinaDraft ? (guilhotinaDraft.incluirCorteEntrada ?? true) : false;
+  const chkRefileFinal = guilhotinaDraft ? (guilhotinaDraft.incluirRefileFinal ?? true) : false;
 
-    if (next.formaPagamento && !next.condicaoPagamento) {
-      if (forma === "BoletoPJ") cond = "faturado";
-      else if (forma === "CartaoCredito") cond = "parcelado";
-      else if (cond === "faturado" || cond === "parcelado") cond = "a_vista";
-    }
-
-    const entradaPct =
-      next.entradaPct !== undefined
-        ? next.entradaPct
-        : cond === "sinal_50_50"
-          ? 50
-          : cond === "entrada_personalizada"
-            ? Math.max(10, draft.entradaPct || 30)
-            : 0;
-    const prazoDias = next.prazoFaturamentoDias ?? draft.prazoFaturamentoDias ?? 30;
-    const parcelas = next.parcelasCredito ?? draft.parcelasCredito ?? 1;
-
-    const texto = formatCondicaoPagamentoTexto({
-      formaPagamento: forma,
-      condicaoPagamento: cond,
-      entradaPct,
-      prazoFaturamentoDias: prazoDias,
-      parcelasCredito: parcelas,
+  const toggleGuilhotinaFlag = (flag: "incluirCorteEntrada" | "incluirRefileFinal", checked: boolean) => {
+    updateItem((it) => {
+      const existing = it.acabamentos.find(isGuilhotinaFinish);
+      if (existing) {
+        const nextCorte = flag === "incluirCorteEntrada" ? checked : (existing.incluirCorteEntrada ?? true);
+        const nextRefile = flag === "incluirRefileFinal" ? checked : (existing.incluirRefileFinal ?? true);
+        return {
+          ...it,
+          acabamentos: it.acabamentos.map((ac) =>
+            ac.id === existing.id
+              ? {
+                  ...ac,
+                  checked: nextCorte || nextRefile,
+                  incluirCorteEntrada: nextCorte,
+                  incluirRefileFinal: nextRefile,
+                  custoManualOverride: null,
+                }
+              : ac,
+          ),
+        };
+      }
+      if (!checked) return it;
+      const refGuil: FinishRecord | undefined = catalog.finishes.find(
+        (f) => (f.preset_origem_codigo ?? "").toUpperCase() === "GE-372-GUILHOT",
+      );
+      const novoGuil: OrcamentoAcabamentoDraft = refGuil
+        ? createFinishDraftFromCadastro(refGuil, catalog.machines)
+        : {
+            id: `acb-guil-${Date.now()}`,
+            acabamentoCodigo: "GE-372-GUILHOT",
+            nome: "Guilhotina — Corte + Refile",
+            categoria: "corte_guilhotina",
+            unidadeCalculo: "golpe",
+            checked: true,
+            custoInsumoAuto: 0,
+            custoHoraRkwAuto: 26.53,
+            tempoSetupMinAuto: 10,
+            velocidadeHoraAuto: 180,
+            exigeOperador: false,
+            tempoSetupMinOverride: null,
+            velocidadeHoraOverride: null,
+            custoManualOverride: null,
+            fornecedorObs: "",
+          };
+      return {
+        ...it,
+        acabamentos: [
+          {
+            ...novoGuil,
+            incluirCorteEntrada: flag === "incluirCorteEntrada" ? checked : false,
+            incluirRefileFinal: flag === "incluirRefileFinal" ? checked : false,
+          },
+          ...it.acabamentos,
+        ],
+      };
     });
+  };
 
+  // Condição de pagamento ativa (PAGTO -> FIN %)
+  const activeCondicaoId = useMemo(() => {
+    if (draft.condicaoPagamentoId) return draft.condicaoPagamentoId;
+    const byTax = condicoesPagamento.find(
+      (c) => Math.abs(c.taxa_fin_pct - calc.taxaPagamentoPct) < 0.05,
+    );
+    return byTax?.id ?? condicoesPagamento[0]?.id ?? "pix";
+  }, [calc.taxaPagamentoPct, condicoesPagamento, draft.condicaoPagamentoId]);
+
+  const handleChangePagto = (condId: string) => {
+    const cond = condicoesPagamento.find((c) => c.id === condId);
+    if (!cond) return;
     onChangeDraft({
       ...draft,
-      formaPagamento: forma,
-      condicaoPagamento: cond,
-      entradaPct,
-      prazoFaturamentoDias: prazoDias,
-      parcelasCredito: parcelas,
-      condicaoPagamentoTexto: texto,
+      condicaoPagamentoId: cond.id,
+      formaPagamento: mapCondicaoToForma(cond.forma_pagamento),
+      parcelasCredito: Math.max(1, cond.parcelas || 1),
+      condicaoPagamentoTexto: cond.nome,
+      taxaFinOverridePct: cond.taxa_fin_pct,
+      totalManualOverride: null,
     });
   };
 
-  const clientOptions = useMemo(
-    () =>
-      clientes
-        .filter((c) => c.ativo)
-        .map((c) => ({
-          value: c.id,
-          label: c.nome_razao,
-          group: t("Contatos do CRM"),
-          subtitle: c.solicitante_nome ?? undefined,
-          rightText: c.telefone_solicitante,
-          searchText: `${c.cpf_cnpj ?? ""} ${c.nome_fantasia ?? ""}`,
-        })),
-    [clientes, t],
-  );
+  // Commit de Preço de Venda / Preço Unitário / M.REAL (bidirecional!)
+  const commitPrecoVenda = (raw: string) => {
+    setVendaDraftText(null);
+    const val = parseLocaleNumber(raw);
+    if (val === null || val < 0) return;
+    onChangeDraft({ ...draft, totalManualOverride: round(val, 2) });
+  };
 
-  const tipoOptions = useMemo(
-    () =>
-      tiposOrcamento
-        .filter((tp) => tp.ativo)
-        .map((tp) => ({
-          value: tp.id,
-          label: tp.nome,
-          rightText:
-            podeVerCustos && tp.margem_padrao_pct !== null && tp.margem_padrao_pct !== undefined
-              ? `${formatNumberBR(tp.margem_padrao_pct, 0, 1)}%`
-              : undefined,
-        })),
-    [tiposOrcamento, podeVerCustos],
-  );
+  const commitPrecoUnitario = (raw: string) => {
+    setUnitDraftText(null);
+    const val = parseLocaleNumber(raw);
+    if (val === null || val < 0) return;
+    const qtd = Math.max(1, activeItem?.quantidade ?? 1);
+    const novaVenda = calcularVendaPorUnitario(val, qtd);
+    onChangeDraft({ ...draft, totalManualOverride: novaVenda });
+  };
 
-  const substrateProfileOptions = useMemo(() => {
-    const familyLabelById = new Map(SUBSTRATE_FAMILIES.map((f) => [f.id, f.label]));
-    return substrateGroups.map((g) => ({
-      value: g.profileKey,
-      label: g.profileName,
-      group: familyLabelById.get(resolveSubstrateFamily(g.categoria)) ?? t("Outros"),
-      rightText: `${g.especificacoes.length} var.`,
-    }));
-  }, [substrateGroups, t]);
+  const commitMargemReal = (raw: string) => {
+    setMrealDraftText(null);
+    const val = parseLocaleNumber(raw.replace("%", ""));
+    if (val === null) return;
+    const novaVenda = calcularVendaPorMargemReal({
+      custoProducaoTotal: calc.custoTotal,
+      margemRealDesejadaPct: val,
+      impostosPct: calc.impostosAplicadosPct,
+      comissaoPct: calc.comissaoAplicadaPct,
+      taxaFinPct: calc.taxaPagamentoPct,
+    });
+    onChangeDraft({ ...draft, totalManualOverride: novaVenda });
+  };
 
-  const machineOptions = useMemo(() => {
-    const familyLabelById = new Map(MACHINE_FAMILIES.map((f) => [f.id, f.label]));
-    const activeMachines = catalog.machines.filter((m) => m.ativo);
-    const compatible = filtrarMaquinasCompativeis(
-      activeMachines,
-      activeRegraMotor,
-      activeCalcPlano?.substratoTipo ?? null,
-    );
-    return compatible.map((m) => ({
-      value: m.preset_origem_codigo || m.id,
-      label: m.nome,
-      group: familyLabelById.get(resolveMachineFamily(m.categoria)) ?? t("Outros"),
-      rightText: podeVerCustos ? `${formatBRL(m.custo_hora_rkw_efetivo ?? 0)}/h` : undefined,
-    }));
-  }, [catalog.machines, activeRegraMotor, activeCalcPlano?.substratoTipo, podeVerCustos, t]);
+  if (!activeItem || !activePlano) return null;
 
-  const finishOptions = useMemo(
-    () =>
-      catalog.finishes
-        .filter((f) => f.ativo)
-        .map((f) => ({
-          value: f.preset_origem_codigo || f.id,
-          label: f.nome,
-          group: getFinishCategoryLabel(f.categoria),
-          rightText: podeVerCustos
-            ? `${formatBRL(f.custo_insumo_unitario ?? 0)}/${f.unidade_calculo}`
-            : f.unidade_calculo,
-        })),
-    [catalog.finishes, podeVerCustos],
-  );
-
-  const semaphoreColor =
-    calculado.semaforoMargem === "coral_abaixo_minimo"
-      ? {
-          bg: "var(--crm-coral-soft)",
-          text: "var(--crm-coral-fg)",
-          dot: "#EF4444",
-          label: t(SEMAFORO_META_TEXT.coral_abaixo_minimo),
-        }
-      : calculado.semaforoMargem === "ambar_atencao"
-        ? {
-            bg: "var(--crm-amber-soft)",
-            text: "var(--crm-amber-fg)",
-            dot: "#F59E0B",
-            label: t(SEMAFORO_META_TEXT.ambar_atencao),
-          }
-        : {
-            bg: "var(--crm-accent-soft)",
-            text: "var(--crm-accent)",
-            dot: "var(--crm-accent)",
-            label: t(SEMAFORO_META_TEXT.indigo_saudavel),
-          };
-
-  const compRows = activeCalcPlano?.comparadorMaquinas ?? [];
-  const visibleCompRows = showAllComparator ? compRows : compRows.slice(0, 5);
-
-  const visibleOpTab: OpTabId =
-    !podeVerCustos && (opTab === "materiais" || opTab === "matrizes")
-      ? "obs"
-      : opTab;
+  const qtyTotal = Math.max(1, activeItem.quantidade || 1);
+  const precoUnitarioAtual = calc.valorFinalComTaxas / qtyTotal;
+  const totalFolhasMae = activeItemCalc?.planos.reduce((s, p) => s + p.folhasInteirasEstoque, 0) ?? 0;
+  const totalImpressoes = activeItemCalc?.planos.reduce((s, p) => s + p.folhasBrutasMaquina, 0) ?? 0;
+  const baseCompCusto = activePlanoCalc?.custoTotalPlano ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1780px] px-2 sm:px-4 md:px-6 space-y-4 pb-6">
-      {/* Barra Superior do Editor */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="min-h-screen bg-[#f1f5f9] text-[12px] leading-[1.35] text-slate-900">
+      {/* BARRA SUPERIOR FIXA FINA (ESTILO V3) */}
+      <header className="sticky top-0 z-30 flex h-11 items-center justify-between border-b border-slate-950 bg-slate-900 px-3.5 text-white">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface-muted)",
-            }}
+            className="inline-flex h-7 items-center gap-1.5 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            {t("Voltar")}
+            Orçamentos
           </button>
-
-          <span
-            className="rounded-lg px-2.5 py-1 font-mono text-xs font-extrabold"
-            style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-          >
-            {draft.isNew ? t("Novo Orçamento") : `#${draft.codigoExibicao}`}
+          <span className="text-[13px] font-semibold">ContCorte — Orçamento</span>
+          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-200">
+            {draft.codigoExibicao}
           </span>
-
           <select
             value={draft.status}
-            onChange={(e) =>
-              onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })
-            }
-            className="h-8 rounded-lg border px-2 text-xs font-bold outline-none"
-            style={{
-              backgroundColor: STATUS_ORCAMENTO_META[draft.status]?.bg ?? "var(--crm-surface-muted)",
-              color: STATUS_ORCAMENTO_META[draft.status]?.color ?? "var(--crm-text)",
-              borderColor: "var(--crm-border-strong)",
-            }}
+            onChange={(e) => onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })}
+            className="h-7 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 outline-none"
           >
-            <option value="rascunho">{t("Rascunho")}</option>
-            <option value="enviado">{t("Enviado ao Cliente")}</option>
-            <option value="aprovado">{t("Aprovado")}</option>
-            <option value="recusado">{t("Recusado")}</option>
-            <option value="convertido_os">{t("Convertido O.S.")}</option>
+            <option value="rascunho">Rascunho</option>
+            <option value="enviado">Enviado</option>
+            <option value="aprovado">Aprovado</option>
+            <option value="recusado">Recusado</option>
+            <option value="convertido_os">Convertido O.S.</option>
           </select>
-
-          {podeVerCustos && calculado.overridesDetectados.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenMemoria}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
-              style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-            >
-              <AlertTriangle className="h-3 w-3" />
-              {calculado.overridesDetectados.length} {t("Override(s)")}
-            </button>
-          )}
-
-          {(draft.enviadoWhatsappEm || whatsAppSyncInfo?.enviadoEm) && (
-            <span
-              data-testid="whatsapp-enviado-badge"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
-              style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              {t("Enviado no WhatsApp em")}{" "}
-              {new Date(
-                whatsAppSyncInfo?.enviadoEm ?? draft.enviadoWhatsappEm ?? "",
-              ).toLocaleDateString(locale)}
-            </span>
-          )}
-
-          {whatsAppSyncInfo?.simulado && (
-            <span
-              data-testid="whatsapp-simulado-badge"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
-              style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-            >
-              {t("Envio Simulado (Dev)")}
-            </span>
-          )}
-
-          {whatsAppSyncInfo?.avancouEtapa && (
-            <span
-              data-testid="whatsapp-etapa-badge"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
-              style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-            >
-              {t("Card avançou para Acompanhar Proposta")}
-            </span>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs">
-            <span style={{ color: "var(--crm-text-subtle)" }}>{t("Val.:")}</span>
-            <NumericInput
-              integer
-              min={1}
-              max={365}
-              value={draft.validadeDias}
-              onValueChange={(validadeDias) => onChangeDraft({ ...draft, validadeDias })}
-              className="h-8 w-12 rounded-lg border px-1.5 text-center text-xs font-bold outline-none"
-              style={{
-                backgroundColor: "var(--crm-surface-muted)",
-                borderColor: "var(--crm-border-strong)",
-              }}
-            />
-            <span className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
-              d
-            </span>
-          </div>
-
-          <input
-            type="text"
-            value={draft.vendedorNome}
-            onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
-            placeholder={t("Atendimento...")}
-            title={t("Atendimento / Vendedor")}
-            className="h-8 w-32 rounded-lg border px-2 text-xs font-semibold outline-none"
-            style={{
-              backgroundColor: "var(--crm-surface-muted)",
-              borderColor: "var(--crm-border-strong)",
-            }}
-          />
-
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenMultiQtd(safeItemIdx)}
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            Multi-Qtd
+          </button>
           <button
             type="button"
             onClick={onOpenPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-85"
-            style={{
-              borderColor: "var(--crm-accent)",
-              backgroundColor: "var(--crm-accent-soft)",
-              color: "var(--crm-accent)",
-            }}
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
           >
             <Eye className="h-3.5 w-3.5" />
-            {t("PDF A4")}
+            PDF Orçamento
           </button>
-
-          {!draft.isNew && (
+          {onSendWhatsApp && (
             <button
               type="button"
-              disabled={saving}
-              onClick={() => onSave(true)}
-              title={t("Salva nova revisão (.02, .03...)")}
-              className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-85"
-              style={{
-                borderColor: "var(--crm-border-strong)",
-                backgroundColor: "var(--crm-surface)",
-              }}
+              disabled={sendingWhatsApp}
+              onClick={onSendWhatsApp}
+              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-800 bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
-              {t("Nova Rev.")}
+              <MessageCircle className="h-3.5 w-3.5" />
+              {sendingWhatsApp ? "Enviando..." : "Enviar WhatsApp"}
             </button>
           )}
-
+          <button
+            type="button"
+            disabled={generatingProposal}
+            onClick={onGenerateProposal}
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-60"
+          >
+            <FileCheck2 className="h-3.5 w-3.5" />
+            {generatingProposal ? "Gerando..." : "Gerar O.S."}
+          </button>
           <button
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs transition hover:opacity-90"
-            style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
+            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? t("Gravando...") : t("Gravar")}
-          </button>
-
-          <button
-            type="button"
-            disabled={saving || generatingProposal}
-            onClick={onGenerateProposal}
-            data-testid="gerar-proposta-btn"
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-85"
-            style={{
-              borderColor: "var(--crm-accent)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-accent)",
-            }}
-          >
-            <FileCheck2 className="h-3.5 w-3.5" />
-            {generatingProposal
-              ? t("Gerando Proposta...")
-              : draft.proposalId
-                ? t("Atualizar Proposta Comercial")
-                : t("Gerar Proposta Comercial")}
-          </button>
-
-          {draft.proposalId && (
-            <Link
-              href={`/app/proposals/${draft.proposalId}`}
-              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold underline"
-              style={{ color: "var(--crm-accent)" }}
-            >
-              {t("Abrir Proposta")}
-            </Link>
-          )}
-
-          <button
-            type="button"
-            disabled={saving || sendingWhatsApp}
-            onClick={handleSendWhatsApp}
-            data-testid="enviar-whatsapp-btn"
-            title={t("Enviar orçamento pelo WhatsApp oficial e avançar negócio para Acompanhar Proposta")}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-85 disabled:opacity-50"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-text)",
-            }}
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            {sendingWhatsApp ? t("Enviando WhatsApp...") : t("Enviar via WhatsApp")}
+            {saving ? "Gravando..." : "Gravar"}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* BLOCO CLIENTE & SOLICITANTE (DIGITÁVEL NA HORA + AUTOCOMPLETE CRM OPCIONAL) */}
-      <section
-        className="rounded-2xl border shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={() => setClientExpanded((v) => !v)}
-            className="flex flex-wrap items-center gap-2 text-left"
-          >
-            <User className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-            <span className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--crm-text-muted)" }}>
-              {t("Cliente & Solicitante")}
-            </span>
-            <span className="text-xs font-bold">
-              {draft.cliente.nomeRazao || t("(Digite o nome do cliente)")}
-            </span>
-            {draft.cliente.telefoneSolicitante && (
-              <span className="text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
-                • {draft.cliente.telefoneSolicitante}
-              </span>
-            )}
-            {draft.contactId ? (
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-              >
-                <Link2 className="h-3 w-3" /> {t("Contato CRM")}
-              </span>
-            ) : (
-              <span
-                className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-subtle)" }}
-              >
-                {t("Cliente Avulso")}
-              </span>
-            )}
-            {clientExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </button>
-
-          <div className="flex items-center gap-2">
-            {draft.contactId ? (
-              <button
-                type="button"
-                onClick={handleUnlinkContact}
-                className="rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-85"
-                style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-muted)" }}
-              >
-                {t("Desvincular contato")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={savingContact || draft.cliente.nomeRazao.trim().length < 2}
-                onClick={onSaveAsContact}
-                data-testid="salvar-como-contato-btn"
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition hover:opacity-85 disabled:opacity-50"
-                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                {savingContact ? t("Salvando contato...") : t("Salvar como contato")}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {clientExpanded && (
-          <div
-            className="grid grid-cols-1 gap-3 border-t px-4 py-3 text-xs md:grid-cols-12"
-            style={{ borderColor: "var(--crm-border)" }}
-          >
-            {/* Nome do cliente digitável diretamente na hora */}
-            <div className="md:col-span-4">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Nome do cliente")} *
+      <div className="flex w-full flex-col gap-2 px-3 py-2.5">
+        {/* BLOCO 1: CABEÇALHO CLIENTE + ITEM + GRADE DE PLANOS */}
+        <section className="rounded border border-slate-300 bg-white">
+          {/* 1. Cabeçalho Cliente */}
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-2.5 py-2 md:grid-cols-7">
+            <div className="relative md:col-span-2">
+              <label className="mb-0.5 flex items-center justify-between text-[10.5px] font-semibold text-slate-600">
+                <span>Cliente (Busca CRM / CNPJ)</span>
+                <span className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={lookingUpCnpj}
+                    onClick={() => void handleLookupCnpj()}
+                    className="text-[10px] font-semibold text-sky-700 hover:underline"
+                  >
+                    {lookingUpCnpj ? "Buscando..." : "Buscar CNPJ"}
+                  </button>
+                  {!draft.contactId && (
+                    <button
+                      type="button"
+                      disabled={savingContact}
+                      onClick={onSaveAsContact}
+                      title="Salvar este cliente no CRM"
+                      className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900"
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      Salvar
+                    </button>
+                  )}
+                </span>
               </label>
               <input
                 type="text"
                 value={draft.cliente.nomeRazao}
-                placeholder={t("Digite o nome do cliente na hora...")}
-                data-testid="cliente-nome-input"
-                onChange={(e) =>
+                onFocus={() => setClientDropdownOpen(true)}
+                onBlur={() => window.setTimeout(() => setClientDropdownOpen(false), 180)}
+                onChange={(e) => {
+                  setClientDropdownOpen(true);
                   onChangeDraft({
                     ...draft,
                     cliente: { ...draft.cliente, nomeRazao: e.target.value },
-                  })
-                }
-                className="h-10 w-full rounded-lg border px-3 text-xs font-semibold outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border-strong)",
+                  });
                 }}
+                placeholder="Digite nome ou CNPJ do cliente..."
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
               />
+              {clientDropdownOpen && filteredClientes.length > 0 && (
+                <div className="absolute left-0 right-0 top-[48px] z-40 max-h-56 overflow-y-auto rounded border border-slate-300 bg-white shadow-lg">
+                  {filteredClientes.map((cli) => (
+                    <button
+                      key={cli.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const snap = clientRecordToSnapshot(cli);
+                        onChangeDraft({
+                          ...draft,
+                          contactId: cli.id,
+                          cliente: snap,
+                        });
+                        setClientDropdownOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between border-b border-slate-100 px-2.5 py-1.5 text-left text-xs hover:bg-sky-50"
+                    >
+                      <span className="truncate font-semibold text-slate-900">{cli.nome_razao}</span>
+                      <span className="ml-2 shrink-0 font-mono text-[10.5px] text-slate-500">
+                        {cli.telefone_solicitante || cli.cpf_cnpj || ""}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("WhatsApp / Telefone")}
+            <div>
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Contato
               </label>
               <input
                 type="text"
-                value={draft.cliente.telefoneSolicitante}
-                placeholder="(61) 99999-0000"
+                value={draft.cliente.solicitanteNome ?? ""}
+                onChange={(e) =>
+                  onChangeDraft({
+                    ...draft,
+                    cliente: { ...draft.cliente, solicitanteNome: e.target.value },
+                  })
+                }
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+              />
+            </div>
+
+            <div>
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                WhatsApp / Telefone
+              </label>
+              <input
+                type="text"
+                value={draft.cliente.telefoneSolicitante ?? ""}
                 onChange={(e) =>
                   onChangeDraft({
                     ...draft,
                     cliente: { ...draft.cliente, telefoneSolicitante: e.target.value },
                   })
                 }
-                className="h-10 w-full rounded-lg border px-3 text-xs tabular-nums outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border-strong)",
-                }}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("CPF / CNPJ")}
+            <div>
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                E-mail
               </label>
               <input
                 type="text"
-                value={draft.cliente.cpfCnpj ?? ""}
-                placeholder={t("Opcional")}
-                onChange={(e) =>
-                  onChangeDraft({
-                    ...draft,
-                    cliente: { ...draft.cliente, cpfCnpj: e.target.value || null },
-                  })
-                }
-                className="h-10 w-full rounded-lg border px-3 text-xs tabular-nums outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border)",
-                }}
-              />
-            </div>
-
-            <div className="md:col-span-4">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Buscar Contato no CRM (Opcional)")}
-              </label>
-              <div className="relative">
-                <div
-                  className="flex h-10 items-center gap-1.5 rounded-lg border px-2.5"
-                  style={{
-                    backgroundColor: "var(--crm-surface-muted)",
-                    borderColor: "var(--crm-border)",
-                  }}
-                >
-                  <Search className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
-                  <input
-                    type="text"
-                    value={crmSearchQ}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setCrmSearchQ(val);
-                      if (val.trim().length < 2) setCrmResults([]);
-                    }}
-                    placeholder={t("Digite 2+ letras para buscar contato...")}
-                    className="w-full bg-transparent text-xs outline-none"
-                  />
-                </div>
-                {(crmResults.length > 0 || searchingCrm) && crmSearchQ.trim().length >= 2 && (
-                  <div
-                    className="absolute left-0 right-0 top-11 z-30 max-h-48 overflow-y-auto rounded-xl border p-1 shadow-lg"
-                    style={{
-                      backgroundColor: "var(--crm-surface)",
-                      borderColor: "var(--crm-border-strong)",
-                    }}
-                  >
-                    {searchingCrm && crmResults.length === 0 ? (
-                      <div className="px-3 py-2 text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
-                        {t("Buscando contatos...")}
-                      </div>
-                    ) : (
-                      crmResults.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => handleBindSearchedContact(c)}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-[var(--crm-surface-muted)]"
-                        >
-                          <span className="truncate font-semibold">
-                            {c.display_name || c.name || t("Contato")}
-                          </span>
-                          <span className="ml-2 shrink-0 text-[10.5px] tabular-nums" style={{ color: "var(--crm-text-muted)" }}>
-                            {c.phone_number || c.email || ""}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Selecionar da Lista CRM")}
-              </label>
-              <SearchableSelect
-                value={draft.contactId ?? ""}
-                onChange={handleSelectClient}
-                placeholder={t("Selecionar contato...")}
-                searchPlaceholder={t("Filtrar contatos...")}
-                options={clientOptions}
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("E-mail")}
-              </label>
-              <input
-                type="email"
                 value={draft.cliente.email ?? ""}
-                placeholder={t("Opcional")}
                 onChange={(e) =>
                   onChangeDraft({
                     ...draft,
                     cliente: { ...draft.cliente, email: e.target.value || null },
                   })
                 }
-                className="h-10 w-full rounded-lg border px-3 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border)",
-                }}
+                placeholder="cliente@empresa.com.br"
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Solicitante")}
+            <div>
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Validade (dias)
               </label>
               <input
-                type="text"
-                value={draft.cliente.solicitanteNome ?? ""}
-                placeholder={t("Quem aprova")}
+                type="number"
+                min={1}
+                max={365}
+                value={draft.validadeDias}
                 onChange={(e) =>
                   onChangeDraft({
                     ...draft,
-                    cliente: { ...draft.cliente, solicitanteNome: e.target.value || null },
+                    validadeDias: Math.max(1, parseInt(e.target.value, 10) || 30),
                   })
                 }
-                className="h-10 w-full rounded-lg border px-3 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border)",
-                }}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
               />
             </div>
 
-            <div className="md:col-span-4">
-              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Endereço Completo")}
+            <div>
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Vendedor
               </label>
               <input
                 type="text"
-                value={draft.cliente.enderecoCompleto ?? ""}
-                placeholder={t("Opcional")}
-                onChange={(e) =>
-                  onChangeDraft({
-                    ...draft,
-                    cliente: { ...draft.cliente, enderecoCompleto: e.target.value || null },
-                  })
-                }
-                className="h-10 w-full rounded-lg border px-3 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border)",
-                }}
+                value={draft.vendedorNome}
+                onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
               />
             </div>
           </div>
-        )}
-      </section>
 
-      {/* BLOCO DE ITENS + PLANO + PREVIEW SVG */}
-      <section
-        className="space-y-3.5 rounded-2xl border p-4 shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-          style={{ borderColor: "var(--crm-border)" }}
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            {draft.itens.map((it, idx) => {
-              const active = idx === safeItemIdx;
-              const itCalc = calculado.itens[idx];
-              return (
+          {/* 2. Linha do Item */}
+          <div className="flex flex-wrap items-end gap-2 border-y border-slate-200 bg-slate-50 px-2.5 py-2">
+            <div className="mr-1 flex items-center gap-1">
+              {draft.itens.map((it, idx) => (
                 <button
                   key={it.id}
                   type="button"
@@ -1387,1976 +1001,1467 @@ export function OrcamentoEditorView({
                     setActiveItemIdx(idx);
                     setActivePlanoIdx(0);
                   }}
-                  className="flex flex-col items-start rounded-xl border px-3 py-1.5 text-left transition"
-                  style={{
-                    backgroundColor: active ? "var(--crm-accent-soft)" : "var(--crm-surface-muted)",
-                    borderColor: active ? "var(--crm-accent)" : "var(--crm-border)",
-                  }}
+                  className={`h-[27px] min-w-[34px] rounded-[3px] border px-2 font-mono text-xs font-bold ${
+                    idx === safeItemIdx
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
                 >
-                  <span
-                    className="text-[11px] font-extrabold"
-                    style={{ color: active ? "var(--crm-accent)" : "var(--crm-text)" }}
-                  >
-                    {t("Item")} {String(idx + 1).padStart(2, "0")} •{" "}
-                    {formatBRL(itCalc?.valorVendaItemComTaxas ?? 0)}
-                  </span>
-                  <span className="max-w-[180px] truncate text-[10px]" style={{ color: "var(--crm-text-muted)" }}>
-                    {it.tituloServico} ({it.quantidade} {it.unidadeComercial})
-                  </span>
+                  {String(idx + 1).padStart(2, "0")}
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleDuplicateItem(safeItemIdx)}
-              title={t("Duplicar Item Ativo")}
-              className="rounded-xl border p-2 transition hover:opacity-85"
-              style={{ borderColor: "var(--crm-border)" }}
-            >
-              <Copy className="h-3.5 w-3.5" style={{ color: "var(--crm-text-muted)" }} />
-            </button>
-            {draft.itens.length > 1 && (
+              ))}
               <button
                 type="button"
-                onClick={() => handleRemoveItem(safeItemIdx)}
-                title={t("Remover Item Ativo")}
-                className="rounded-xl border p-2 transition hover:opacity-85"
-                style={{ borderColor: "var(--crm-border)" }}
+                onClick={handleAddItem}
+                title="Adicionar novo item ao orçamento"
+                className="h-[27px] min-w-[28px] rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs font-bold text-slate-700 hover:bg-slate-100"
               >
-                <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--crm-coral-fg)" }} />
+                +
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleAddItem}
-              className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold shadow-xs"
-              style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {t("Adicionar Item")}
-            </button>
-          </div>
-        </div>
+            </div>
 
-        {/* Comando do Item Ativo */}
-        <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-12">
-          <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Quantidade")}
-            </label>
-            <NumericInput
-              min={1}
-              value={activeItem.quantidade}
-              onValueChange={(quantidade) =>
-                updateItemAt(safeItemIdx, (it) => ({ ...it, quantidade: Math.max(1, quantidade) }))
-              }
-              className="h-10 w-full rounded-lg border px-3 text-sm font-extrabold tabular-nums outline-none"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-            />
-          </div>
-
-          <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Unid.")}
-            </label>
-            <select
-              value={activeItem.unidadeComercial}
-              onChange={(e) =>
-                updateItemAt(safeItemIdx, (it) => ({ ...it, unidadeComercial: e.target.value }))
-              }
-              className="h-10 w-full rounded-lg border px-2.5 text-sm font-semibold outline-none"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-            >
-              <option value="Un">Un</option>
-              <option value="Conj">{t("Conj")}</option>
-              <option value="Bl">{t("Bloco")}</option>
-              <option value="Kit">{t("Kit")}</option>
-              <option value="m²">m²</option>
-            </select>
-          </div>
-
-          <div className="col-span-2 sm:col-span-5">
-            <div className="mb-1 flex items-center justify-between">
-              <label className="block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Tipo de Orçamento")}
+            <div className="w-[105px]">
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Quantidade
               </label>
-              <span
-                className="rounded-md px-2 py-0.5 text-[11px] font-bold"
-                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-              >
-                {activeRegraMotor.labelMotor}
-              </span>
-            </div>
-            <SearchableSelect
-              value={activeItem.tipoOrcamentoId ?? ""}
-              onChange={handleApplyTipoOrcamento}
-              placeholder={t("Selecionar tipo de orçamento...")}
-              searchPlaceholder={t("Buscar tipo de orçamento pelo nome...")}
-              options={tipoOptions}
-            />
-          </div>
-
-          <div className="col-span-2 sm:col-span-3">
-            <span className="mb-1 hidden text-xs sm:block">&nbsp;</span>
-            <button
-              type="button"
-              onClick={() => onOpenMultiQtd(safeItemIdx)}
-              className="h-10 w-full rounded-lg border border-transparent px-3 text-sm font-bold transition hover:opacity-90"
-              style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-            >
-              {t("Simular Multi-Qtd")}
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-12">
-          <div className="col-span-2 sm:col-span-8">
-            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Título do Serviço (Impresso no PDF)")} *
-            </label>
-            <input
-              type="text"
-              value={activeItem.tituloServico}
-              onChange={(e) =>
-                updateItemAt(safeItemIdx, (it) => ({ ...it, tituloServico: e.target.value }))
-              }
-              className="h-10 w-full rounded-lg border px-3 text-sm font-bold outline-none"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-            />
-          </div>
-
-          <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Prazo (dias úteis)")}
-            </label>
-            <NumericInput
-              integer
-              min={1}
-              value={activeItem.prazoDiasUteis}
-              onValueChange={(prazoDiasUteis) =>
-                updateItemAt(safeItemIdx, (it) => ({
-                  ...it,
-                  prazoDiasUteis: Math.max(1, prazoDiasUteis),
-                }))
-              }
-              className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-            />
-          </div>
-
-          <div className="col-span-1 sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
-              {t("Sangria (mm)")}
-            </label>
-            <NumericInput
-              step={0.5}
-              min={0}
-              value={activeItem.sangriaMm}
-              onValueChange={(sangriaMm) =>
-                updateItemAt(safeItemIdx, (it) => ({ ...it, sangriaMm }))
-              }
-              className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-            />
-          </div>
-        </div>
-
-        {/* PLANOS DO SERVIÇO — LADO A LADO COM SVG COMPACTO */}
-        <div className="border-t pt-3" style={{ borderColor: "var(--crm-border)" }}>
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-muted)" }}>
-                {t("Planos:")}
-              </span>
-              {activeItem.planos.map((pl, pIdx) => {
-                const active = pIdx === safePlanoIdx;
-                return (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => setActivePlanoIdx(pIdx)}
-                    className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition"
-                    style={{
-                      borderColor: active ? "var(--crm-accent)" : "var(--crm-border)",
-                      backgroundColor: active ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                      color: active ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                    }}
-                  >
-                    {pl.nome}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {activeItem.planos.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleRemovePlano(safePlanoIdx)}
-                  className="rounded-lg border px-2 py-1 text-[11px] font-semibold"
-                  style={{ borderColor: "var(--crm-border)", color: "var(--crm-coral-fg)" }}
-                >
-                  {t("Remover Plano")}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleAddPlano}
-                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
-                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-              >
-                <Plus className="h-3 w-3" />
-                {t("Adicionar Plano")}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.02fr)_minmax(420px,0.98fr)] xl:grid-cols-[minmax(0,1fr)_minmax(480px,1fr)]">
-            <div
-              className="space-y-3.5 rounded-xl border p-4"
-              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-            >
-              <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-12">
-                <div className={activeRegraMotor.exibirPaginas ? "col-span-2 sm:col-span-4" : "col-span-2 sm:col-span-6"}>
-                  <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Nome do Plano")}
-                  </label>
-                  <input
-                    type="text"
-                    value={activePlano.nome}
-                    onChange={(e) => updateActivePlano({ nome: e.target.value })}
-                    className="h-10 w-full rounded-lg border px-3 text-sm font-bold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                  />
-                </div>
-                <div className={activeRegraMotor.exibirPaginas ? "col-span-2 sm:col-span-4" : "col-span-2 sm:col-span-6"}>
-                  <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Largura × Altura (cm)")}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <NumericInput
-                      min={0.5}
-                      step={0.1}
-                      value={activePlano.larguraCm}
-                      onValueChange={(larguraCm) => updateActivePlano({ larguraCm: Math.max(0.5, larguraCm) })}
-                      className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
-                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                      aria-label={t("Largura (cm)")}
-                    />
-                    <span className="text-sm font-bold" style={{ color: "var(--crm-text-subtle)" }}>×</span>
-                    <NumericInput
-                      min={0.5}
-                      step={0.1}
-                      value={activePlano.alturaCm}
-                      onValueChange={(alturaCm) => updateActivePlano({ alturaCm: Math.max(0.5, alturaCm) })}
-                      className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
-                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                      aria-label={t("Altura (cm)")}
-                    />
-                  </div>
-                </div>
-                {activeRegraMotor.exibirPaginas && (
-                  <>
-                    <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                        {t("Págs / Vias")}
-                      </label>
-                      <NumericInput
-                        integer
-                        min={1}
-                        value={activePlano.paginasOuVias}
-                        onValueChange={(paginasOuVias) =>
-                          updateActivePlano({ paginasOuVias: Math.max(1, paginasOuVias) })
-                        }
-                        className="h-10 w-full rounded-lg border px-2.5 text-sm font-bold tabular-nums outline-none"
-                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                      />
-                    </div>
-                    <div className="flex items-end sm:col-span-2">
-                      <label
-                        className="flex h-10 w-full cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold"
-                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={activePlano.ehPaginado}
-                          onChange={(e) => updateActivePlano({ ehPaginado: e.target.checked })}
-                          className="accent-[var(--crm-accent)]"
-                        />
-                        {t("Paginado")}
-                      </label>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-12">
-                <div className="sm:col-span-6">
-                  <label className="mb-0.5 block text-[10px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Substrato / Material (Busca pelo nome)")}
-                  </label>
-                  <SearchableSelect
-                    value={activeSubResolution.group?.profileKey ?? ""}
-                    onChange={(profileKey) => applySubstrateGroupSelection(profileKey)}
-                    placeholder={t("Selecionar substrato...")}
-                    searchPlaceholder={t("Buscar material pelo nome...")}
-                    options={substrateProfileOptions}
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <label className="mb-0.5 block text-[10px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Gramatura / Variação")}
-                  </label>
-                  <select
-                    value={activeSubResolution.spec ?? ""}
-                    onChange={(e) => {
-                      if (activeSubResolution.group) {
-                        applySubstrateGroupSelection(
-                          activeSubResolution.group.profileKey,
-                          e.target.value,
-                        );
-                      }
-                    }}
-                    className="h-10 w-full rounded-lg border px-2 text-xs font-bold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                  >
-                    {(activeSubResolution.group?.especificacoes ?? [t("Padrão")]).map((sp) => (
-                      <option key={sp} value={sp}>
-                        {sp}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3">
-                  <div className="mb-0.5 flex items-center justify-between text-[10px]">
-                    <span className="font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                      {t("Formato / Estoque")}
-                    </span>
-                    {podeVerCustos && (
-                      <button
-                        type="button"
-                        onClick={() => setEditingManualSubstrato((v) => !v)}
-                        className="font-bold hover:underline"
-                        style={{
-                          color:
-                            activePlano.custoUnitarioSubstratoOverride !== null
-                              ? "var(--crm-amber-fg)"
-                              : "var(--crm-accent)",
-                        }}
-                      >
-                        {formatBRL(activeCalcPlano?.custoUnitarioSubstratoAplicado ?? 0)}
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    value={
-                      activePlano.substratoFormatoModo === "especifico" && activePlano.substratoCodigo
-                        ? activePlano.substratoCodigo
-                        : "__auto__"
-                    }
-                    onChange={(e) => handleSelectFormatoSubstrato(e.target.value)}
-                    className="h-10 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                  >
-                    <option value="__auto__">
-                      {t("Auto")}: {activeCalcPlano?.substratoAutoEscolhidoLabel ?? t("Melhor Nesting")}
-                    </option>
-                    {activeSubResolution.formatsForSpec.map((cand) => (
-                      <option key={cand.key} value={cand.key}>
-                        {podeVerCustos
-                          ? `${cand.formatoLabel} — ${formatBRL(cand.substrate.custo_unitario ?? 0)}`
-                          : cand.formatoLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {podeVerCustos &&
-                (editingManualSubstrato ||
-                  activePlano.custoUnitarioSubstratoOverride !== null) && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-amber)" }}>
-                    <span className="text-[10.5px] font-bold" style={{ color: "var(--crm-amber-fg)" }}>
-                      {t("Preço Unit. Manual do Substrato (R$):")}
-                    </span>
-                    <NumericInput
-                      step={0.1}
-                      min={0}
-                      value={
-                        activePlano.custoUnitarioSubstratoOverride ??
-                        activeCalcPlano?.custoUnitarioSubstratoAuto ??
-                        0
-                      }
-                      onValueChange={(val) =>
-                        updateActivePlano({ custoUnitarioSubstratoOverride: val })
-                      }
-                      className="h-8 w-28 rounded-lg border px-2 text-xs font-bold outline-none"
-                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-                    />
-                    {activePlano.custoUnitarioSubstratoOverride !== null && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateActivePlano({ custoUnitarioSubstratoOverride: null });
-                          setEditingManualSubstrato(false);
-                        }}
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold"
-                        style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}
-                      >
-                        <RotateCcw className="h-3 w-3" /> {t("Auto")}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-12">
-                <div className="sm:col-span-3">
-                  <label className="mb-0.5 block text-[10px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Cores")}
-                  </label>
-                  <select
-                    value={activePlano.cores}
-                    onChange={(e) => updateActivePlano({ cores: e.target.value })}
-                    className="h-10 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                  >
-                    <option value="4x4">4×4 Color</option>
-                    <option value="4x0">4×0 Color</option>
-                    <option value="1x1">1×1 P&amp;B</option>
-                    <option value="1x0">1×0 P&amp;B</option>
-                    <option value="4x1">{t("4×1 Misto")}</option>
-                    <option value="sem_impressao">{t("Sem Impressão")}</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3">
-                  <label className="mb-0.5 block text-[10px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                    {t("Qualidade / Cobertura")}
-                  </label>
-                  <select
-                    value={activePlano.densidade}
-                    onChange={(e) =>
-                      updateActivePlano({
-                        densidade: e.target.value as OrcamentoPlanoDraft["densidade"],
-                      })
-                    }
-                    className="h-10 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
-                  >
-                    <option value="Traco">{t("Leve (Traço)")}</option>
-                    <option value="Media">{t("Média (Padrão)")}</option>
-                    <option value="Pesada">{t("HQ / Pesada")}</option>
-                    <option value="Chapado">{t("HQ+ Chapado")}</option>
-                  </select>
-                </div>
-
-                <div className="col-span-2 sm:col-span-6">
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                      {t("Máquina de Impressão")}
-                    </span>
-                    {podeVerCustos && (
-                      <button
-                        type="button"
-                        onClick={() => setEditingManualRkw((v) => !v)}
-                        className="font-bold hover:underline"
-                        style={{
-                          color:
-                            activePlano.custoHoraRkwOverride !== null ||
-                            activePlano.horasMaquinaOverride !== null
-                              ? "var(--crm-amber-fg)"
-                              : "var(--crm-accent)",
-                        }}
-                      >
-                        {activePlano.custoHoraRkwOverride !== null
-                          ? `RKW Manual: ${formatBRL(activePlano.custoHoraRkwOverride)}/h`
-                          : `RKW/h: ${formatBRL(activeCalcPlano?.custoHoraRkwAuto ?? 0)}`}
-                      </button>
-                    )}
-                  </div>
-                  <SearchableSelect
-                    value={activePlano.maquinaCodigo ?? ""}
-                    onChange={handleSelectMachine}
-                    allowClear
-                    clearLabel={t("Automático (Melhor Custo)")}
-                    placeholder={t("Selecionar máquina...")}
-                    searchPlaceholder={t("Buscar máquina pelo nome...")}
-                    options={machineOptions}
-                  />
-                </div>
-              </div>
-
-              {/* Perfis de Velocidade, Produtividade e Tempo da Máquina (editáveis direto no cálculo) */}
-              {(() => {
-                const maqAtiva = activeCalcPlano?.machine;
-                const perfis = maqAtiva?.perfis_velocidade_json ?? [];
-                const unitVel = maqAtiva?.unidade_velocidade ?? "fls/h";
-                const velAtual =
-                  activePlano.velocidadeNominalOverride ??
-                  activeCalcPlano?.velocidadeNominalAplicada ??
-                  maqAtiva?.velocidade_nominal ??
-                  100;
-                const setupAtual =
-                  activePlano.tempoAcertoMinOverride ??
-                  activeCalcPlano?.tempoAcertoMinAplicado ??
-                  maqAtiva?.tempo_acerto_min ??
-                  0;
-                const temAjusteVel =
-                  activePlano.velocidadeNominalOverride !== null ||
-                  activePlano.tempoAcertoMinOverride !== null;
-
-                return (
-                  <div
-                    className="grid grid-cols-1 gap-2.5 rounded-xl border p-3 text-xs sm:grid-cols-12"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                  >
-                    {perfis.length > 0 && (
-                      <div className="sm:col-span-4">
-                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                          {t("Modo / Qualidade")}
-                        </label>
-                        <select
-                          value={activePlano.perfilVelocidadeId ?? perfis.find((p) => p.padrao)?.id ?? perfis[0]?.id ?? ""}
-                          onChange={(e) => {
-                            const sel = perfis.find((p) => p.id === e.target.value);
-                            updateActivePlano({
-                              perfilVelocidadeId: sel?.id ?? null,
-                              perfilVelocidadeLabel: sel?.label ?? null,
-                              velocidadeNominalOverride: null,
-                            });
-                          }}
-                          className="h-9 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
-                          style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-                        >
-                          {perfis.map((pf) => (
-                            <option key={pf.id} value={pf.id}>
-                              {pf.label} ({pf.velocidade_nominal} {unitVel})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    <div className={perfis.length > 0 ? "sm:col-span-3" : "sm:col-span-4"}>
-                      <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                        {t("Produtividade")} ({unitVel})
-                      </label>
-                      <NumericInput
-                        step={10}
-                        min={1}
-                        value={velAtual}
-                        onValueChange={(val) =>
-                          updateActivePlano({ velocidadeNominalOverride: val > 0 ? val : null })
-                        }
-                        className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
-                        style={{
-                          backgroundColor: "var(--crm-surface-muted)",
-                          borderColor:
-                            activePlano.velocidadeNominalOverride !== null
-                              ? "var(--crm-amber)"
-                              : "var(--crm-border-strong)",
-                        }}
-                      />
-                    </div>
-
-                    <div className={perfis.length > 0 ? "sm:col-span-2" : "sm:col-span-3"}>
-                      <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                        {t("Setup (min)")}
-                      </label>
-                      <NumericInput
-                        step={1}
-                        min={0}
-                        value={setupAtual}
-                        onValueChange={(val) =>
-                          updateActivePlano({ tempoAcertoMinOverride: val >= 0 ? val : null })
-                        }
-                        className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
-                        style={{
-                          backgroundColor: "var(--crm-surface-muted)",
-                          borderColor:
-                            activePlano.tempoAcertoMinOverride !== null
-                              ? "var(--crm-amber)"
-                              : "var(--crm-border-strong)",
-                        }}
-                      />
-                    </div>
-
-                    <div className={perfis.length > 0 ? "sm:col-span-3 flex flex-col justify-end" : "sm:col-span-5 flex flex-col justify-end"}>
-                      <div className="flex h-9 items-center justify-between gap-2 rounded-lg border px-2.5" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}>
-                        <span className="font-semibold" style={{ color: "var(--crm-text-muted)" }}>
-                          {t("Tempo:")}{" "}
-                          <strong style={{ color: "var(--crm-text)" }}>
-                            {Math.round(activeCalcPlano?.tempoMinAplicado ?? 0)} min
-                          </strong>
-                        </span>
-                        {podeVerCustos && (
-                          <span className="font-mono font-bold" style={{ color: "var(--crm-accent)" }}>
-                            +{formatBRL(activeCalcPlano?.custoHoraHomem ?? 0)}
-                          </span>
-                        )}
-                        {temAjusteVel && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateActivePlano({
-                                velocidadeNominalOverride: null,
-                                tempoAcertoMinOverride: null,
-                              })
-                            }
-                            title={t("Voltar ao padrão da máquina")}
-                            className="rounded px-1.5 py-0.5 text-xs font-bold"
-                            style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                          >
-                            {t("Auto")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {podeVerCustos &&
-                (editingManualRkw ||
-                  activePlano.custoHoraRkwOverride !== null ||
-                  activePlano.horasMaquinaOverride !== null) && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-amber)" }}>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10.5px] font-bold" style={{ color: "var(--crm-amber-fg)" }}>
-                        {t("RKW Manual (R$/h):")}
-                      </span>
-                      <NumericInput
-                        step={5}
-                        min={0}
-                        value={
-                          activePlano.custoHoraRkwOverride ??
-                          activeCalcPlano?.custoHoraRkwAuto ??
-                          0
-                        }
-                        onValueChange={(val) => updateActivePlano({ custoHoraRkwOverride: val })}
-                        className="h-8 w-24 rounded-lg border px-2 text-xs font-bold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10.5px] font-bold" style={{ color: "var(--crm-amber-fg)" }}>
-                        {t("Horas Manual (h):")}
-                      </span>
-                      <NumericInput
-                        step={0.1}
-                        min={0.05}
-                        value={
-                          activePlano.horasMaquinaOverride ??
-                          Number(((activeCalcPlano?.tempoMinCalculado ?? 30) / 60).toFixed(2))
-                        }
-                        onValueChange={(val) =>
-                          updateActivePlano({ horasMaquinaOverride: val > 0 ? val : null })
-                        }
-                        className="h-8 w-20 rounded-lg border px-2 text-xs font-bold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateActivePlano({
-                          custoHoraRkwOverride: null,
-                          horasMaquinaOverride: null,
-                        });
-                        setEditingManualRkw(false);
-                      }}
-                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold"
-                      style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}
-                    >
-                      <RotateCcw className="h-3 w-3" /> {t("Auto")}
-                    </button>
-                  </div>
-                )}
-
-              {activeRegraMotor.exibirMetalon && (
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                style={{
-                  backgroundColor: activePlano.metalonConfig?.enabled
-                    ? "var(--crm-accent-soft)"
-                    : "var(--crm-surface-muted)",
-                  borderColor: activePlano.metalonConfig?.enabled
-                    ? "var(--crm-accent)"
-                    : "var(--crm-border)",
-                }}
-              >
-                <label className="flex cursor-pointer items-center gap-2 font-bold" style={{ color: "var(--crm-text)" }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(activePlano.metalonConfig?.enabled)}
-                    onChange={(e) => {
-                      const prev = activePlano.metalonConfig ?? {
-                        enabled: false,
-                        perfilLarguraMm: 25,
-                        perfilAlturaMm: 25,
-                        profundidadeCm: 0,
-                        espacamentoVerticalMaxCm: 100,
-                        montantesOverride: null,
-                        custoPorBarra: 64,
-                        pesoPorMetroKg: 1.32,
-                        recuoPerimetralCm: 0,
-                      };
-                      updateActivePlano({
-                        metalonConfig: { ...prev, enabled: e.target.checked },
-                      });
-                    }}
-                    className="h-4 w-4 rounded accent-[var(--crm-accent)]"
-                  />
-                  {t("Estrutura Metálica (Metalon)")}
-                </label>
-                {activePlano.metalonConfig?.enabled && activeCalcPlano && (
-                  <span className="font-mono text-xs font-bold" style={{ color: "var(--crm-accent)" }}>
-                    {activeCalcPlano.barrasMetalon} {t("brs 6m")} •{" "}
-                    {formatNumberBR(activeCalcPlano.pesoMetalonKg ?? 0, 1, 1)} kg
-                    {podeVerCustos ? ` • ${formatBRL(activeCalcPlano.custoMetalon ?? 0)}` : ""}
-                  </span>
-                )}
-              </div>
-              )}
-            </div>
-
-            <div className="min-w-0">
-              {activeCalcPlano && (
-                <PainelVisualInterativo
-                  podeVerCustos={podeVerCustos}
-                  input={activeCalcPlano.painelInput}
-                  cutMode={activePlano.cutMode}
-                  manualCutParts={activePlano.manualCutParts}
-                  manualCutWCm={activePlano.manualCutWCm}
-                  manualCutHCm={activePlano.manualCutHCm}
-                  rotatedManual={activePlano.rotatedManual}
-                  onCutModeChange={(cutMode) => updateActivePlano({ cutMode })}
-                  onManualCutChange={(next) =>
-                    updateActivePlano({
-                      manualCutParts: next.parts ?? activePlano.manualCutParts,
-                      manualCutWCm: next.wCm ?? activePlano.manualCutWCm,
-                      manualCutHCm: next.hCm ?? activePlano.manualCutHCm,
-                    })
-                  }
-                  onToggleRotate90={() =>
-                    updateActivePlano({ rotatedManual: !activePlano.rotatedManual })
-                  }
-                  chapaConfig={
-                    activeCalcPlano.substratoTipo === "chapa" ? activePlano.chapaConfig : undefined
-                  }
-                  onChapaConfigChange={
-                    activeCalcPlano.substratoTipo === "chapa"
-                      ? (patch) =>
-                          updateActivePlano({
-                            chapaConfig: {
-                              ...(activePlano.chapaConfig ?? {
-                                tipoServico: "chapa_plana",
-                                fatiamentoModo: "automatico",
-                                colunasManuais: 1,
-                                linhasManuais: 1,
-                                dobraUniforme: true,
-                                dobraSuperiorCm: 0,
-                                dobraInferiorCm: 0,
-                                dobraEsquerdaCm: 0,
-                                dobraDireitaCm: 0,
-                                retornoDobraCm: 0,
-                                juntaDilatacaoCm: 0,
-                                profundidadeTotemCm: 25,
-                                facesTotem: 2,
-                                diametroFresaMm: 6,
-                                distanciaEntrePecasMm: 10,
-                                margemBordaChapaMm: 15,
-                              }),
-                              ...patch,
-                            },
-                          })
-                      : undefined
-                  }
-                  metalonConfig={activePlano.metalonConfig}
-                  onMetalonConfigChange={(patch) =>
-                    updateActivePlano({
-                      metalonConfig: {
-                        ...(activePlano.metalonConfig ?? {
-                          enabled: false,
-                          perfilLarguraMm: 25,
-                          perfilAlturaMm: 25,
-                          profundidadeCm: 0,
-                          espacamentoVerticalMaxCm: 100,
-                          montantesOverride: null,
-                          custoPorBarra: 64,
-                          pesoPorMetroKg: 1.32,
-                          recuoPerimetralCm: 0,
-                        }),
-                        ...patch,
-                      },
-                    })
-                  }
-                  hoverMachineName={hoverMachineName}
-                />
-              )}
-            </div>
-          </div>
-
-          {podeVerCustos && activeCalcPlano && (
-            <div className="mt-4">
-              <PainelTelemetriaGe
-                plano={activeCalcPlano}
-                cores={activePlano.cores}
-                densidade={activePlano.densidade}
-                sangriaMm={activeItem.sangriaMm}
-                margemRealPct={calculado.margemRealSobreVendaPct}
-                margemAlvoPct={draft.margemOverridePct ?? configFinanceira.margem_lucro_padrao_pct}
-                impostosPct={calculado.impostosAplicadosPct}
-                taxaPagamentoPct={calculado.taxaPagamentoPct}
-                comparadorRows={compRows}
-                onSelectMachine={(maquinaCodigo) => {
-                  const found = catalog.machines.find(
-                    (m) => m.preset_origem_codigo === maquinaCodigo || m.id === maquinaCodigo,
-                  );
-                  updateActivePlano({
-                    maquinaCodigo,
-                    maquinaNome: found?.nome ?? null,
-                    custoHoraRkwOverride: null,
-                  });
-                }}
-              />
-            </div>
-          )}
-
-          {activePlano.metalonConfig?.enabled && (() => {
-            const metalonRes = computarEstruturaMetalon(
-              activePlano.larguraCm,
-              activePlano.alturaCm,
-              activeItem.quantidade,
-              activePlano.metalonConfig,
-            );
-            return (
-              <div className="mt-4">
-                <PainelEstruturaMetalon
-                  larguraCm={activePlano.larguraCm}
-                  alturaCm={activePlano.alturaCm}
-                  quantidade={activeItem.quantidade}
-                  config={activePlano.metalonConfig}
-                  podeVerCustos={podeVerCustos}
-                  onChangeConfig={(patch) =>
-                    updateActivePlano({
-                      metalonConfig: {
-                        ...activePlano.metalonConfig!,
-                        ...patch,
-                      },
-                    })
-                  }
-                  resultado={metalonRes}
-                />
-              </div>
-            );
-          })()}
-        </div>
-      </section>
-
-      {/* BLOCO 3: ACABAMENTOS & SERVIÇOS (INCLUI INSTALAÇÃO, TEMPO & HORA-HOMEM) */}
-      <section
-        className="space-y-3 rounded-2xl border p-4 shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Scissors className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-            <h3 className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>
-              {t("Acabamentos & Serviços")}
-            </h3>
-            <span className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Produtividade, setup e Hora-Homem calculados no item")}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              updateItemAt(safeItemIdx, (it) => ({
-                ...it,
-                acabamentos: [...it.acabamentos, createInstalacaoFinishDraft()],
-              }))
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-85"
-            style={{
-              borderColor: "var(--crm-accent)",
-              backgroundColor: "var(--crm-accent-soft)",
-              color: "var(--crm-accent)",
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t("Adicionar Instalação")}
-          </button>
-        </div>
-
-        <SearchableSelect
-          value=""
-          resetOnSelect
-          placeholder={t("+ Adicionar acabamento ou serviço...")}
-          searchPlaceholder={t("Buscar acabamento pelo nome...")}
-          options={finishOptions}
-          onChange={(code) => {
-            const found = catalog.finishes.find(
-              (f) => f.preset_origem_codigo === code || f.id === code,
-            );
-            if (!found) return;
-            const nextFinish = createFinishDraftFromCadastro(found, catalog.machines);
-            updateItemAt(safeItemIdx, (it) => ({
-              ...it,
-              acabamentos: [...it.acabamentos, nextFinish],
-            }));
-          }}
-        />
-
-        {activeItem.acabamentos.length === 0 ? (
-          <div
-            className="rounded-xl border border-dashed py-5 text-center text-xs"
-            style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
-          >
-            {t("Nenhum acabamento ou serviço vinculado neste item.")}
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {activeItem.acabamentos.map((ac, aIdx) => {
-              const calcAc = activeCalcItem?.acabamentos[aIdx];
-              const isManual = ac.custoManualOverride !== null;
-              const isEditingRow = editingManualFinishId === ac.id;
-              const velAtual = ac.velocidadeHoraOverride ?? calcAc?.velocidadeHoraAplicada ?? ac.velocidadeHoraAuto;
-              const setupAtual = ac.tempoSetupMinOverride ?? calcAc?.tempoSetupMinAplicado ?? ac.tempoSetupMinAuto;
-              const temAjusteTempo =
-                (ac.velocidadeHoraOverride !== null && ac.velocidadeHoraOverride !== undefined) ||
-                (ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined);
-
-              return (
-                <div
-                  key={ac.id}
-                  className="space-y-2 rounded-xl border p-3"
-                  style={{
-                    backgroundColor: ac.checked ? "var(--crm-surface-muted)" : "transparent",
-                    borderColor: podeVerCustos && isManual ? "var(--crm-amber)" : "var(--crm-border)",
-                    opacity: ac.checked ? 1 : 0.65,
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={ac.checked}
-                        onChange={(e) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            acabamentos: it.acabamentos.map((row, idx) =>
-                              idx === aIdx ? { ...row, checked: e.target.checked } : row,
-                            ),
-                          }))
-                        }
-                        className="accent-[var(--crm-accent)]"
-                      />
-                      <span className="truncate text-sm font-bold">{ac.nome}</span>
-                      <span
-                        className="rounded-md px-2 py-0.5 text-xs font-semibold"
-                        style={{ backgroundColor: "var(--crm-surface)", color: "var(--crm-text-muted)" }}
-                      >
-                        {ac.unidadeCalculo}
-                      </span>
-                      {podeVerCustos && isManual && (
-                        <span
-                          className="rounded-md px-2 py-0.5 text-xs font-bold"
-                          style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                        >
-                          {t("Preço Manual")}
-                        </span>
-                      )}
-                    </label>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      {podeVerCustos && (
-                        isEditingRow || isManual ? (
-                          <div className="flex items-center gap-1.5">
-                            <NumericInput
-                              step={1}
-                              min={0}
-                              value={ac.custoManualOverride ?? calcAc?.custoAutomatico ?? 0}
-                              onValueChange={(val) =>
-                                updateItemAt(safeItemIdx, (it) => ({
-                                  ...it,
-                                  acabamentos: it.acabamentos.map((row, idx) =>
-                                    idx === aIdx ? { ...row, custoManualOverride: val } : row,
-                                  ),
-                                }))
-                              }
-                              className="h-9 w-24 rounded-lg border px-2 text-right text-xs font-bold outline-none"
-                              style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-amber)" }}
-                            />
-                            <button
-                              type="button"
-                              title={t("Voltar ao preço automático")}
-                              onClick={() => {
-                                updateItemAt(safeItemIdx, (it) => ({
-                                  ...it,
-                                  acabamentos: it.acabamentos.map((row, idx) =>
-                                    idx === aIdx ? { ...row, custoManualOverride: null } : row,
-                                  ),
-                                }));
-                                setEditingManualFinishId(null);
-                              }}
-                              className="rounded-lg border p-2"
-                              style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface)" }}
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            title={t("Definir preço manual nesta proposta")}
-                            onClick={() => setEditingManualFinishId(ac.id)}
-                            className="rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition hover:opacity-85"
-                            style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface)" }}
-                          >
-                            {formatBRL(calcAc?.custoAplicado ?? 0)}
-                          </button>
-                        )
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            acabamentos: it.acabamentos.filter((_, idx) => idx !== aIdx),
-                          }))
-                        }
-                        className="rounded-lg p-1.5 transition hover:opacity-75"
-                        style={{ color: "var(--crm-coral-fg)" }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {ac.checked && (
-                    <div className="grid grid-cols-2 items-end gap-2.5 border-t pt-2.5 text-xs sm:grid-cols-12" style={{ borderColor: "var(--crm-border)" }}>
-                      <div className="sm:col-span-3">
-                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                          {ac.unidadeCalculo === "hora"
-                            ? t("Horas Estimadas (h)")
-                            : `${t("Produtividade")} (${ac.unidadeCalculo}/h)`}
-                        </label>
-                        <NumericInput
-                          step={ac.unidadeCalculo === "hora" ? 0.5 : 10}
-                          min={0}
-                          value={velAtual}
-                          onValueChange={(val) =>
-                            updateItemAt(safeItemIdx, (it) => ({
-                              ...it,
-                              acabamentos: it.acabamentos.map((row, idx) =>
-                                idx === aIdx ? { ...row, velocidadeHoraOverride: val } : row,
-                              ),
-                            }))
-                          }
-                          className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
-                          style={{
-                            backgroundColor: "var(--crm-surface)",
-                            borderColor:
-                              ac.velocidadeHoraOverride !== null && ac.velocidadeHoraOverride !== undefined
-                                ? "var(--crm-amber)"
-                                : "var(--crm-border-strong)",
-                          }}
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                          {t("Setup (min)")}
-                        </label>
-                        <NumericInput
-                          step={1}
-                          min={0}
-                          value={setupAtual}
-                          onValueChange={(val) =>
-                            updateItemAt(safeItemIdx, (it) => ({
-                              ...it,
-                              acabamentos: it.acabamentos.map((row, idx) =>
-                                idx === aIdx ? { ...row, tempoSetupMinOverride: val } : row,
-                              ),
-                            }))
-                          }
-                          className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-none"
-                          style={{
-                            backgroundColor: "var(--crm-surface)",
-                            borderColor:
-                              ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined
-                                ? "var(--crm-amber)"
-                                : "var(--crm-border-strong)",
-                          }}
-                        />
-                      </div>
-
-                      <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:col-span-7">
-                        <div className="flex flex-wrap items-center gap-2.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
-                          <span>
-                            {t("Tempo:")}{" "}
-                            <strong style={{ color: "var(--crm-text)" }}>
-                              {Math.round(calcAc?.tempoMin ?? 0)} min
-                            </strong>
-                          </span>
-                          {podeVerCustos && (calcAc?.custoMaoDeObra ?? 0) > 0 && (
-                            <span>
-                              {t("Hora-Homem:")}{" "}
-                              <strong style={{ color: "var(--crm-accent)" }}>
-                                {formatBRL(calcAc?.custoMaoDeObra ?? 0)}
-                              </strong>
-                            </span>
-                          )}
-                          {podeVerCustos && (calcAc?.custoMaquina ?? 0) > 0 && (
-                            <span>
-                              {t("Máq.:")} <strong>{formatBRL(calcAc?.custoMaquina ?? 0)}</strong>
-                            </span>
-                          )}
-                          {podeVerCustos && (calcAc?.custoMaterial ?? 0) > 0 && (
-                            <span>
-                              {t("Mat.:")} <strong>{formatBRL(calcAc?.custoMaterial ?? 0)}</strong>
-                            </span>
-                          )}
-                        </div>
-
-                        {temAjusteTempo && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateItemAt(safeItemIdx, (it) => ({
-                                ...it,
-                                acabamentos: it.acabamentos.map((row, idx) =>
-                                  idx === aIdx
-                                    ? {
-                                        ...row,
-                                        velocidadeHoraOverride: null,
-                                        tempoSetupMinOverride: null,
-                                      }
-                                    : row,
-                                ),
-                              }))
-                            }
-                            className="rounded-lg px-2 py-1 text-xs font-bold"
-                            style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                          >
-                            {t("Auto")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* RECURSOS EXTRAS (RECOLHIDO POR PADRÃO: MATRIZES/FACAS, INSUMOS AVULSOS E OBSERVAÇÕES) */}
-      <section
-        className="overflow-hidden rounded-2xl border shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <button
-          type="button"
-          onClick={() => setExtrasOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[var(--crm-surface-muted)]/60"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <Stamp className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-            <span className="text-xs font-bold uppercase tracking-wide">
-              {t("Facas / Matrizes, Insumos Avulsos e Observações")}
-            </span>
-            {(activeItem.matriz.ativo || activeItem.insumosAvulsos.length > 0 || activeItem.instalacao.ativo) && (
-              <span
-                className="rounded-full px-2 py-0.5 text-xs font-bold"
-                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-              >
-                {t("Configurado")}
-              </span>
-            )}
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: "var(--crm-accent)" }}>
-            {extrasOpen ? t("Fechar") : t("Abrir")}
-            {extrasOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </span>
-        </button>
-
-        {extrasOpen && (
-          <div className="border-t" style={{ borderColor: "var(--crm-border)" }}>
-            <PillNav<OpTabId>
-              variant="underline"
-              size="xs"
-              ariaLabel={t("Recursos extras do item")}
-              value={visibleOpTab}
-              onChange={setOpTab}
-              className="px-3 pt-2"
-              items={[
-                { id: "obs", label: t("Observações / O.S."), icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
-                ...(podeVerCustos
-                  ? [
-                      { id: "matrizes" as const, label: t("Matrizes / Facas"), icon: <Stamp className="h-3.5 w-3.5" /> },
-                      { id: "materiais" as const, label: t("Insumos Avulsos"), icon: <Package className="h-3.5 w-3.5" /> },
-                    ]
-                  : []),
-              ]}
-            />
-
-            <div className="p-4 text-xs">
-              {podeVerCustos && visibleOpTab === "materiais" && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span style={{ color: "var(--crm-text-muted)" }}>
-                      {t("Embalagem, fita, parafusos e materiais auxiliares:")}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          insumosAvulsos: [
-                            ...it.insumosAvulsos,
-                            {
-                              id: `ins-${Date.now()}`,
-                              nome: t("Embalagem / Insumo"),
-                              quantidade: 1,
-                              unidade: "un",
-                              custoUnitario: 0,
-                            },
-                          ],
-                        }))
-                      }
-                      className="rounded-lg px-3 py-1.5 text-xs font-bold"
-                      style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
-                    >
-                      + {t("Insumo Avulso")}
-                    </button>
-                  </div>
-
-                  {activeItem.insumosAvulsos.map((ins, idx) => (
-                    <div
-                      key={ins.id}
-                      className="grid grid-cols-12 items-center gap-2 rounded-xl border p-2.5"
-                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                    >
-                      <input
-                        type="text"
-                        value={ins.nome}
-                        onChange={(e) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                              rIdx === idx ? { ...row, nome: e.target.value } : row,
-                            ),
-                          }))
-                        }
-                        className="col-span-5 h-9 rounded-lg border px-2.5 text-xs font-semibold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                      />
-                      <NumericInput
-                        min={0}
-                        value={ins.quantidade}
-                        onValueChange={(quantidade) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                              rIdx === idx ? { ...row, quantidade } : row,
-                            ),
-                          }))
-                        }
-                        className="col-span-2 h-9 rounded-lg border px-2 text-xs font-bold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                      />
-                      <NumericInput
-                        step={0.5}
-                        min={0}
-                        value={ins.custoUnitario}
-                        onValueChange={(custoUnitario) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            insumosAvulsos: it.insumosAvulsos.map((row, rIdx) =>
-                              rIdx === idx ? { ...row, custoUnitario } : row,
-                            ),
-                          }))
-                        }
-                        className="col-span-3 h-9 rounded-lg border px-2 text-xs font-bold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                      />
-                      <div className="col-span-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateItemAt(safeItemIdx, (it) => ({
-                              ...it,
-                              insumosAvulsos: it.insumosAvulsos.filter((_, rIdx) => rIdx !== idx),
-                            }))
-                          }
-                          className="p-1"
-                          style={{ color: "var(--crm-coral-fg)" }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {podeVerCustos && visibleOpTab === "matrizes" && (
-                <div className="space-y-3">
-                  <label className="flex cursor-pointer items-center gap-2 font-bold">
-                    <input
-                      type="checkbox"
-                      checked={activeItem.matriz.ativo}
-                      onChange={(e) =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          matriz: { ...it.matriz, ativo: e.target.checked },
-                        }))
-                      }
-                      className="accent-[var(--crm-accent)]"
-                    />
-                    {t("Utiliza Faca Especial / Clichê / Matriz CNC")}
-                  </label>
-                  {activeItem.matriz.ativo && (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <input
-                        type="text"
-                        value={activeItem.matriz.descricao}
-                        onChange={(e) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            matriz: { ...it.matriz, descricao: e.target.value },
-                          }))
-                        }
-                        className="h-9 rounded-lg border px-2.5 text-xs outline-none sm:col-span-2"
-                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                      />
-                      <NumericInput
-                        step={10}
-                        min={0}
-                        value={activeItem.matriz.custoConfeccao}
-                        onValueChange={(custoConfeccao) =>
-                          updateItemAt(safeItemIdx, (it) => ({
-                            ...it,
-                            matriz: { ...it.matriz, custoConfeccao },
-                          }))
-                        }
-                        className="h-9 rounded-lg border px-2.5 text-xs font-bold outline-none"
-                        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                      />
-                      <div className="flex gap-2 sm:col-span-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateItemAt(safeItemIdx, (it) => ({
-                              ...it,
-                              matriz: { ...it.matriz, reaproveitar: false },
-                            }))
-                          }
-                          className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-                          style={{
-                            borderColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
-                            backgroundColor: !activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                            color: !activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                          }}
-                        >
-                          {t("Matriz Nova")} ({formatBRL(activeItem.matriz.custoConfeccao)})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateItemAt(safeItemIdx, (it) => ({
-                              ...it,
-                              matriz: { ...it.matriz, reaproveitar: true },
-                            }))
-                          }
-                          className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-                          style={{
-                            borderColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-border)",
-                            backgroundColor: activeItem.matriz.reaproveitar ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                            color: activeItem.matriz.reaproveitar ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                          }}
-                        >
-                          {t("Reaproveitar Matriz (R$ 0,00)")}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {visibleOpTab === "obs" && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold" style={{ color: "var(--crm-text-muted)" }}>
-                      {t("Observações Comerciais do Item (PDF)")}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={activeItem.observacoesComerciais ?? ""}
-                      onChange={(e) =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          observacoesComerciais: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border p-2.5 text-xs outline-none"
-                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold" style={{ color: "var(--crm-amber-fg)" }}>
-                      {t("Instruções Técnicas Internas (Exclusivo O.S.)")}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={activeItem.instrucoesTecnicasInternas ?? ""}
-                      onChange={(e) =>
-                        updateItemAt(safeItemIdx, (it) => ({
-                          ...it,
-                          instrucoesTecnicasInternas: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border p-2.5 text-xs outline-none"
-                      style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* FORMA DE PAGAMENTO & CONDIÇÃO */}
-      <section
-        className="space-y-3 rounded-2xl border p-4 shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-            <h3 className="text-xs font-bold uppercase tracking-wide">
-              {t("Forma & Condição de Pagamento")}
-              {podeVerCustos
-                ? ` (${t("Taxas")}: ${formatNumberBR(calculado.taxaPagamentoPct ?? 0, 1, 2)}%)`
-                : ""}
-            </h3>
-          </div>
-          <input
-            type="text"
-            value={draft.condicaoPagamentoTexto}
-            onChange={(e) => onChangeDraft({ ...draft, condicaoPagamentoTexto: e.target.value })}
-            placeholder={t("Descrição impressa no PDF...")}
-            className="h-8 w-80 max-w-full rounded-lg border px-2.5 text-[11px] font-semibold outline-none"
-            style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
-          {FORMAS_PAGAMENTO_OPTIONS.map((opt) => {
-            const on = draft.formaPagamento === opt.id;
-            const subLabel = !podeVerCustos
-              ? opt.id === "CartaoCredito"
-                ? `${draft.parcelasCredito}×`
-                : opt.id === "BoletoPJ"
-                  ? t("Faturado")
-                  : t("À Vista")
-              : opt.id === "Dinheiro"
-                ? `${t("Taxa")} ${formatNumberBR(configFinanceira.taxa_dinheiro_pct ?? 0, 1, 2)}%`
-                : opt.id === "Pix"
-                  ? `${t("Taxa")} ${formatNumberBR(configFinanceira.taxa_pix_pct ?? 0, 1, 2)}%`
-                  : opt.id === "CartaoDebito"
-                    ? `+${formatNumberBR(configFinanceira.taxa_debito_pct ?? 0, 1, 2)}%`
-                    : opt.id === "CartaoCredito"
-                      ? `${draft.parcelasCredito}× (${formatNumberBR(
-                          configFinanceira.taxas_credito_parcelas_json?.[draft.parcelasCredito] ?? 0,
-                          1,
-                          2,
-                        )}%)`
-                      : t("Cobrança faturada");
-
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => updatePaymentSelection({ formaPagamento: opt.id })}
-                className="rounded-xl border p-2 text-left transition"
-                style={{
-                  backgroundColor: on ? "var(--crm-accent-soft)" : "var(--crm-surface-muted)",
-                  borderColor: on ? "var(--crm-accent)" : "var(--crm-border)",
-                }}
-              >
-                <div className="font-bold" style={{ color: on ? "var(--crm-accent)" : "var(--crm-text)" }}>
-                  {t(FORMA_LABELS[opt.id])}
-                </div>
-                <div className="text-[10px]" style={{ color: "var(--crm-text-muted)" }}>
-                  {subLabel}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-t pt-2.5 text-xs" style={{ borderColor: "var(--crm-border)" }}>
-          <span className="text-[11px] font-bold" style={{ color: "var(--crm-text-muted)" }}>
-            {t("Condição:")}
-          </span>
-          {CONDICAO_PAGAMENTO_OPTIONS.map((cOpt) => {
-            const on = (draft.condicaoPagamento ?? "a_vista") === cOpt.id;
-            return (
-              <button
-                key={cOpt.id}
-                type="button"
-                onClick={() => updatePaymentSelection({ condicaoPagamento: cOpt.id })}
-                className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition"
-                style={{
-                  borderColor: on ? "var(--crm-accent)" : "var(--crm-border)",
-                  backgroundColor: on ? "var(--crm-accent)" : "var(--crm-surface-muted)",
-                  color: on ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
-                }}
-              >
-                {t(CONDICAO_LABELS[cOpt.id])}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          {draft.condicaoPagamento === "faturado" && (
-            <div className="flex items-center gap-2">
-              <span style={{ color: "var(--crm-text-muted)" }}>{t("Prazo faturamento (sem entrada):")}</span>
-              <NumericInput
-                integer
+              <input
+                type="number"
                 min={1}
-                max={180}
-                value={draft.prazoFaturamentoDias ?? 30}
-                onValueChange={(prazoFaturamentoDias) =>
-                  updatePaymentSelection({ prazoFaturamentoDias })
-                }
-                className="h-8 w-16 rounded-lg border px-2 text-center text-xs font-bold outline-none"
-                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+                value={activeItem.quantidade}
+                onChange={(e) => {
+                  const val = Math.max(1, parseFloat(e.target.value) || 1);
+                  updateItem((it) => ({ ...it, quantidade: val }));
+                }}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-700"
               />
-              <span>{t("dias")}</span>
             </div>
-          )}
 
-          {draft.condicaoPagamento === "entrada_personalizada" && (
-            <div className="flex items-center gap-2">
-              <span style={{ color: "var(--crm-text-muted)" }}>{t("% de Entrada:")}</span>
-              <NumericInput
-                min={1}
-                max={99}
-                value={draft.entradaPct ?? 30}
-                onValueChange={(entradaPct) => updatePaymentSelection({ entradaPct })}
-                className="h-8 w-16 rounded-lg border px-2 text-center text-xs font-bold outline-none"
-                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
-              />
-              <span>%</span>
-            </div>
-          )}
-
-          {(draft.formaPagamento === "CartaoCredito" || draft.condicaoPagamento === "parcelado") && (
-            <div className="flex items-center gap-2">
-              <span style={{ color: "var(--crm-text-muted)" }}>{t("Parcelas Cartão:")}</span>
+            <div className="w-[74px]">
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Unid.
+              </label>
               <select
-                value={draft.parcelasCredito}
-                onChange={(e) =>
-                  updatePaymentSelection({ parcelasCredito: Number(e.target.value) || 1 })
-                }
-                className="h-8 rounded-lg border px-2 text-xs font-bold outline-none"
-                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+                value={activeItem.unidadeComercial}
+                onChange={(e) => updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-1.5 text-xs text-slate-900 outline-none focus:border-sky-700"
               >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((p) => (
-                  <option key={p} value={p}>
-                    {podeVerCustos
-                      ? `${p}× (${formatNumberBR(configFinanceira.taxas_credito_parcelas_json?.[p] ?? 0, 2, 2)}%)`
-                      : `${p}×`}
+                <option value="Un">Un</option>
+                <option value="Mil">Mil</option>
+                <option value="m²">m²</option>
+                <option value="Kit">Kit</option>
+                <option value="Bloco">Bloco</option>
+              </select>
+            </div>
+
+            <div className="w-[270px]">
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Tipo de Orçamento
+              </label>
+              <select
+                value={activeItem.tipoOrcamentoId ?? ""}
+                onChange={(e) => handleSelectTipoOrcamento(e.target.value)}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+              >
+                <option value="">Personalizado / Livre</option>
+                {tiposOrcamento.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    {tp.nome}
                   </option>
                 ))}
               </select>
-              <span className="font-mono font-bold" style={{ color: "var(--crm-accent)" }}>
-                {draft.parcelasCredito}× {t("de")} {formatBRL(calculado.valorParcela)}
-              </span>
             </div>
-          )}
 
-          {calculado.exigeEntrada && (
-            <div className="font-mono text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
-              {t("Entrada:")} <strong>{formatBRL(calculado.valorEntrada)}</strong> • {t("Saldo na entrega:")}{" "}
-              <strong>{formatBRL(calculado.valorSaldo)}</strong>
+            <div className="min-w-[240px] flex-1">
+              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
+                Título do Serviço (aparece na proposta e O.S.)
+              </label>
+              <input
+                type="text"
+                value={activeItem.tituloServico}
+                onChange={(e) => updateItem((it) => ({ ...it, tituloServico: e.target.value }))}
+                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+              />
             </div>
-          )}
-        </div>
-      </section>
-
-      {/* COMPOSIÇÃO TRANSPARENTE DE CUSTOS (MEMÓRIA RKW — EXCLUSIVO MANAGER+) */}
-      {podeVerCustos && (
-        <section
-          className="rounded-2xl border p-4 shadow-xs"
-          style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-        >
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Calculator className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-              <h3 className="text-xs font-bold">{t("Composição Transparente de Custos (Memória RKW)")}</h3>
-            </div>
-            <span className="font-mono text-xs font-bold" style={{ color: "var(--crm-accent)" }}>
-              {t("Custo Item:")} {formatBRL(activeCalcItem?.custoTotalItem ?? 0)}
-            </span>
           </div>
 
+          {/* 3. Grade Horizontal de Planos (100% largura + botão '+' abaixo do Plano 01) */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[820px] table-fixed border-collapse">
               <thead>
-                <tr className="border-b text-[10px] uppercase" style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}>
-                  <th className="py-1.5 pr-3">{t("Componente")}</th>
-                  <th className="py-1.5 pr-3">{t("Detalhamento Técnico")}</th>
-                  <th className="py-1.5 pr-3 text-right">{t("Custo")}</th>
-                  <th className="py-1.5 text-right">%</th>
+                <tr className="border-b border-slate-300 bg-slate-200 text-[11px] font-bold text-slate-800">
+                  <th className="w-[44px] border-r border-slate-300 px-1.5 py-1.5 text-center">#</th>
+                  <th className="w-[18%] border-r border-slate-300 px-2 py-1.5 text-left">Plano</th>
+                  <th className="w-[14%] border-r border-slate-300 px-2 py-1.5 text-left">
+                    L × A (cm)
+                  </th>
+                  <th className="w-[8%] border-r border-slate-300 px-2 py-1.5 text-center">Mont.</th>
+                  <th className="w-[7%] border-r border-slate-300 px-2 py-1.5 text-center">Págs</th>
+                  <th className="w-[9%] border-r border-slate-300 px-2 py-1.5 text-left">Cor</th>
+                  <th className="border-r border-slate-300 px-2 py-1.5 text-left">
+                    Material (Substrato + Gramatura / Espessura)
+                  </th>
+                  <th className="w-[34px] px-1 py-1.5"></th>
                 </tr>
               </thead>
               <tbody>
-                {(activeCalcItem?.rkwRows ?? []).map((row) => (
-                  <tr key={row.componente} className="border-b last:border-b-0" style={{ borderColor: "var(--crm-border)" }}>
-                    <td className="py-2 pr-3 font-bold">
-                      {row.componente}
-                      {row.override && (
-                        <span
-                          className="ml-1.5 rounded px-1.5 py-0.5 text-[9.5px]"
-                          style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+                {activeItem.planos.map((pl, idx) => {
+                  const isSel = idx === safePlanoIdx;
+                  const plCalc = activeItemCalc?.planos[idx];
+                  return (
+                    <tr
+                      key={pl.id}
+                      onClick={() => setActivePlanoIdx(idx)}
+                      className={`cursor-pointer border-b border-slate-200 ${
+                        isSel ? "bg-sky-50" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <td className="border-r border-slate-200 px-1 py-1 text-center font-mono font-bold text-slate-600">
+                        {String(idx + 1).padStart(2, "0")}
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <input
+                          type="text"
+                          value={pl.nome}
+                          onChange={(e) =>
+                            updatePlano(idx, (p) => ({ ...p, nome: e.target.value }))
+                          }
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1.5 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={0.5}
+                            value={pl.larguraCm}
+                            onChange={(e) =>
+                              updatePlano(idx, (p) => ({
+                                ...p,
+                                larguraCm: Math.max(0.5, parseFloat(e.target.value) || 1),
+                              }))
+                            }
+                            className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-right font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                          />
+                          <span className="text-slate-400">×</span>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={0.5}
+                            value={pl.alturaCm}
+                            onChange={(e) =>
+                              updatePlano(idx, (p) => ({
+                                ...p,
+                                alturaCm: Math.max(0.5, parseFloat(e.target.value) || 1),
+                              }))
+                            }
+                            className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-right font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                          />
+                        </div>
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <input
+                          type="number"
+                          min={1}
+                          value={pl.montagemManualOverride ?? plCalc?.pecasPorFolha ?? 1}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const n = parseInt(raw, 10);
+                            updatePlano(idx, (p) => ({
+                              ...p,
+                              montagemManualOverride:
+                                raw === "" || !Number.isFinite(n) || n < 1 ? null : n,
+                            }));
+                          }}
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-center font-mono text-xs font-semibold text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <input
+                          type="number"
+                          min={1}
+                          value={pl.paginasOuVias}
+                          onChange={(e) =>
+                            updatePlano(idx, (p) => ({
+                              ...p,
+                              paginasOuVias: Math.max(1, parseInt(e.target.value, 10) || 1),
+                            }))
+                          }
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-center font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                        />
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <select
+                          value={pl.cores}
+                          onChange={(e) =>
+                            updatePlano(idx, (p) => ({ ...p, cores: e.target.value }))
+                          }
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
                         >
-                          {t("Manual")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 pr-3" style={{ color: "var(--crm-text-muted)" }}>
-                      {row.detalhe}
-                    </td>
-                    <td className="py-2 pr-3 text-right font-mono font-bold tabular-nums">
-                      {formatBRL(row.custo)}
-                    </td>
-                    <td className="py-2 text-right font-mono tabular-nums" style={{ color: "var(--crm-text-subtle)" }}>
-                      {row.pct}
-                    </td>
-                  </tr>
-                ))}
+                          <option value="4x0">4×0</option>
+                          <option value="4x4">4×4</option>
+                          <option value="1x0">1×0</option>
+                          <option value="1x1">1×1</option>
+                          <option value="sem_impressao">Sem impr.</option>
+                        </select>
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <select
+                          value={plCalc?.substrate?.id ?? pl.substratoCodigo ?? ""}
+                          onChange={(e) => {
+                            const sub = activeSubstrates.find(
+                              (s) => s.id === e.target.value || s.preset_origem_codigo === e.target.value,
+                            );
+                            if (!sub) return;
+                            updatePlano(idx, (p) => ({
+                              ...p,
+                              substratoFormatoModo: "especifico",
+                              substratoCodigo: sub.preset_origem_codigo || sub.id,
+                              substratoNome: sub.nome,
+                              custoUnitarioSubstratoOverride: null,
+                              folhaMaeLarguraCmOverride: null,
+                              folhaMaeAlturaCmOverride: null,
+                              cutMode: "auto",
+                              montagemManualOverride: null,
+                            }));
+                          }}
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                        >
+                          {activeSubstrates.map((s) => {
+                            const dimLabel =
+                              s.formato_tipo === "bobina"
+                                ? `Bob. ${Math.round(s.largura_mm / 10)} cm`
+                                : `${Math.round(s.largura_mm / 10)}×${Math.round(s.altura_mm / 10)} cm`;
+                            return (
+                              <option key={s.id} value={s.id}>
+                                {s.nome} — {dimLabel} ({formatBRL(s.custo_unitario)}/
+                                {s.unidade_consumo})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </td>
+                      <td className="px-1 py-1 text-center">
+                        {activeItem.planos.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemovePlano(idx);
+                            }}
+                            title="Remover plano"
+                            className="px-1 text-sm font-bold text-slate-400 hover:text-red-600"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
+              <tfoot>
+                <tr className="bg-white">
+                  <td className="px-1 py-1 text-center">
+                    <button
+                      type="button"
+                      onClick={handleAddPlano}
+                      title="Adicionar novo plano"
+                      className="inline-flex h-[22px] w-[24px] items-center justify-center rounded-[3px] border border-sky-200 bg-sky-50 text-sm font-bold text-sky-700 hover:border-sky-700 hover:bg-sky-600 hover:text-white"
+                    >
+                      +
+                    </button>
+                  </td>
+                  <td colSpan={7} className="px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={handleAddPlano}
+                      className="text-[11px] text-slate-500 hover:text-sky-700"
+                    >
+                      Adicionar novo plano (ex.: Capa, Miolo, Adesivo, Chapa...)
+                    </button>
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </section>
-      )}
 
-      {/* COMPARADOR DE MÁQUINAS (PLANO ATIVO) */}
-      <section
-        className="overflow-hidden rounded-2xl border shadow-xs"
-        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-      >
-        <button
-          type="button"
-          onClick={() => setComparadorOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[var(--crm-surface-muted)]/60"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <Wrench className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
-            <span className="text-xs font-bold uppercase tracking-wide">
-              {t("Comparador de Máquinas (Plano Ativo)")}
-            </span>
-            <span className="text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
-              • {t("Atual:")} <strong>{activeCalcPlano?.machine?.nome ?? t("Automática")}</strong>
-              {podeVerCustos ? ` (${formatBRL(activeCalcPlano?.custoTotalPlano ?? 0)})` : ""}
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold" style={{ color: "var(--crm-accent)" }}>
-            {comparadorOpen ? t("Fechar") : `${t("Abrir")} (${compRows.length})`}
-            {comparadorOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </span>
-        </button>
-
-        <div
-          className="crm-accordion"
-          data-open={comparadorOpen ? "true" : "false"}
-          aria-hidden={!comparadorOpen}
-        >
-          <div className="crm-accordion-inner">
-            <div className="space-y-2 border-t p-4" style={{ borderColor: "var(--crm-border)" }}>
-              {compRows.length > 5 && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllComparator((v) => !v)}
-                    className="text-[11px] font-bold hover:underline"
-                    style={{ color: "var(--crm-accent)" }}
-                  >
-                    {showAllComparator ? t("Mostrar top 5") : `${t("Ver todas")} (${compRows.length})`}
-                  </button>
+        {/* BLOCO 2: CORPO EM 2 COLUNAS (47% ESQUERDA | 53% DIREITA) */}
+        <div className="grid grid-cols-1 items-start gap-2 xl:grid-cols-[47%_1fr]">
+          {/* COLUNA ESQUERDA */}
+          <section className="rounded border border-slate-300 bg-white">
+            {/* DESTAQUE: IMPRES + DENS LIGADOS */}
+            <div className="grid grid-cols-1 gap-2 border-b border-slate-300 bg-slate-50 p-2.5 sm:grid-cols-[1.35fr_1fr]">
+              <div className="flex flex-col gap-1 rounded-[3px] border border-sky-200 border-l-[3px] border-l-sky-700 bg-white px-2 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-[2px] bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-sky-700">
+                    IMPRES
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-500">
+                    RKW {formatBRL(activePlanoCalc?.custoHoraRkwAplicado ?? 0)}/h
+                  </span>
                 </div>
-              )}
+                <select
+                  value={activeMachine?.preset_origem_codigo || activeMachine?.id || ""}
+                  onChange={(e) => handleChangeMachine(e.target.value)}
+                  className="h-7 w-full cursor-pointer rounded-[3px] border border-slate-200 bg-white px-1.5 text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-700"
+                >
+                  {(compatiblePrinters.length > 0 ? compatiblePrinters : catalog.machines).map(
+                    (m) => (
+                      <option key={m.id} value={m.preset_origem_codigo || m.id}>
+                        {m.nome}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </div>
 
-              <div className="overflow-hidden rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr
-                      className="border-b text-[10px] font-semibold uppercase"
-                      style={{
-                        backgroundColor: "var(--crm-surface-muted)",
-                        borderColor: "var(--crm-border)",
-                        color: "var(--crm-text-subtle)",
-                      }}
+              <div className="flex flex-col gap-1 rounded-[3px] border border-slate-300 border-l-[3px] border-l-slate-700 bg-white px-2 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-[2px] bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-slate-700">
+                    DENS
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-500">
+                    {formatBRL(activePlanoCalc?.densidadeCustoUnitario ?? 0)} /{" "}
+                    {activePlanoCalc?.densidadeUnidade ?? "clq"}
+                  </span>
+                </div>
+                <select
+                  value={
+                    activePlano.densidadeModoId ??
+                    activePlanoCalc?.densidadeModoId ??
+                    activeDensityModes[0]?.id ??
+                    ""
+                  }
+                  onChange={(e) => handleChangeDensity(e.target.value)}
+                  className="h-7 w-full cursor-pointer rounded-[3px] border border-slate-200 bg-white px-1.5 text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-700"
+                >
+                  {activeDensityModes.length > 0 ? (
+                    activeDensityModes.map((dm) => (
+                      <option key={dm.id} value={dm.id}>
+                        {dm.label} ({formatBRL(dm.custo_unitario)}/{dm.unidade})
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Padrão da máquina</option>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {/* OS 4 INDICADORES ESSENCIAIS — TODOS EDITÁVEIS (V.FL, FORM, CORTE, MONT) */}
+            <div className="grid grid-cols-2 border-b border-slate-300 bg-white sm:grid-cols-4">
+              {/* V.FL */}
+              <div className="border-r border-slate-200 px-2 py-1.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    V.FL
+                  </span>
+                  {activePlano.custoUnitarioSubstratoOverride !== null ? (
+                    <button
+                      type="button"
+                      title="Voltar ao preço cadastrado"
+                      onClick={() =>
+                        updatePlano(safePlanoIdx, (p) => ({
+                          ...p,
+                          custoUnitarioSubstratoOverride: null,
+                        }))
+                      }
+                      className="text-[10px] text-sky-700 hover:underline"
                     >
-                      <th className="px-3 py-1.5">{t("Máquina")}</th>
-                      <th className="px-2.5 py-1.5">{t("Nesting")}</th>
-                      <th className="px-2.5 py-1.5">{t("Tempo")}</th>
-                      {podeVerCustos && <th className="px-3 py-1.5 text-right">{t("Custo")}</th>}
+                      Auto
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Valor Folha</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="font-mono text-[11px] text-slate-400">R$</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={
+                      activePlano.custoUnitarioSubstratoOverride ??
+                      activePlanoCalc?.custoUnitarioSubstratoAplicado ??
+                      0
+                    }
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        custoUnitarioSubstratoOverride:
+                          Number.isFinite(v) && v >= 0 ? v : null,
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                </div>
+              </div>
+
+              {/* FORM (Folha Mãe editável) */}
+              <div className="border-r border-slate-200 px-2 py-1.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    FORM
+                  </span>
+                  {activePlano.folhaMaeLarguraCmOverride || activePlano.folhaMaeAlturaCmOverride ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlano(safePlanoIdx, (p) => ({
+                          ...p,
+                          folhaMaeLarguraCmOverride: null,
+                          folhaMaeAlturaCmOverride: null,
+                        }))
+                      }
+                      className="text-[10px] text-sky-700 hover:underline"
+                    >
+                      Auto
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Folha Mãe</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <input
+                    type="number"
+                    step="1"
+                    min={10}
+                    value={
+                      activePlano.folhaMaeLarguraCmOverride ?? activePlanoCalc?.folhaMaeWCm ?? 66
+                    }
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        folhaMaeLarguraCmOverride: Number.isFinite(v) && v >= 10 ? v : null,
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                  <span className="text-[10px] text-slate-400">×</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min={10}
+                    value={
+                      activePlano.folhaMaeAlturaCmOverride ?? activePlanoCalc?.folhaMaeHCm ?? 96
+                    }
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        folhaMaeAlturaCmOverride: Number.isFinite(v) && v >= 10 ? v : null,
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                </div>
+              </div>
+
+              {/* CORTE (Corte Máquina editável W x H = N) */}
+              <div className="border-r border-slate-200 px-2 py-1.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    CORTE
+                  </span>
+                  {activePlano.cutMode === "manual" ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlano(safePlanoIdx, (p) => ({ ...p, cutMode: "auto" }))
+                      }
+                      className="text-[10px] text-sky-700 hover:underline"
+                    >
+                      Auto
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Corte Máq.</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={5}
+                    value={
+                      activePlano.cutMode === "manual"
+                        ? activePlano.manualCutWCm
+                        : (activePlanoCalc?.corteMaqWCm ?? 33)
+                    }
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isFinite(v) || v < 5) return;
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        cutMode: "manual",
+                        manualCutWCm: v,
+                        manualCutHCm:
+                          p.cutMode === "manual" ? p.manualCutHCm : (activePlanoCalc?.corteMaqHCm ?? 48),
+                        manualCutParts:
+                          p.cutMode === "manual" ? p.manualCutParts : (activePlanoCalc?.formatoCorteN ?? 4),
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                  <span className="text-[10px] text-slate-400">×</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={5}
+                    value={
+                      activePlano.cutMode === "manual"
+                        ? activePlano.manualCutHCm
+                        : (activePlanoCalc?.corteMaqHCm ?? 48)
+                    }
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isFinite(v) || v < 5) return;
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        cutMode: "manual",
+                        manualCutHCm: v,
+                        manualCutWCm:
+                          p.cutMode === "manual" ? p.manualCutWCm : (activePlanoCalc?.corteMaqWCm ?? 33),
+                        manualCutParts:
+                          p.cutMode === "manual" ? p.manualCutParts : (activePlanoCalc?.formatoCorteN ?? 4),
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                  <span className="text-[10px] text-slate-400">=</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={64}
+                    value={
+                      activePlano.cutMode === "manual"
+                        ? activePlano.manualCutParts
+                        : (activePlanoCalc?.formatoCorteN ?? 4)
+                    }
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      if (!Number.isFinite(v) || v < 1) return;
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        cutMode: "manual",
+                        manualCutParts: v,
+                        manualCutWCm:
+                          p.cutMode === "manual" ? p.manualCutWCm : (activePlanoCalc?.corteMaqWCm ?? 33),
+                        manualCutHCm:
+                          p.cutMode === "manual" ? p.manualCutHCm : (activePlanoCalc?.corteMaqHCm ?? 48),
+                      }));
+                    }}
+                    className="h-6 w-8 shrink-0 rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                </div>
+              </div>
+
+              {/* MONT (Peças/Folha editável) */}
+              <div className="px-2 py-1.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    MONT
+                  </span>
+                  {activePlano.montagemManualOverride !== null ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlano(safePlanoIdx, (p) => ({ ...p, montagemManualOverride: null }))
+                      }
+                      className="text-[10px] text-sky-700 hover:underline"
+                    >
+                      Auto
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Peças/Fl</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    value={activePlano.montagemManualOverride ?? activePlanoCalc?.pecasPorFolha ?? 1}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value, 10);
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        montagemManualOverride: Number.isFinite(n) && n >= 1 ? n : null,
+                      }));
+                    }}
+                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
+                  />
+                  <span className="shrink-0 font-mono text-[10px] text-slate-500">pç/fl</span>
+                </div>
+              </div>
+            </div>
+
+            {/* LINHA COMPACTA DE RESUMO (1 LINHA) */}
+            {podeVerCustos && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-white px-2.5 py-1.5 text-[11.5px] text-slate-600">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    Folhas: <strong className="font-mono text-slate-900">{totalFolhasMae} fl</strong>
+                  </span>
+                  <span>
+                    Impr.: <strong className="font-mono text-slate-900">{totalImpressoes}</strong>
+                  </span>
+                  <span>
+                    Custo:{" "}
+                    <strong className="font-mono text-slate-900">{formatBRL(calc.custoTotal)}</strong>
+                  </span>
+                  <span>
+                    Lucro:{" "}
+                    <strong className="font-mono text-sky-700">
+                      {formatBRL(calc.lucroLiquidoReal)}
+                    </strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRightTab("mem")}
+                  className="text-[11px] font-semibold text-sky-700 underline"
+                >
+                  Ver memória
+                </button>
+              </div>
+            )}
+
+            {/* BLOCO DE PREÇO + COEFICIENTES (100% EDITÁVEL E BIDIRECIONAL) */}
+            <div className="grid grid-cols-1 gap-2 bg-slate-50 p-2.5 sm:grid-cols-[175px_1fr]">
+              <div className="flex flex-col gap-1.5">
+                <div className="rounded-[3px] border border-cyan-300 bg-cyan-50 px-2 py-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold uppercase text-cyan-800">
+                      Preço de Venda
+                    </label>
+                    {draft.totalManualOverride !== null && (
+                      <button
+                        type="button"
+                        title="Voltar ao preço calculado"
+                        onClick={() => onChangeDraft({ ...draft, totalManualOverride: null })}
+                        className="text-cyan-800 hover:text-slate-900"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={vendaDraftText ?? formatNumberBR(calc.valorFinalComTaxas, 2)}
+                    onFocus={() => setVendaDraftText(formatNumberBR(calc.valorFinalComTaxas, 2))}
+                    onChange={(e) => setVendaDraftText(e.target.value)}
+                    onBlur={(e) => commitPrecoVenda(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitPrecoVenda(e.currentTarget.value);
+                    }}
+                    className="w-full border-none bg-transparent text-right font-mono text-[21px] font-extrabold text-slate-900 outline-none"
+                  />
+                </div>
+
+                <div className="rounded-[3px] border border-slate-300 bg-white px-2 py-1.5">
+                  <label className="block text-[10px] font-bold uppercase text-slate-500">
+                    Preço Unitário (editável)
+                  </label>
+                  <input
+                    type="text"
+                    value={unitDraftText ?? formatNumberBR(precoUnitarioAtual, 2)}
+                    onFocus={() => setUnitDraftText(formatNumberBR(precoUnitarioAtual, 4))}
+                    onChange={(e) => setUnitDraftText(e.target.value)}
+                    onBlur={(e) => commitPrecoUnitario(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitPrecoUnitario(e.currentTarget.value);
+                    }}
+                    className="w-full border-none bg-transparent text-right font-mono text-[15px] font-bold text-slate-900 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 content-start gap-1.5">
+                {/* COM % */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    COM %
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={50}
+                    value={draft.comissaoOverridePct ?? calc.comissaoAplicadaPct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      onChangeDraft({
+                        ...draft,
+                        comissaoOverridePct: Number.isFinite(v) ? v : 0,
+                      });
+                    }}
+                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* FIN % (auto-preenchido por PAGTO, editável!) */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    FIN %
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={50}
+                    value={draft.taxaFinOverridePct ?? calc.taxaPagamentoPct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      onChangeDraft({
+                        ...draft,
+                        taxaFinOverridePct: Number.isFinite(v) ? v : 0,
+                      });
+                    }}
+                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* IMP % */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    IMP %
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={90}
+                    value={draft.impostosOverridePct ?? calc.impostosAplicadosPct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      onChangeDraft({
+                        ...draft,
+                        impostosOverridePct: Number.isFinite(v) ? v : 0,
+                      });
+                    }}
+                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* MARG % */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    MARG %
+                  </span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={-50}
+                    max={90}
+                    value={draft.margemOverridePct ?? calc.margemConfiguradaPct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      onChangeDraft({
+                        ...draft,
+                        margemOverridePct: Number.isFinite(v) ? v : 0,
+                        totalManualOverride: null,
+                      });
+                    }}
+                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* M.REAL (editável — recalcula Preço de Venda!) */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-sky-200 bg-sky-50">
+                  <span className="flex h-full items-center justify-center border-r border-sky-200 bg-sky-100 font-mono text-[10px] font-bold text-sky-800">
+                    M.REAL
+                  </span>
+                  <input
+                    type="text"
+                    value={
+                      mrealDraftText ?? `${formatNumberBR(calc.margemRealSobreVendaPct, 2)}%`
+                    }
+                    onFocus={() =>
+                      setMrealDraftText(formatNumberBR(calc.margemRealSobreVendaPct, 2))
+                    }
+                    onChange={(e) => setMrealDraftText(e.target.value)}
+                    onBlur={(e) => commitMargemReal(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitMargemReal(e.currentTarget.value);
+                    }}
+                    className="h-full w-full bg-transparent px-1.5 text-right font-mono text-[11.5px] font-bold text-sky-800 outline-none"
+                  />
+                </div>
+
+                {/* OS (Quantidade de O.S. editável) */}
+                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    OS
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={draft.quantidadeOs ?? 1}
+                    onChange={(e) =>
+                      onChangeDraft({
+                        ...draft,
+                        quantidadeOs: Math.max(1, parseInt(e.target.value, 10) || 1),
+                      })
+                    }
+                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* PRAZO */}
+                <div className="col-span-3 grid h-[26px] grid-cols-[60px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    PRAZO
+                  </span>
+                  <input
+                    type="text"
+                    value={draft.prazoEntregaTexto ?? "Entrega a combinar"}
+                    onChange={(e) =>
+                      onChangeDraft({ ...draft, prazoEntregaTexto: e.target.value })
+                    }
+                    className="h-full w-full px-2 text-xs text-slate-900 outline-none"
+                  />
+                </div>
+
+                {/* PAGTO (puxa taxa FIN % do cadastro financeiro) */}
+                <div className="col-span-3 grid h-[26px] grid-cols-[60px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
+                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
+                    PAGTO
+                  </span>
+                  <select
+                    value={activeCondicaoId}
+                    onChange={(e) => handleChangePagto(e.target.value)}
+                    className="h-full w-full bg-white px-2 text-xs text-slate-900 outline-none"
+                  >
+                    {condicoesPagamento.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome} ({formatNumberBR(c.taxa_fin_pct, 2)}%)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* COLUNA DIREITA: ABAS LIMPAS + NESTING + COMPARADOR */}
+          <section className="rounded border border-slate-300 bg-white">
+            {/* Abas sem atalhos F... */}
+            <div className="flex flex-wrap gap-1 border-b border-slate-300 bg-slate-200 px-1.5 pt-1">
+              {(
+                [
+                  { id: "acab", label: "Acabamentos" },
+                  { id: "out", label: "Outros Materiais" },
+                  { id: "obs", label: "Obs / Entrega" },
+                  { id: "mem", label: "Memória" },
+                  { id: "cv", label: "CV / Metalon" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setRightTab(tab.id)}
+                  className={`relative top-[1px] h-7 rounded-t-[3px] border border-b-0 px-3 text-[11.5px] font-bold ${
+                    rightTab === tab.id
+                      ? "border-slate-300 bg-white text-slate-900"
+                      : "border-transparent bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* ABA ACABAMENTOS */}
+            {rightTab === "acab" && (
+              <div className="min-h-[168px] p-2.5">
+                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.45fr_1fr]">
+                  <div className="flex flex-col gap-2">
+                    <table className="w-full border-collapse border border-slate-200 text-[11.5px]">
+                      <thead>
+                        <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
+                          <th className="w-7 px-1.5 py-1 text-left">#</th>
+                          <th className="px-1.5 py-1 text-left">Acabamento / Processo</th>
+                          <th className="w-12 px-1 py-1 text-center">Pl.</th>
+                          <th className="w-24 px-1.5 py-1 text-right">Custo (R$)</th>
+                          <th className="w-6 px-1 py-1"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeItem.acabamentos.map((ac, idx) => {
+                          const acCalc = activeItemCalc?.acabamentos.find((a) => a.id === ac.id);
+                          const planoIdxFound = ac.planoId
+                            ? activeItem.planos.findIndex((p) => p.id === ac.planoId)
+                            : -1;
+                          const planoLabel =
+                            planoIdxFound >= 0
+                              ? String(planoIdxFound + 1).padStart(2, "0")
+                              : "Todos";
+                          const custoMostrar =
+                            ac.custoManualOverride ?? acCalc?.custoAplicado ?? 0;
+
+                          return (
+                            <tr
+                              key={ac.id}
+                              className={`border-b border-slate-100 ${
+                                ac.checked ? "bg-white" : "bg-slate-50 opacity-60"
+                              }`}
+                            >
+                              <td className="px-1.5 py-1 font-mono text-slate-500">
+                                {String(idx + 1).padStart(2, "0")}
+                              </td>
+                              <td className="px-1.5 py-1 font-medium text-slate-900">
+                                <div>{ac.nome}</div>
+                                {acCalc?.detalhe && (
+                                  <div className="font-mono text-[10px] text-slate-500">
+                                    {acCalc.detalhe}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-1 py-1 text-center font-mono text-[11px] text-slate-600">
+                                {planoLabel}
+                              </td>
+                              <td className="px-1 py-1">
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min={0}
+                                  value={round(custoMostrar, 2)}
+                                  onChange={(e) => {
+                                    const raw = e.target.value.trim();
+                                    const val = parseFloat(raw);
+                                    updateItem((it) => ({
+                                      ...it,
+                                      acabamentos: it.acabamentos.map((itemAc) =>
+                                        itemAc.id === ac.id
+                                          ? {
+                                              ...itemAc,
+                                              custoManualOverride:
+                                                raw === "" || !Number.isFinite(val)
+                                                  ? null
+                                                  : Math.max(0, val),
+                                            }
+                                          : itemAc,
+                                      ),
+                                    }));
+                                  }}
+                                  className={`h-6 w-full rounded-[2px] border px-1 text-right font-mono text-[11.5px] font-semibold outline-none focus:border-sky-700 ${
+                                    ac.custoManualOverride !== null
+                                      ? "border-sky-300 bg-sky-50 text-sky-900"
+                                      : "border-slate-200 bg-white text-slate-900"
+                                  }`}
+                                />
+                              </td>
+                              <td className="px-1 py-1 text-center">
+                                <button
+                                  type="button"
+                                  title="Remover acabamento"
+                                  onClick={() =>
+                                    updateItem((it) => ({
+                                      ...it,
+                                      acabamentos: it.acabamentos.filter((a) => a.id !== ac.id),
+                                    }))
+                                  }
+                                  className="text-sm font-bold text-slate-400 hover:text-red-600"
+                                >
+                                  ×
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {activeItem.acabamentos.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-4 text-center text-xs text-slate-400">
+                              Nenhum acabamento incluído ainda. Use o campo abaixo para abrir o painel
+                              de acabamentos.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+
+                    {/* CAMPO PARA ABRIR O PAINEL COMPLETO DE ACABAMENTOS */}
+                    <div className="flex items-center gap-1.5">
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          value={acabQuickSearch}
+                          onChange={(e) => setAcabQuickSearch(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") setAcabPanelOpen(true);
+                          }}
+                          placeholder="Pesquisar acabamento (BOPP, Ilhós, Wire-o, Plotter, Router...)"
+                          className="h-7 w-full rounded-[3px] border border-slate-300 bg-white pl-7 pr-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAcabPanelOpen(true)}
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[3px] border border-sky-700 bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Abrir painel de acabamentos ({catalog.finishes.filter((f) => f.ativo !== false).length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* CÁLCULOS EXTRAS — GUILHOTINA */}
+                  <div className="flex flex-col gap-2 rounded-[3px] border border-slate-200 bg-slate-50 p-2.5">
+                    <div className="border-b border-slate-200 pb-1 text-[10.5px] font-bold uppercase text-slate-600">
+                      Cálculos Extras — Guilhotina
+                    </div>
+                    <label className="flex cursor-pointer items-center justify-between text-[11.5px] text-slate-800">
+                      <span>Corte de entrada (FORM → CORTE)</span>
+                      <input
+                        type="checkbox"
+                        checked={chkCorteEntrada}
+                        onChange={(e) =>
+                          toggleGuilhotinaFlag("incluirCorteEntrada", e.target.checked)
+                        }
+                        className="h-3.5 w-3.5 accent-sky-700"
+                      />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between text-[11.5px] text-slate-800">
+                      <span>Refile final (Montagem)</span>
+                      <input
+                        type="checkbox"
+                        checked={chkRefileFinal}
+                        onChange={(e) => toggleGuilhotinaFlag("incluirRefileFinal", e.target.checked)}
+                        className="h-3.5 w-3.5 accent-sky-700"
+                      />
+                    </label>
+                    <div className="mt-auto flex items-center justify-between border-t border-slate-200 pt-1.5 text-[11px] text-slate-600">
+                      <span>Tempo estimado:</span>
+                      <strong className="font-mono text-slate-900">
+                        {guilhotinaCalc?.tempoMin
+                          ? `${formatNumberBR(guilhotinaCalc.tempoMin / 60, 2)} h (${Math.round(
+                              guilhotinaCalc.tempoMin,
+                            )} min)`
+                          : "0,00 h (0 min)"}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ABA OUTROS MATERIAIS */}
+            {rightTab === "out" && (
+              <div className="min-h-[168px] p-2.5">
+                <table className="w-full border-collapse border border-slate-200 text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
+                      <th className="px-2 py-1 text-left">
+                        Material avulso, faca especial ou terceirizado
+                      </th>
+                      <th className="w-20 px-2 py-1 text-right">Qtd</th>
+                      <th className="w-24 px-2 py-1 text-right">Unit. (R$)</th>
+                      <th className="w-24 px-2 py-1 text-right">Subtotal</th>
+                      <th className="w-7"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleCompRows.map((row) => (
-                      <tr
-                        key={row.maquinaCodigo}
-                        onMouseEnter={() => setHoverMachineName(row.machineName)}
-                        onMouseLeave={() => setHoverMachineName(null)}
-                        onClick={() => handleSelectMachine(row.maquinaCodigo)}
-                        className="cursor-pointer border-b transition last:border-b-0 hover:bg-[var(--crm-surface-muted)]/60"
-                        style={{
-                          borderColor: "var(--crm-border)",
-                          backgroundColor: row.selected ? "var(--crm-accent-soft)" : "transparent",
-                        }}
-                      >
-                        <td className="px-3 py-2">
-                          <div className="flex flex-wrap items-center gap-1.5 font-bold">
-                            {row.selected && <Check className="h-3 w-3 shrink-0" style={{ color: "var(--crm-accent)" }} />}
-                            <span>{row.machineName}</span>
-                            {row.badge && (podeVerCustos || row.badge === "Mais Rápida") && (
-                              <span
-                                className="rounded px-1.5 py-0.5 text-[9.5px] font-bold"
-                                style={{
-                                  backgroundColor:
-                                    row.badge === "Menor Custo" ? "var(--crm-accent)" : "var(--crm-amber-soft)",
-                                  color:
-                                    row.badge === "Menor Custo" ? "var(--crm-accent-fg)" : "var(--crm-amber-fg)",
-                                }}
-                              >
-                                {row.badge === "Menor Custo" ? t("Menor Custo") : t("Mais Rápida")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px]" style={{ color: "var(--crm-text-muted)" }}>
-                            {row.formatLabel}
-                          </div>
+                    {activeItem.insumosAvulsos.map((ins) => (
+                      <tr key={ins.id} className="border-b border-slate-100">
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={ins.nome}
+                            onChange={(e) =>
+                              updateItem((it) => ({
+                                ...it,
+                                insumosAvulsos: it.insumosAvulsos.map((x) =>
+                                  x.id === ins.id ? { ...x, nome: e.target.value } : x,
+                                ),
+                              }))
+                            }
+                            className="h-6 w-full rounded border border-slate-200 px-1.5 text-xs outline-none focus:border-sky-700"
+                          />
                         </td>
-                        <td className="px-2.5 py-2 font-semibold tabular-nums">{row.nestingText}</td>
-                        <td className="px-2.5 py-2 tabular-nums" style={{ color: "var(--crm-text-muted)" }}>
-                          {Math.round(row.tempoMin)} min
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={ins.quantidade}
+                            onChange={(e) =>
+                              updateItem((it) => ({
+                                ...it,
+                                insumosAvulsos: it.insumosAvulsos.map((x) =>
+                                  x.id === ins.id
+                                    ? { ...x, quantidade: Math.max(0, parseFloat(e.target.value) || 0) }
+                                    : x,
+                                ),
+                              }))
+                            }
+                            className="h-6 w-full rounded border border-slate-200 px-1 text-right font-mono text-xs outline-none focus:border-sky-700"
+                          />
                         </td>
-                        {podeVerCustos && (
-                          <td className="px-3 py-2 text-right font-mono font-extrabold tabular-nums">
-                            {formatBRL(row.planCost ?? 0)}
-                          </td>
-                        )}
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            value={ins.custoUnitario}
+                            onChange={(e) =>
+                              updateItem((it) => ({
+                                ...it,
+                                insumosAvulsos: it.insumosAvulsos.map((x) =>
+                                  x.id === ins.id
+                                    ? {
+                                        ...x,
+                                        custoUnitario: Math.max(0, parseFloat(e.target.value) || 0),
+                                      }
+                                    : x,
+                                ),
+                              }))
+                            }
+                            className="h-6 w-full rounded border border-slate-200 px-1 text-right font-mono text-xs outline-none focus:border-sky-700"
+                          />
+                        </td>
+                        <td className="px-2 py-1 text-right font-mono font-semibold text-slate-900">
+                          {formatBRL(ins.quantidade * ins.custoUnitario)}
+                        </td>
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItem((it) => ({
+                                ...it,
+                                insumosAvulsos: it.insumosAvulsos.filter((x) => x.id !== ins.id),
+                              }))
+                            }
+                            className="font-bold text-slate-400 hover:text-red-600"
+                          >
+                            ×
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* RODAPÉ FIXO DE FECHAMENTO FINANCEIRO (espaçado e sem sobreposição) */}
-      <footer
-        className="sticky bottom-0 z-30 flex flex-col gap-3 rounded-t-2xl border-t-2 border-x px-5 py-3.5 shadow-xl backdrop-blur-md"
-        style={{
-          backgroundColor: "var(--crm-surface)",
-          borderColor: "var(--crm-accent)",
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-            {podeVerCustos && (
-              <>
-                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                  {t("Material:")} <strong>{formatBRL(calculado.custoMaterialTotal)}</strong>
-                </span>
-                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                  {t("Máquina + H/H:")} <strong>{formatBRL(calculado.custoMaquinaRkwTotal)}</strong>
-                </span>
-                <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                  {t("Acab. / Serv.:")} <strong>{formatBRL(calculado.custoAcabamentosTotal)}</strong>
-                </span>
-                {calculado.custoInstalacaoTotal > 0 && (
-                  <span className="rounded-lg px-2.5 py-1 font-semibold" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
-                    {t("Instalação:")} <strong>{formatBRL(calculado.custoInstalacaoTotal)}</strong>
-                  </span>
-                )}
-              </>
-            )}
-
-            <div
-              className="flex items-center gap-2 rounded-xl border px-3 py-1 font-bold"
-              style={{
-                backgroundColor: semaphoreColor.bg,
-                borderColor: semaphoreColor.dot,
-                color: semaphoreColor.text,
-              }}
-            >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: semaphoreColor.dot }} />
-              {podeVerCustos ? (
-                <>
-                  <span className="text-xs">{t("Margem (%):")}</span>
-                  <NumericInput
-                    min={-50}
-                    max={90}
-                    step={0.5}
-                    value={
-                      calculado.hasTotalManualOverride
-                        ? calculado.margemRealSobreVendaPct
-                        : calculado.margemConfiguradaPct
-                    }
-                    onValueChange={(val) =>
-                      onChangeDraft({
-                        ...draft,
-                        margemOverridePct: val,
-                        totalManualOverride: null,
-                      })
-                    }
-                    className="h-7 w-16 rounded-md border px-1.5 text-right text-xs font-extrabold outline-none"
-                    style={{
-                      backgroundColor: "var(--crm-surface)",
-                      borderColor: "var(--crm-border-strong)",
-                      color: "var(--crm-text)",
-                    }}
-                  />
-                  <span className="text-xs">{semaphoreColor.label}</span>
-                </>
-              ) : (
-                <span className="text-xs" data-testid="semaforo-margem-pill">
-                  {t("Semáforo")}: {semaphoreColor.label}
-                </span>
-              )}
-            </div>
-
-            {!podeVerCustos && calculatingServer && (
-              <span className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Atualizando valores...")}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-2.5" style={{ borderColor: "var(--crm-border)" }}>
-          <div className="flex flex-wrap items-center gap-4 tabular-nums">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Total")} ({draft.itens.length} {draft.itens.length === 1 ? t("item") : t("itens")})
-              </span>
-              {podeVerCustos && calculado.hasTotalManualOverride && (
                 <button
                   type="button"
-                  onClick={() => onChangeDraft({ ...draft, totalManualOverride: null })}
-                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold"
-                  style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
-                >
-                  <RotateCcw className="h-3 w-3" /> {t("Auto")}
-                </button>
-              )}
-              {podeVerCustos ? (
-                <NumericInput
-                  step={1}
-                  min={0}
-                  value={calculado.valorFinalComTaxas}
-                  onValueChange={(val) =>
-                    onChangeDraft({ ...draft, totalManualOverride: val })
+                  onClick={() =>
+                    updateItem((it) => ({
+                      ...it,
+                      insumosAvulsos: [
+                        ...it.insumosAvulsos,
+                        {
+                          id: `ins-${Date.now()}`,
+                          nome: "Insumo / Terceirizado",
+                          quantidade: 1,
+                          unidade: "un",
+                          custoUnitario: 0,
+                        },
+                      ],
+                    }))
                   }
-                  className="h-9 w-32 rounded-lg border px-2.5 text-right font-mono text-base font-extrabold outline-none"
-                  style={{
-                    backgroundColor: calculado.hasTotalManualOverride
-                      ? "var(--crm-amber-soft)"
-                      : "var(--crm-surface-muted)",
-                    borderColor: calculado.hasTotalManualOverride
-                      ? "var(--crm-amber)"
-                      : "var(--crm-border-strong)",
-                    color: calculado.hasTotalManualOverride
-                      ? "var(--crm-amber-fg)"
-                      : "var(--crm-accent)",
-                  }}
-                />
-              ) : (
-                <div
-                  className="font-mono text-lg font-extrabold"
-                  style={{ color: "var(--crm-accent)" }}
-                  data-testid="total-venda-somente-leitura"
+                  className="mt-2 inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  {formatBRL(calculado.valorFinalComTaxas)}
+                  <Plus className="h-3.5 w-3.5" />
+                  Adicionar material / terceirizado
+                </button>
+              </div>
+            )}
+
+            {/* ABA OBS / ENTREGA */}
+            {rightTab === "obs" && (
+              <div className="min-h-[168px] space-y-2.5 p-2.5">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Observações para a Proposta / WhatsApp
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.observacoesComerciais ?? ""}
+                    onChange={(e) =>
+                      onChangeDraft({ ...draft, observacoesComerciais: e.target.value })
+                    }
+                    className="w-full rounded-[3px] border border-slate-300 bg-white p-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                  />
                 </div>
-              )}
-            </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Observações Internas da Ordem de Serviço (O.S.)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draft.instrucoesTecnicasInternas ?? ""}
+                    onChange={(e) =>
+                      onChangeDraft({ ...draft, instrucoesTecnicasInternas: e.target.value })
+                    }
+                    className="w-full rounded-[3px] border border-slate-300 bg-white p-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                  />
+                </div>
+              </div>
+            )}
 
-            <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: "var(--crm-text-muted)" }}>
-              {podeVerCustos && (
-                <span>
-                  {t("Lucro:")} <strong style={{ color: "var(--crm-text)" }}>{formatBRL(calculado.lucroLiquidoReal)}</strong>
-                </span>
-              )}
-              <span>
-                {t("Unitário:")} <strong style={{ color: "var(--crm-text)" }}>{formatBRL(activeCalcItem?.valorUnitarioFinal ?? 0)}</strong>
+            {/* ABA MEMÓRIA COMPLETA */}
+            {rightTab === "mem" && (
+              <div className="min-h-[168px] p-2.5">
+                {podeVerCustos ? (
+                  <>
+                    <table className="w-full border-collapse border border-slate-200 text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
+                          <th className="px-2 py-1 text-left">
+                            Memória de Cálculo (Motor ContCorte / RKW)
+                          </th>
+                          <th className="w-28 px-2 py-1 text-right">Valor</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeItemCalc?.rkwRows.map((row, i) => (
+                          <tr key={i} className="border-b border-slate-100">
+                            <td className="px-2 py-1 text-slate-800">
+                              <span className="font-semibold">{row.componente}:</span>{" "}
+                              <span className="text-slate-500">{row.detalhe}</span>
+                            </td>
+                            <td className="px-2 py-1 text-right font-mono font-semibold text-slate-900">
+                              {formatBRL(row.custo)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="border-b border-slate-200 bg-slate-50 font-bold">
+                          <td className="px-2 py-1">Custo Total de Produção</td>
+                          <td className="px-2 py-1 text-right font-mono">
+                            {formatBRL(calc.custoTotal)}
+                          </td>
+                        </tr>
+                        <tr className="border-b border-slate-100">
+                          <td className="px-2 py-1 text-slate-700">
+                            Imposto ({formatNumberBR(calc.impostosAplicadosPct, 1)}%) + Comissão (
+                            {formatNumberBR(calc.comissaoAplicadaPct, 1)}%) + Financeiro (
+                            {formatNumberBR(calc.taxaPagamentoPct, 2)}%)
+                          </td>
+                          <td className="px-2 py-1 text-right font-mono text-slate-900">
+                            {formatBRL(
+                              (calc.valorFinalComTaxas *
+                                (calc.impostosAplicadosPct +
+                                  calc.comissaoAplicadaPct +
+                                  calc.taxaPagamentoPct)) /
+                                100,
+                            )}
+                          </td>
+                        </tr>
+                        <tr className="bg-sky-50 font-bold text-sky-800">
+                          <td className="px-2 py-1">
+                            Lucro Líquido Real (M.REAL {formatNumberBR(calc.margemRealSobreVendaPct, 2)}
+                            %)
+                          </td>
+                          <td className="px-2 py-1 text-right font-mono">
+                            {formatBRL(calc.lucroLiquidoReal)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={onOpenMemoria}
+                        className="text-[11px] font-semibold text-sky-700 underline"
+                      >
+                        Abrir relatório completo da memória
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Seu perfil não tem permissão para visualizar custos internos.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* ABA CV / METALON */}
+            {rightTab === "cv" && (() => {
+              const metalonCfg = activePlano.metalonConfig ?? {
+                enabled: false,
+                perfilLarguraMm: 20,
+                perfilAlturaMm: 20,
+                profundidadeCm: 0,
+                espacamentoVerticalMaxCm: 100,
+                montantesOverride: null,
+                custoPorBarra: 54,
+                pesoPorMetroKg: 1.03,
+                recuoPerimetralCm: 0,
+              };
+              const metalonRes = computarEstruturaMetalon(
+                activePlano.larguraCm,
+                activePlano.alturaCm,
+                activeItem.quantidade,
+                metalonCfg,
+              );
+              return (
+                <div className="min-h-[168px] p-2.5">
+                  <PainelEstruturaMetalon
+                    larguraCm={activePlano.larguraCm}
+                    alturaCm={activePlano.alturaCm}
+                    quantidade={activeItem.quantidade}
+                    config={metalonCfg}
+                    resultado={metalonRes}
+                    podeVerCustos={podeVerCustos}
+                    onChangeConfig={(patch) =>
+                      updatePlano(safePlanoIdx, (p) => ({
+                        ...p,
+                        metalonConfig: { ...metalonCfg, ...patch },
+                      }))
+                    }
+                  />
+                </div>
+              );
+            })()}
+
+            {/* RODAPÉ DIREITO: NESTING 2D + COMPARADOR DE MÁQUINAS */}
+            <div className="grid grid-cols-1 items-start gap-2.5 border-t border-slate-300 bg-slate-50 p-2.5 lg:grid-cols-[225px_1fr]">
+              <div className="relative rounded-[3px] border border-slate-300 bg-white p-1.5 text-center">
+                <button
+                  type="button"
+                  onClick={() => setNestingExpanded(true)}
+                  title="Ampliar visualizador de aproveitamento"
+                  className="absolute right-1.5 top-1.5 rounded border border-slate-200 bg-white p-0.5 text-slate-500 hover:border-sky-600 hover:text-sky-700"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                </button>
+                <MiniNestingSvg plano={activePlanoCalc} />
+              </div>
+
+              <div>
+                <div className="mb-1 text-[10.5px] font-bold uppercase text-slate-600">
+                  Comparador de Máquinas (clique para trocar IMPRES)
+                </div>
+                <table className="w-full border-collapse border border-slate-200 bg-white text-[11.5px]">
+                  <thead>
+                    <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
+                      <th className="w-20 px-1.5 py-1 text-left">CORTE</th>
+                      <th className="w-12 px-1.5 py-1 text-center">MONT</th>
+                      <th className="px-1.5 py-1 text-left">MÁQUINA (IMPRES)</th>
+                      <th className="w-20 px-1.5 py-1 text-right">CUSTO</th>
+                      <th className="w-20 px-1.5 py-1 text-right">DIF.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(activePlanoCalc?.comparadorMaquinas ?? []).map((row) => {
+                      const dif = row.planCost - baseCompCusto;
+                      const corteShort = row.formatLabel
+                        .replace(/^Formato \d+\s*\(/i, "")
+                        .replace(/\s*cm\)$/i, "")
+                        .replace(/\s*x\s*/i, "×");
+                      const montShort = row.nestingText.replace(/\s*pçs\/fl/i, "");
+                      return (
+                        <tr
+                          key={row.maquinaCodigo}
+                          onClick={() => handleChangeMachine(row.maquinaCodigo)}
+                          className={`cursor-pointer border-b border-slate-100 ${
+                            row.selected
+                              ? "bg-sky-50 font-bold text-slate-900"
+                              : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <td className="px-1.5 py-1 font-mono text-[11px]">{corteShort}</td>
+                          <td className="px-1.5 py-1 text-center font-mono text-[11px]">
+                            {montShort}
+                          </td>
+                          <td className="px-1.5 py-1">{row.machineName}</td>
+                          <td className="px-1.5 py-1 text-right font-mono">
+                            {podeVerCustos ? formatBRL(row.planCost) : "—"}
+                          </td>
+                          <td
+                            className={`px-1.5 py-1 text-right font-mono text-[11px] ${
+                              row.selected
+                                ? "text-slate-400"
+                                : dif < 0
+                                  ? "text-emerald-700"
+                                  : "text-red-700"
+                            }`}
+                          >
+                            {row.selected || !podeVerCustos
+                              ? "—"
+                              : `${dif < 0 ? "-" : "+"}${formatBRL(Math.abs(dif))}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* MODAL: PAINEL COMPLETO DE ACABAMENTOS */}
+      <PainelAcabamentosModal
+        open={acabPanelOpen}
+        onClose={() => setAcabPanelOpen(false)}
+        finishes={catalog.finishes}
+        machines={catalog.machines}
+        planos={activeItem.planos}
+        initialSearch={acabQuickSearch}
+        activePlanoId={activePlano.id}
+        onInclude={(novoAcab) => {
+          updateItem((it) => ({
+            ...it,
+            acabamentos: [...it.acabamentos, novoAcab],
+          }));
+          setAcabQuickSearch("");
+        }}
+      />
+
+      {/* MODAL: VISUALIZADOR AMPLIADO DO NESTING 2D */}
+      {nestingExpanded && activePlanoCalc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setNestingExpanded(false)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded border border-slate-300 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-900 px-4 py-2 text-white">
+              <span className="text-xs font-semibold">
+                Aproveitamento Técnico — {activePlano.nome}
               </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {podeVerCustos && (
               <button
                 type="button"
-                onClick={onOpenMemoria}
-                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
-                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                onClick={() => setNestingExpanded(false)}
+                className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
               >
-                <Eye className="h-3.5 w-3.5" />
-                <span>{t("Memória")}</span>
+                <X className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenPdf}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
-              style={{ borderColor: "var(--crm-accent)", color: "var(--crm-accent)" }}
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span>{t("Visualizar")}</span>
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => onSave(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-bold shadow-xs"
-              style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>{t("Gravar")}</span>
-            </button>
-            <button
-              type="button"
-              disabled={saving || generatingProposal}
-              onClick={onGenerateProposal}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold transition hover:opacity-85"
-              style={{ borderColor: "var(--crm-accent)", color: "var(--crm-accent)" }}
-            >
-              <FileCheck2 className="h-3.5 w-3.5" />
-              <span>{draft.proposalId ? t("Atualizar Proposta") : t("Gerar Proposta")}</span>
-            </button>
+            </div>
+            <div className="p-4">
+              <PainelVisualInterativo
+                input={activePlanoCalc.painelInput}
+                cutMode={activePlano.cutMode}
+                manualCutParts={activePlano.manualCutParts}
+                manualCutWCm={activePlano.manualCutWCm}
+                manualCutHCm={activePlano.manualCutHCm}
+                rotatedManual={activePlano.rotatedManual}
+                podeVerCustos={podeVerCustos}
+                onCutModeChange={(m) => updatePlano(safePlanoIdx, (p) => ({ ...p, cutMode: m }))}
+                onManualCutChange={(next) =>
+                  updatePlano(safePlanoIdx, (p) => ({
+                    ...p,
+                    cutMode: "manual",
+                    manualCutParts: next.parts ?? p.manualCutParts,
+                    manualCutWCm: next.wCm ?? p.manualCutWCm,
+                    manualCutHCm: next.hCm ?? p.manualCutHCm,
+                  }))
+                }
+                onToggleRotate90={() =>
+                  updatePlano(safePlanoIdx, (p) => ({ ...p, rotatedManual: !p.rotatedManual }))
+                }
+              />
+            </div>
           </div>
         </div>
-      </footer>
+      )}
     </div>
   );
 }

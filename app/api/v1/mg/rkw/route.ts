@@ -27,14 +27,25 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+const CondicaoPagamentoPatchSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  nome: z.string().trim().min(1).max(120),
+  forma_pagamento: z.string().trim().min(1).max(40),
+  parcelas: z.number().int().min(1).max(24).default(1),
+  taxa_fin_pct: z.number().finite().min(0).max(50),
+  padrao: z.boolean().optional(),
+});
+
 const ConfigFinanceiraPatchSchema = z.object({
   margem_lucro_padrao_pct: z.number().finite().min(0).max(95).optional(),
   margem_minima_alerta_pct: z.number().finite().min(0).max(95).optional(),
   impostos_padrao_pct: z.number().finite().min(0).max(60).optional(),
+  comissao_padrao_pct: z.number().finite().min(0).max(50).optional(),
   taxa_pix_pct: z.number().finite().min(0).max(30).optional(),
   taxa_dinheiro_pct: z.number().finite().min(0).max(30).optional(),
   taxa_debito_pct: z.number().finite().min(0).max(30).optional(),
   taxas_credito_parcelas_json: z.record(z.string(), z.number().finite().min(0).max(40)).optional(),
+  condicoes_pagamento_json: z.array(CondicaoPagamentoPatchSchema).max(30).optional(),
   custo_hora_homem_padrao: z.number().finite().min(0).max(5000).optional(),
   alerta_vencimento_dias: z.number().int().min(0).max(60).optional(),
 });
@@ -248,10 +259,12 @@ export async function POST(req: NextRequest): Promise<Response> {
           margem_lucro_padrao_pct: p.margem_lucro_padrao_pct,
           margem_minima_alerta_pct: p.margem_minima_alerta_pct,
           impostos_padrao_pct: p.impostos_padrao_pct,
+          comissao_padrao_pct: p.comissao_padrao_pct,
           taxa_pix_pct: p.taxa_pix_pct,
           taxa_dinheiro_pct: p.taxa_dinheiro_pct,
           taxa_debito_pct: p.taxa_debito_pct,
           taxas_credito_parcelas_json: creditMap,
+          condicoes_pagamento_json: p.condicoes_pagamento_json,
           custo_hora_homem_padrao: p.custo_hora_homem_padrao,
           alerta_vencimento_dias: p.alerta_vencimento_dias,
         });
