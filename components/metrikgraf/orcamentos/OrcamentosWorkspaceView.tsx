@@ -17,6 +17,10 @@ import { apiClient } from "@/lib/api/client";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import {
+  DEFAULT_ORCAMENTO_GERAL_CONFIG,
+  renderPropostaTemplate,
+} from "@/lib/metrikgraf/config-geral/defaults";
+import {
   calcularOrcamentoCompleto,
   type CalculatedOrcamentoResult,
   type CatalogoCalculo,
@@ -172,15 +176,32 @@ export function OrcamentosWorkspaceView({
   }, [fetchData, showInactive]);
 
   const handleCreateNew = () => {
-    const nextSeq = orcamentos.reduce((m, o) => Math.max(m, o.numeroSequencial), 1000) + 1;
+    const validSeqs = orcamentos
+      .map((o) => o.numeroSequencial)
+      .filter((n) => Number.isFinite(n) && n < 9000);
+    const nextSeq = validSeqs.reduce((m, n) => Math.max(m, n), 1000) + 1;
     const blank = createBlankOrcamento({
       nextNumeroSeq: nextSeq,
       cliente: null,
       produto: tiposOrcamento[0] ?? null,
       catalog,
     });
+    const orcCfg = configFinanceira.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
+    const prazoDias = blank.itens[0]?.prazoDiasUteis ?? 3;
+    const blankWithCfg: OrcamentoRecord = {
+      ...blank,
+      validadeDias: orcCfg.validade_padrao_dias || blank.validadeDias,
+      prazoEntregaTexto:
+        renderPropostaTemplate(orcCfg.prazo_padrao_texto || "", { prazoDiasUteis: prazoDias }) ||
+        blank.prazoEntregaTexto,
+      itens: blank.itens.map((it) => ({
+        ...it,
+        sangriaMm:
+          typeof orcCfg.sangria_padrao_mm === "number" ? orcCfg.sangria_padrao_mm : it.sangriaMm,
+      })),
+    };
     setLatestServerCalc(null);
-    setActiveDraft(blank);
+    setActiveDraft(blankWithCfg);
   };
 
   const handleDuplicate = (src: OrcamentoRecord) => {
@@ -610,6 +631,7 @@ export function OrcamentosWorkspaceView({
           orcamento={pdfPreviewTarget}
           calculado={pdfCalculated}
           empresa={tenantEmpresa}
+          configFinanceira={configFinanceira}
         />
       )}
 

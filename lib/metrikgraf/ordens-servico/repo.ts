@@ -7,6 +7,7 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assertOrgRecordExists, isUuid, RepoError } from "@/lib/metrikgraf/cadastros/repo";
+import { calcularDataEntregaDiasUteis } from "@/lib/metrikgraf/config-geral/defaults";
 import { executarBaixaEstoqueOs } from "@/lib/metrikgraf/estoque/baixaOs";
 import { encontrarEtapaDoFunilPorTipo } from "@/lib/metrikgraf/integracao/travasFunil";
 import type { OrcamentoRecord } from "@/lib/metrikgraf/orcamentos/defaults";
@@ -418,6 +419,13 @@ export async function criarOsManualOrg(
     }
   }
 
+  const configFin = await obterConfigFinanceiraOrg(supabase, orgId);
+  const osCfg = configFin.os_estoque_fin_config_json;
+  const prazoEntregaEfetivo =
+    payload.prazoEntrega && payload.prazoEntrega.trim().length >= 8
+      ? payload.prazoEntrega
+      : calcularDataEntregaDiasUteis(new Date(), 3, configFin.feriados_json ?? []);
+
   const year = new Date().getUTCFullYear();
   let insertedId: string | null = null;
   let codigoExibicao = formatCodigoOs(1, year);
@@ -457,7 +465,7 @@ export async function criarOsManualOrg(
         tipo_orcamento_nome: payload.tipoOrcamentoNome,
         quantidade: payload.quantidade,
         unidade_comercial: payload.unidadeComercial,
-        prazo_entrega: payload.prazoEntrega,
+        prazo_entrega: prazoEntregaEfetivo,
         modalidade_entrega: payload.modalidadeEntrega,
         local_entrega: payload.localEntrega ?? null,
         etapa_kanban: payload.etapaKanban,
@@ -522,7 +530,7 @@ export async function criarOsManualOrg(
           observacoes: `${pl.cores} • ${pl.formatoCorteLabel}`,
         }));
 
-  if (etapasToInsert.length > 0) {
+  if (osCfg?.gerar_etapas_auto_os !== false && etapasToInsert.length > 0) {
     await supabase.from("mg_os_etapas").insert(etapasToInsert);
   }
 
@@ -558,7 +566,7 @@ export async function criarOsManualOrg(
     })),
   ];
 
-  if (materiaisToInsert.length > 0) {
+  if (osCfg?.baixar_estoque_auto_os !== false && materiaisToInsert.length > 0) {
     await supabase.from("mg_os_materiais").insert(materiaisToInsert);
   }
 

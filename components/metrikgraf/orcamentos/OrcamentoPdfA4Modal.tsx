@@ -1,12 +1,21 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Printer, X } from "lucide-react";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
+import {
+  DEFAULT_ORCAMENTO_GERAL_CONFIG,
+  formatEmpresaEnderecoCompleto,
+  renderPropostaTemplate,
+} from "@/lib/metrikgraf/config-geral/defaults";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import type { CalculatedOrcamentoResult } from "@/lib/metrikgraf/orcamentos/calculator";
-import type { OrcamentoRecord, TenantEmpresaInfo } from "@/lib/metrikgraf/orcamentos/defaults";
+import type {
+  ConfigFinanceiraCompleta,
+  OrcamentoRecord,
+  TenantEmpresaInfo,
+} from "@/lib/metrikgraf/orcamentos/defaults";
 
 interface OrcamentoPdfA4ModalProps {
   open: boolean;
@@ -14,6 +23,7 @@ interface OrcamentoPdfA4ModalProps {
   orcamento: OrcamentoRecord;
   calculado: CalculatedOrcamentoResult;
   empresa: TenantEmpresaInfo;
+  configFinanceira?: ConfigFinanceiraCompleta;
 }
 
 export function OrcamentoPdfA4Modal({
@@ -22,9 +32,68 @@ export function OrcamentoPdfA4Modal({
   orcamento,
   calculado,
   empresa,
+  configFinanceira,
 }: OrcamentoPdfA4ModalProps) {
   const t = useT();
   const locale = useTagDeIdioma();
+  const orcConfig = configFinanceira?.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
+  const modelosProposta = useMemo(
+    () =>
+      orcConfig.modelos_proposta.length > 0
+        ? orcConfig.modelos_proposta
+        : DEFAULT_ORCAMENTO_GERAL_CONFIG.modelos_proposta,
+    [orcConfig.modelos_proposta],
+  );
+  const [selectedModeloId, setSelectedModeloId] = useState<string>(
+    orcConfig.modelo_proposta_padrao_id || modelosProposta[0]?.id || "proposta-1",
+  );
+
+  const modeloAtivo = useMemo(
+    () => modelosProposta.find((m) => m.id === selectedModeloId) ?? modelosProposta[0] ?? null,
+    [modelosProposta, selectedModeloId],
+  );
+
+  const empresaEfetiva = useMemo(() => {
+    const emp = configFinanceira?.empresa_grafica_json;
+    if (!emp || (!emp.nome_fantasia && !emp.razao_social && !emp.cnpj)) {
+      return {
+        nomeFantasia: empresa.nomeFantasia,
+        razaoSocial: empresa.razaoSocial,
+        enderecoCompleto: empresa.enderecoCompleto,
+        telefoneWhatsapp: empresa.telefoneWhatsapp,
+        cnpj: empresa.cnpj,
+        inscricaoEstadual: empresa.inscricaoEstadual,
+        inscricaoMunicipal: "",
+        email: "",
+        logoUrl: empresa.logoUrl,
+      };
+    }
+    const tel = [emp.telefone, emp.whatsapp].filter(Boolean).join(" / ");
+    return {
+      nomeFantasia: emp.nome_fantasia || emp.razao_social || empresa.nomeFantasia,
+      razaoSocial: emp.razao_social || empresa.razaoSocial,
+      enderecoCompleto: formatEmpresaEnderecoCompleto(emp) || empresa.enderecoCompleto,
+      telefoneWhatsapp: tel || empresa.telefoneWhatsapp,
+      cnpj: emp.cnpj || empresa.cnpj,
+      inscricaoEstadual: emp.inscricao_estadual || empresa.inscricaoEstadual,
+      inscricaoMunicipal: emp.inscricao_municipal || "",
+      email: emp.email || "",
+      logoUrl: emp.logo_url || empresa.logoUrl,
+    };
+  }, [configFinanceira?.empresa_grafica_json, empresa]);
+
+  const prazoDiasPrincipal = orcamento.itens[0]?.prazoDiasUteis ?? 3;
+  const templateVars = {
+    validadeDias: orcamento.validadeDias,
+    contatoNome: orcamento.cliente.solicitanteNome || orcamento.cliente.nomeRazao,
+    prazoDiasUteis: prazoDiasPrincipal,
+  };
+  const textoCabecalho = modeloAtivo?.cabecalho
+    ? renderPropostaTemplate(modeloAtivo.cabecalho, templateVars)
+    : "";
+  const textoRodape = modeloAtivo?.rodape
+    ? renderPropostaTemplate(modeloAtivo.rodape, templateVars)
+    : "";
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +138,26 @@ export function OrcamentoPdfA4Modal({
               {t("Layout comercial A4 com dados dinâmicos da empresa e assinatura do cliente")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {modelosProposta.length > 0 && (
+              <select
+                value={modeloAtivo?.id ?? ""}
+                onChange={(e) => setSelectedModeloId(e.target.value)}
+                aria-label="Modelo de Proposta"
+                className="h-8 rounded-lg border px-2 text-xs font-semibold outline-none"
+                style={{
+                  backgroundColor: "var(--crm-surface-muted)",
+                  borderColor: "var(--crm-border)",
+                  color: "var(--crm-text)",
+                }}
+              >
+                {modelosProposta.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={handlePrint}
@@ -96,18 +184,32 @@ export function OrcamentoPdfA4Modal({
           <div className="metrik-a4-print-root mx-auto min-h-[270mm] w-full max-w-[210mm] rounded-lg bg-white p-8 text-slate-900 shadow-md print:max-w-none print:rounded-none print:p-0 print:shadow-none">
             <div className="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-base font-extrabold text-white">
-                  MG
-                </div>
+                {empresaEfetiva.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={empresaEfetiva.logoUrl}
+                    alt={empresaEfetiva.nomeFantasia}
+                    className="h-12 w-12 shrink-0 rounded-lg object-contain"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-base font-extrabold text-white">
+                    {(empresaEfetiva.nomeFantasia || "CC").slice(0, 2).toUpperCase()}
+                  </div>
+                )}
                 <div>
                   <div className="text-sm font-extrabold uppercase tracking-tight text-slate-900">
-                    {empresa.nomeFantasia}
+                    {empresaEfetiva.nomeFantasia}
                   </div>
-                  <div className="mt-0.5 text-[10.5px] text-slate-600">{empresa.enderecoCompleto}</div>
+                  <div className="mt-0.5 text-[10.5px] text-slate-600">{empresaEfetiva.enderecoCompleto}</div>
                   <div className="mt-0.5 text-[10.5px] text-slate-600">
-                    {t("Tel / WhatsApp")}: <strong>{empresa.telefoneWhatsapp}</strong> • CNPJ:{" "}
-                    {empresa.cnpj} {empresa.inscricaoEstadual ? `• IE: ${empresa.inscricaoEstadual}` : ""}
+                    {t("Tel / WhatsApp")}: <strong>{empresaEfetiva.telefoneWhatsapp}</strong> • CNPJ:{" "}
+                    {empresaEfetiva.cnpj}
+                    {empresaEfetiva.inscricaoEstadual ? ` • IE: ${empresaEfetiva.inscricaoEstadual}` : ""}
+                    {empresaEfetiva.inscricaoMunicipal ? ` • IM: ${empresaEfetiva.inscricaoMunicipal}` : ""}
                   </div>
+                  {empresaEfetiva.email && (
+                    <div className="mt-0.5 text-[10px] text-slate-500">{empresaEfetiva.email}</div>
+                  )}
                 </div>
               </div>
 
@@ -174,6 +276,12 @@ export function OrcamentoPdfA4Modal({
                 )}
               </div>
             </div>
+
+            {textoCabecalho && (
+              <div className="mt-3 whitespace-pre-line text-[11px] text-slate-700">
+                {textoCabecalho}
+              </div>
+            )}
 
             <div className="mt-4 overflow-hidden rounded-lg border border-slate-300">
               <table className="w-full border-collapse text-left text-[11px]">
@@ -314,16 +422,22 @@ export function OrcamentoPdfA4Modal({
                 <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-900">
                   {t("OBSERVAÇÕES & CONDIÇÕES")}
                 </div>
-                <p>
-                  •{" "}
-                  {calculado.exigeEntrada
-                    ? t("Início da produção condicionado à aprovação final da arte e confirmação do pagamento da entrada/sinal.")
-                    : t("Início da produção condicionado à aprovação final da arte.")}
-                </p>
-                <p>
-                  • {t("Variação natural de cor de até 10% entre visualização RGB em tela e impressão CMYK.")}
-                </p>
-                <p>• {t("Prazo de entrega contado em dias úteis após liberação do arquivo final.")}</p>
+                {textoRodape ? (
+                  <div className="whitespace-pre-line text-[10.5px] text-slate-700">{textoRodape}</div>
+                ) : (
+                  <>
+                    <p>
+                      •{" "}
+                      {calculado.exigeEntrada
+                        ? t("Início da produção condicionado à aprovação final da arte e confirmação do pagamento da entrada/sinal.")
+                        : t("Início da produção condicionado à aprovação final da arte.")}
+                    </p>
+                    <p>
+                      • {t("Variação natural de cor de até 10% entre visualização RGB em tela e impressão CMYK.")}
+                    </p>
+                    <p>• {t("Prazo de entrega contado em dias úteis após liberação do arquivo final.")}</p>
+                  </>
+                )}
                 {orcamento.observacoesComerciais && (
                   <p className="mt-1 font-medium text-slate-800">
                     • {orcamento.observacoesComerciais}
@@ -335,7 +449,7 @@ export function OrcamentoPdfA4Modal({
             <div className="mt-10 flex items-end justify-between gap-8 border-t border-slate-200 pt-6 text-[10.5px] text-slate-600">
               <div>
                 <div className="font-bold text-slate-800">{t("Departamento Comercial")}</div>
-                <div>{t("WhatsApp p/ aprovação:")} {empresa.telefoneWhatsapp}</div>
+                <div>{t("WhatsApp p/ aprovação:")} {empresaEfetiva.telefoneWhatsapp}</div>
               </div>
 
               <div className="w-72 text-center">

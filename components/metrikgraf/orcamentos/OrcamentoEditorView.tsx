@@ -25,6 +25,11 @@ import {
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { apiClient } from "@/lib/api/client";
 import type { FinishRecord, MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import {
+  buildSubstrateProfileGroups,
+  findProfileForSubstrateCode,
+  type SubstrateVariationCandidate,
+} from "@/lib/metrikgraf/catalog/substrateVariations";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import {
   calcularVendaPorMargemReal,
@@ -106,6 +111,35 @@ function mapCondicaoToForma(forma: string): FormaPagamentoOrcamento {
   if (f.includes("cred")) return "CartaoCredito";
   if (f.includes("boleto") || f.includes("fatur")) return "BoletoPJ";
   return "Pix";
+}
+
+function sortVariationCandidates(
+  candidates: SubstrateVariationCandidate[],
+): SubstrateVariationCandidate[] {
+  return [...candidates].sort((a, b) => {
+    const aGram = a.substrate.gramatura_g || 0;
+    const bGram = b.substrate.gramatura_g || 0;
+    const aEsp = a.substrate.espessura_mm || 0;
+    const bEsp = b.substrate.espessura_mm || 0;
+    if (a.substrate.formato_tipo === "chapa" || (aGram === 0 && bGram === 0 && (aEsp > 0 || bEsp > 0))) {
+      if (aEsp !== bEsp) return aEsp - bEsp;
+    } else if (aGram !== bGram) {
+      return aGram - bGram;
+    }
+    if (a.substrate.largura_mm !== b.substrate.largura_mm) {
+      return a.substrate.largura_mm - b.substrate.largura_mm;
+    }
+    return a.especificacao.localeCompare(b.especificacao, "pt-BR", { numeric: true });
+  });
+}
+
+function formatVariationShortUnit(unit: string): string {
+  const u = (unit || "").toLowerCase();
+  if (u === "folha") return "fl";
+  if (u === "m2" || u === "m²") return "m²";
+  if (u === "chapa") return "ch";
+  if (u === "barra") return "br";
+  return u || "un";
 }
 
 function isGuilhotinaFinish(ac: OrcamentoAcabamentoDraft): boolean {
@@ -461,10 +495,18 @@ export function OrcamentoEditorView({
     [activeMachine],
   );
 
-  // Substratos ativos ordenados
+  // Substratos ativos ordenados + agrupados por Família/Material com variações de Gramatura/Espessura
   const activeSubstrates = useMemo(
     () => catalog.substrates.filter((s) => s.ativo !== false),
     [catalog.substrates],
+  );
+
+  const substrateProfileGroups = useMemo(
+    () =>
+      buildSubstrateProfileGroups(activeSubstrates).sort((a, b) =>
+        a.profileName.localeCompare(b.profileName, "pt-BR"),
+      ),
+    [activeSubstrates],
   );
 
   // Clientes filtrados no autocomplete
@@ -1086,27 +1128,55 @@ export function OrcamentoEditorView({
 
           {/* 3. Grade Horizontal de Planos (100% largura + botão '+' abaixo do Plano 01) */}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] table-fixed border-collapse">
+            <table className="w-full min-w-[960px] table-fixed border-collapse">
               <thead>
                 <tr className="border-b border-slate-300 bg-slate-200 text-[11px] font-bold text-slate-800">
-                  <th className="w-[44px] border-r border-slate-300 px-1.5 py-1.5 text-center">#</th>
-                  <th className="w-[18%] border-r border-slate-300 px-2 py-1.5 text-left">Plano</th>
-                  <th className="w-[14%] border-r border-slate-300 px-2 py-1.5 text-left">
+                  <th className="w-[40px] border-r border-slate-300 px-1.5 py-1.5 text-center">#</th>
+                  <th className="w-[15%] border-r border-slate-300 px-2 py-1.5 text-left">Plano</th>
+                  <th className="w-[13%] border-r border-slate-300 px-2 py-1.5 text-left">
                     L × A (cm)
                   </th>
-                  <th className="w-[8%] border-r border-slate-300 px-2 py-1.5 text-center">Mont.</th>
-                  <th className="w-[7%] border-r border-slate-300 px-2 py-1.5 text-center">Págs</th>
-                  <th className="w-[9%] border-r border-slate-300 px-2 py-1.5 text-left">Cor</th>
-                  <th className="border-r border-slate-300 px-2 py-1.5 text-left">
-                    Material (Substrato + Gramatura / Espessura)
+                  <th className="w-[6.5%] border-r border-slate-300 px-1.5 py-1.5 text-center">Mont.</th>
+                  <th className="w-[6%] border-r border-slate-300 px-1.5 py-1.5 text-center">Págs</th>
+                  <th className="w-[8%] border-r border-slate-300 px-2 py-1.5 text-left">Cor</th>
+                  <th className="w-[24%] border-r border-slate-300 px-2 py-1.5 text-left">
+                    Material (Substrato)
                   </th>
-                  <th className="w-[34px] px-1 py-1.5"></th>
+                  <th className="border-r border-slate-300 px-2 py-1.5 text-left">
+                    Gram. / Esp.
+                  </th>
+                  <th className="w-[32px] px-1 py-1.5"></th>
                 </tr>
               </thead>
               <tbody>
                 {activeItem.planos.map((pl, idx) => {
                   const isSel = idx === safePlanoIdx;
                   const plCalc = activeItemCalc?.planos[idx];
+                  const matchedProfile = findProfileForSubstrateCode(
+                    substrateProfileGroups,
+                    pl.substratoCodigo ?? plCalc?.substrate?.preset_origem_codigo ?? plCalc?.substrate?.id,
+                  );
+                  const activeGroup =
+                    (pl.substratoPerfilKey
+                      ? substrateProfileGroups.find((g) => g.profileKey === pl.substratoPerfilKey)
+                      : undefined) ??
+                    matchedProfile.group ??
+                    substrateProfileGroups[0] ??
+                    null;
+                  const sortedCandidates = activeGroup
+                    ? sortVariationCandidates(activeGroup.candidates)
+                    : [];
+                  const activeCandidate =
+                    (matchedProfile.candidate &&
+                    activeGroup?.candidates.some((c) => c.key === matchedProfile.candidate?.key)
+                      ? matchedProfile.candidate
+                      : null) ??
+                    (pl.substratoEspecificacao
+                      ? sortedCandidates.find((c) => c.especificacao === pl.substratoEspecificacao)
+                      : null) ??
+                    sortedCandidates[0] ??
+                    null;
+
                   return (
                     <tr
                       key={pl.id}
@@ -1207,17 +1277,21 @@ export function OrcamentoEditorView({
                       </td>
                       <td className="border-r border-slate-200 px-1 py-1">
                         <select
-                          value={plCalc?.substrate?.id ?? pl.substratoCodigo ?? ""}
+                          value={activeGroup?.profileKey ?? ""}
                           onChange={(e) => {
-                            const sub = activeSubstrates.find(
-                              (s) => s.id === e.target.value || s.preset_origem_codigo === e.target.value,
+                            const grp = substrateProfileGroups.find(
+                              (g) => g.profileKey === e.target.value,
                             );
-                            if (!sub) return;
+                            if (!grp) return;
+                            const firstCand = sortVariationCandidates(grp.candidates)[0];
+                            if (!firstCand) return;
                             updatePlano(idx, (p) => ({
                               ...p,
+                              substratoPerfilKey: grp.profileKey,
+                              substratoEspecificacao: firstCand.especificacao,
                               substratoFormatoModo: "especifico",
-                              substratoCodigo: sub.preset_origem_codigo || sub.id,
-                              substratoNome: sub.nome,
+                              substratoCodigo: firstCand.key,
+                              substratoNome: firstCand.substrate.nome,
                               custoUnitarioSubstratoOverride: null,
                               folhaMaeLarguraCmOverride: null,
                               folhaMaeAlturaCmOverride: null,
@@ -1227,15 +1301,41 @@ export function OrcamentoEditorView({
                           }}
                           className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
                         >
-                          {activeSubstrates.map((s) => {
-                            const dimLabel =
-                              s.formato_tipo === "bobina"
-                                ? `Bob. ${Math.round(s.largura_mm / 10)} cm`
-                                : `${Math.round(s.largura_mm / 10)}×${Math.round(s.altura_mm / 10)} cm`;
+                          {substrateProfileGroups.map((g) => (
+                            <option key={g.profileKey} value={g.profileKey}>
+                              {g.profileName}
+                              {g.candidates.length > 1 ? ` (${g.candidates.length})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="border-r border-slate-200 px-1 py-1">
+                        <select
+                          value={activeCandidate?.key ?? ""}
+                          onChange={(e) => {
+                            const cand = sortedCandidates.find((c) => c.key === e.target.value);
+                            if (!cand || !activeGroup) return;
+                            updatePlano(idx, (p) => ({
+                              ...p,
+                              substratoPerfilKey: activeGroup.profileKey,
+                              substratoEspecificacao: cand.especificacao,
+                              substratoFormatoModo: "especifico",
+                              substratoCodigo: cand.key,
+                              substratoNome: cand.substrate.nome,
+                              custoUnitarioSubstratoOverride: null,
+                              folhaMaeLarguraCmOverride: null,
+                              folhaMaeAlturaCmOverride: null,
+                              cutMode: "auto",
+                              montagemManualOverride: null,
+                            }));
+                          }}
+                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 font-mono text-[11.5px] font-semibold text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                        >
+                          {sortedCandidates.map((cand) => {
+                            const unit = formatVariationShortUnit(cand.substrate.unidade_consumo);
                             return (
-                              <option key={s.id} value={s.id}>
-                                {s.nome} — {dimLabel} ({formatBRL(s.custo_unitario)}/
-                                {s.unidade_consumo})
+                              <option key={cand.key} value={cand.key}>
+                                {cand.especificacao} — {formatBRL(cand.substrate.custo_unitario)}/{unit}
                               </option>
                             );
                           })}
@@ -1272,7 +1372,7 @@ export function OrcamentoEditorView({
                       +
                     </button>
                   </td>
-                  <td colSpan={7} className="px-2 py-1">
+                  <td colSpan={8} className="px-2 py-1">
                     <button
                       type="button"
                       onClick={handleAddPlano}
@@ -1618,6 +1718,14 @@ export function OrcamentoEditorView({
                       {formatBRL(calc.lucroLiquidoReal)}
                     </strong>
                   </span>
+                  {(activePlanoCalc?.lombadaMm ?? 0) > 0 && (
+                    <span>
+                      Lombada:{" "}
+                      <strong className="font-mono text-slate-900">
+                        {formatNumberBR(activePlanoCalc?.lombadaMm ?? 0, 1, 2)} mm
+                      </strong>
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1628,6 +1736,77 @@ export function OrcamentoEditorView({
                 </button>
               </div>
             )}
+
+            {/* ALERTAS TÉCNICOS (GRAMATURA, ESPESSURA, SOLDA, PREÇO VENCIDO, VALOR MÍNIMO) */}
+            {(() => {
+              const activeTipo = tiposOrcamento.find((t) => t.id === activeItem.tipoOrcamentoId);
+              const alerts: string[] = [...(activePlanoCalc?.alertasTecnicos ?? [])];
+              const valorMinOrc = configFinanceira.orcamento_config_json?.valor_minimo_orcamento ?? 0;
+              const valorMinTipo = activeTipo?.valor_minimo_item ?? 0;
+              const minAplicavel = Math.max(valorMinOrc, valorMinTipo);
+              if (minAplicavel > 0 && calc.valorFinalComTaxas < minAplicavel) {
+                alerts.push(
+                  `Valor final (${formatBRL(calc.valorFinalComTaxas)}) abaixo do mínimo configurado (${formatBRL(minAplicavel)})`,
+                );
+              }
+              const tiers = activeTipo?.tabela_precos_qtd ?? [];
+              return (
+                <>
+                  {alerts.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                      <div>
+                        {alerts.map((msg, i) => (
+                          <div key={i} className="font-medium">
+                            ⚠ {msg}
+                          </div>
+                        ))}
+                      </div>
+                      {minAplicavel > 0 && calc.valorFinalComTaxas < minAplicavel && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeDraft({ ...draft, totalManualOverride: round(minAplicavel, 2) })
+                          }
+                          className="rounded border border-amber-700 bg-white px-2 py-0.5 text-[10.5px] font-bold text-amber-900 hover:bg-amber-100"
+                        >
+                          Aplicar mínimo ({formatBRL(minAplicavel)})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {tiers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10.5px]">
+                      <span className="font-bold uppercase tracking-wider text-slate-500">
+                        Tabela:
+                      </span>
+                      {tiers.map((tier, ti) => (
+                        <button
+                          key={ti}
+                          type="button"
+                          onClick={() => {
+                            const nextItens = draft.itens.map((it, idx) =>
+                              idx === safeItemIdx ? { ...it, quantidade: tier.quantidade } : it,
+                            );
+                            onChangeDraft({
+                              ...draft,
+                              itens: nextItens,
+                              totalManualOverride: round(tier.preco_total, 2),
+                            });
+                          }}
+                          className={`rounded border px-2 py-0.5 font-mono font-semibold ${
+                            activeItem.quantidade === tier.quantidade
+                              ? "border-sky-700 bg-sky-50 text-sky-900"
+                              : "border-slate-300 bg-white text-slate-700 hover:border-sky-600"
+                          }`}
+                        >
+                          {tier.quantidade} → {formatBRL(tier.preco_total)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* BLOCO DE PREÇO + COEFICIENTES (100% EDITÁVEL E BIDIRECIONAL) */}
             <div className="grid grid-cols-1 gap-2 bg-slate-50 p-2.5 sm:grid-cols-[175px_1fr]">

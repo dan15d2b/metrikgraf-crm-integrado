@@ -31,6 +31,7 @@ import {
   MaquinaRkwModal,
 } from "@/components/metrikgraf/rkw/RkwModals";
 import { RkwFuncionariosImobilizadoPanel } from "@/components/metrikgraf/rkw/RkwFuncionariosImobilizadoPanel";
+import { RkwSimuladorPanel } from "@/components/metrikgraf/rkw/RkwSimuladorPanel";
 import { CountUp, PillNav, SpotlightCard } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
@@ -47,6 +48,12 @@ import {
   type RkwMaquinaRecord,
   type RkwVersaoRecord,
 } from "@/lib/metrikgraf/rkw/defaults";
+import {
+  calcularCenariosCentro,
+  DEFAULT_RKW_CENARIOS,
+  type RkwCenarioId,
+  type RkwCenariosConfig,
+} from "@/lib/metrikgraf/rkw/simulador";
 import {
   CentroCustoRkwSchema,
   CRITERIOS_RATEIO_RKW,
@@ -118,6 +125,8 @@ export function RkwWorkspaceView() {
   const [maquinaModal, setMaquinaModal] = useState<RkwMaquinaRecord | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [formulasOpen, setFormulasOpen] = useState(false);
+  const [rkwCenarios, setRkwCenarios] = useState<RkwCenariosConfig>(DEFAULT_RKW_CENARIOS);
+  const [applyingSim, setApplyingSim] = useState(false);
 
   const applyServerData = useCallback((data: RkwServerData) => {
     setLoadError(null);
@@ -421,6 +430,44 @@ export function RkwWorkspaceView() {
     }
   };
 
+  const handleApplySimulacaoCentros = async (centrosAlterados: RkwCentroRecord[]) => {
+    if (centrosAlterados.length === 0) return;
+    setApplyingSim(true);
+    try {
+      for (const cc of centrosAlterados) {
+        const parsed = CentroCustoRkwSchema.parse({
+          codigo: cc.codigo,
+          nome: cc.nome,
+          tipo_centro: cc.tipo_centro,
+          horas_disponiveis_mes: cc.horas_disponiveis_mes,
+          eficiencia_operacional_pct: cc.eficiencia_operacional_pct,
+          area_m2: cc.area_m2,
+          consumo_kwh_instalado: cc.consumo_kwh_instalado,
+          numero_funcionarios: cc.numero_funcionarios,
+          peso_rateio_indireto: cc.peso_rateio_indireto,
+          ativo: cc.ativo,
+        });
+        await apiClient.post("/api/v1/mg/rkw", {
+          action: "save_centro",
+          id: cc.id,
+          payload: parsed,
+        });
+      }
+      await apiClient.post("/api/v1/mg/rkw", {
+        action: "reprocessar",
+        payload: { observacao: "Aplicação do Simulador RKW (RKW-CCSim)" },
+      });
+      await loadRkw();
+      toast.success(
+        `Simulação aplicada a ${centrosAlterados.length} centro(s) de custo e Mapa RKW reprocessado.`,
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, "Erro ao aplicar simulação RKW."));
+    } finally {
+      setApplyingSim(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-[1520px] space-y-5">
       <div
@@ -620,6 +667,67 @@ export function RkwWorkspaceView() {
               </button>
             </div>
 
+            <div
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px]"
+              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-muted)" }}>
+                  Cenários RKW:
+                </span>
+                <label className="inline-flex items-center gap-1 font-semibold">
+                  <span>MS1</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rkwCenarios.ms1_pct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setRkwCenarios((p) => ({ ...p, ms1_pct: Number.isFinite(v) ? v : 0 }));
+                    }}
+                    className="h-6 w-14 rounded border px-1 text-right font-mono text-xs font-bold outline-none"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                  />
+                  <span>%</span>
+                </label>
+                <label className="inline-flex items-center gap-1 font-semibold">
+                  <span>MS2</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rkwCenarios.ms2_pct}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setRkwCenarios((p) => ({ ...p, ms2_pct: Number.isFinite(v) ? v : 0 }));
+                    }}
+                    className="h-6 w-14 rounded border px-1 text-right font-mono text-xs font-bold outline-none"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                  />
+                  <span>%</span>
+                </label>
+              </div>
+              <div className="flex items-center gap-1">
+                {(["real", "ms1", "ms2"] as RkwCenarioId[]).map((cid) => (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => setRkwCenarios((p) => ({ ...p, cenario_ativo: cid }))}
+                    className="rounded border px-2 py-0.5 font-mono text-[10.5px] font-bold uppercase"
+                    style={{
+                      backgroundColor:
+                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent)" : "var(--crm-surface)",
+                      borderColor:
+                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent)" : "var(--crm-border)",
+                      color:
+                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent-fg)" : "var(--crm-text)",
+                    }}
+                  >
+                    {cid}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -632,13 +740,15 @@ export function RkwWorkspaceView() {
                     <th className="px-2 py-2 text-right">{t("Horas/Mês")}</th>
                     <th className="px-2 py-2 text-right">{t("Direto (R$)")}</th>
                     <th className="px-2 py-2 text-right">{t("Rateio (R$)")}</th>
-                    <th className="py-2 pl-2 text-right">{t("Custo/Hora")}</th>
+                    <th className="px-2 py-2 text-right">{t("R$/h Real")}</th>
+                    <th className="px-2 py-2 text-right">MS1 ({rkwCenarios.ms1_pct >= 0 ? "+" : ""}{rkwCenarios.ms1_pct}%)</th>
+                    <th className="py-2 pl-2 text-right">MS2 ({rkwCenarios.ms2_pct >= 0 ? "+" : ""}{rkwCenarios.ms2_pct}%)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {resultado.centros.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                      <td colSpan={8} className="py-8 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                         {t("Nenhum centro de custo cadastrado. Clique em Novo Centro ou importe o modelo base.")}
                       </td>
                     </tr>
@@ -646,6 +756,7 @@ export function RkwWorkspaceView() {
                     resultado.centros.map((c) => {
                       const raw = centroById.get(c.id);
                       const isAux = c.tipoCentro === "auxiliar_rateio";
+                      const cen = calcularCenariosCentro(c.custoHoraBaseSetor, rkwCenarios);
                       return (
                         <tr
                           key={c.id}
@@ -680,8 +791,26 @@ export function RkwWorkspaceView() {
                           >
                             {formatNumberBR(c.custoIndiretoRateado, 2, 2)}
                           </td>
-                          <td className="py-2.5 pl-2 text-right font-mono font-extrabold tabular-nums whitespace-nowrap">
-                            {isAux ? formatBRL(0) : formatBRL(c.custoHoraBaseSetor)}
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                              rkwCenarios.cenario_ativo === "real" ? "font-extrabold" : "text-slate-600"
+                            }`}
+                          >
+                            {isAux ? formatBRL(0) : formatBRL(cen.real)}
+                          </td>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                              rkwCenarios.cenario_ativo === "ms1" ? "font-extrabold text-sky-700" : "text-slate-500"
+                            }`}
+                          >
+                            {isAux ? "—" : formatBRL(cen.ms1)}
+                          </td>
+                          <td
+                            className={`py-2.5 pl-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                              rkwCenarios.cenario_ativo === "ms2" ? "font-extrabold text-emerald-700" : "text-slate-500"
+                            }`}
+                          >
+                            {isAux ? "—" : formatBRL(cen.ms2)}
                           </td>
                         </tr>
                       );
@@ -1236,6 +1365,14 @@ export function RkwWorkspaceView() {
           </div>
         </div>
       </section>
+
+      <RkwSimuladorPanel
+        centros={centros}
+        despesas={despesas}
+        maquinas={maquinas}
+        applying={applyingSim}
+        onApplyCentros={handleApplySimulacaoCentros}
+      />
 
       <RkwFuncionariosImobilizadoPanel centros={centros} />
 

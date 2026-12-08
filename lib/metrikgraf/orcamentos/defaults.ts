@@ -1,4 +1,10 @@
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import type {
+  EmpresaGraficaConfig,
+  FeriadoConfig,
+  OrcamentoGeralConfig,
+  OsEstoqueFinConfig,
+} from "@/lib/metrikgraf/config-geral/defaults";
 import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
@@ -49,6 +55,10 @@ export interface ConfigFinanceiraCompleta extends ConfigFinanceiraResumo {
   custo_hora_homem_padrao: number;
   comissao_padrao_pct?: number;
   condicoes_pagamento_json?: CondicaoPagamentoConfig[];
+  empresa_grafica_json?: EmpresaGraficaConfig;
+  orcamento_config_json?: OrcamentoGeralConfig;
+  feriados_json?: FeriadoConfig[];
+  os_estoque_fin_config_json?: OsEstoqueFinConfig;
 }
 
 export interface OrcamentoRecord extends OrcamentoPayload {
@@ -421,17 +431,19 @@ export function createOrcamentoItemFromProduto(
 
   const plano = createBlankPlanoOrcamento({
     nome: planoTpl?.nome || `Plano #${ordem}`,
-    substratoPerfilKey: profileMatch.group?.profileKey ?? null,
-    substratoEspecificacao: profileMatch.candidate?.especificacao ?? null,
-    substratoFormatoModo: "auto_melhor",
-    substratoCodigo: subCodeResolved,
+    substratoPerfilKey: planoTpl?.substrato_perfil_key ?? profileMatch.group?.profileKey ?? null,
+    substratoEspecificacao:
+      planoTpl?.substrato_especificacao ?? profileMatch.candidate?.especificacao ?? null,
+    substratoFormatoModo: planoTpl?.substrato_codigo?.includes("::") ? "especifico" : "auto_melhor",
+    substratoCodigo: planoTpl?.substrato_codigo ?? subCodeResolved,
     substratoNome: subMatch?.nome ?? planoTpl?.substrato_nome ?? null,
     maquinaCodigo: maqMatch ? maqMatch.preset_origem_codigo || maqMatch.id : (planoTpl?.maquina_codigo ?? null),
     maquinaNome: maqMatch?.nome ?? planoTpl?.maquina_nome ?? null,
+    densidadeModoId: planoTpl?.densidade_modo_id ?? null,
     larguraCm: defaultLargura,
     alturaCm: defaultAltura,
-    paginasOuVias: isEditorial ? 64 : 1,
-    ehPaginado: Boolean(produto?.exige_paginas || isEditorial),
+    paginasOuVias: planoTpl?.paginas ?? (isEditorial ? 64 : 1),
+    ehPaginado: Boolean(produto?.exige_paginas || isEditorial || (planoTpl?.paginas ?? 1) > 1),
     cores: planoTpl?.cores || "4x4",
     bannerConfig: isBanner
       ? {
@@ -566,6 +578,34 @@ export function createOrcamentoItemFromProduto(
 
   const hasInstFinish = acabamentos.some((a) => a.categoria === "instalacao_cv");
 
+  const extraPlanos: OrcamentoPlanoDraft[] = (produto?.planos_padrao_json ?? [])
+    .slice(1)
+    .map((extraTpl, eIdx) => {
+      const eSubMatch = findProfileForSubstrateCode(subGroups, extraTpl.substrato_codigo);
+      const eMaq = extraTpl.maquina_codigo
+        ? catalog.machines.find(
+            (m) => m.preset_origem_codigo === extraTpl.maquina_codigo || m.id === extraTpl.maquina_codigo,
+          )
+        : undefined;
+      return createBlankPlanoOrcamento({
+        nome: extraTpl.nome || `Plano #${eIdx + 2}`,
+        substratoPerfilKey: extraTpl.substrato_perfil_key ?? eSubMatch.group?.profileKey ?? null,
+        substratoEspecificacao:
+          extraTpl.substrato_especificacao ?? eSubMatch.candidate?.especificacao ?? null,
+        substratoFormatoModo: extraTpl.substrato_codigo?.includes("::") ? "especifico" : "auto_melhor",
+        substratoCodigo: extraTpl.substrato_codigo ?? eSubMatch.candidate?.key ?? null,
+        substratoNome: extraTpl.substrato_nome ?? eSubMatch.candidate?.substrate.nome ?? null,
+        maquinaCodigo: eMaq ? eMaq.preset_origem_codigo || eMaq.id : (extraTpl.maquina_codigo ?? null),
+        maquinaNome: eMaq?.nome ?? extraTpl.maquina_nome ?? null,
+        densidadeModoId: extraTpl.densidade_modo_id ?? null,
+        larguraCm: Math.max(0.5, Math.round((extraTpl.largura_mm / 10) * 100) / 100),
+        alturaCm: Math.max(0.5, Math.round((extraTpl.altura_mm / 10) * 100) / 100),
+        paginasOuVias: extraTpl.paginas ?? 1,
+        ehPaginado: (extraTpl.paginas ?? 1) > 1,
+        cores: extraTpl.cores || "4x0",
+      });
+    });
+
   return {
     id: `itm-${Date.now()}-${ordem}-${Math.random().toString(36).slice(2, 5)}`,
     tipoOrcamentoId: produto?.id ?? null,
@@ -577,13 +617,14 @@ export function createOrcamentoItemFromProduto(
         : planoTpl?.aplicacao === "comunicacao_visual"
           ? 2
           : 1000,
-    unidadeComercial: planoTpl?.aplicacao === "fachada" ? "Conj" : "Un",
+    unidadeComercial:
+      produto?.unidade_padrao || (planoTpl?.aplicacao === "fachada" ? "Conj" : "Un"),
     prazoDiasUteis: planoTpl?.aplicacao === "fachada" ? 10 : 4,
     sangriaMm: produto?.sangria_padrao_mm ?? 3,
     travaFibra: produto?.trava_fibra ?? false,
     margemTipoPct: produto?.margem_padrao_pct ?? null,
     impostosTipoPct: produto?.impostos_padrao_pct ?? null,
-    planos: [plano],
+    planos: [plano, ...extraPlanos],
     acabamentos,
     insumosAvulsos: [],
     instalacao: {
@@ -604,7 +645,7 @@ export function createOrcamentoItemFromProduto(
     },
     observacoesComerciais:
       "Prazo contado em dias úteis após aprovação final da arte e confirmação do sinal.",
-    instrucoesTecnicasInternas: planoTpl?.observacoes || "",
+    instrucoesTecnicasInternas: produto?.observacao_padrao_os || planoTpl?.observacoes || "",
   };
 }
 

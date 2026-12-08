@@ -100,6 +100,7 @@ export interface PlanoComparadorMaquinaRow {
   custoHoraRkw: number;
   selected: boolean;
   badge?: "Menor Custo" | "Mais Rápida";
+  incompativelMotivo?: string;
 }
 
 export interface CalculatedPlanoResult {
@@ -126,6 +127,8 @@ export interface CalculatedPlanoResult {
   linhas?: number;
   aparaPct?: number;
   pesoEstimadoKg?: number;
+  lombadaMm?: number;
+  alertasTecnicos?: string[];
   densidadeModoId?: string | null;
   densidadeModoLabel?: string | null;
   densidadeCustoUnitario?: number;
@@ -346,6 +349,160 @@ function findSubstrate(substrates: SubstrateRecord[], codigo: string | null): Su
     if (exact) return exact;
   }
   return substrates.find((s) => s.ativo) ?? FALLBACK_SUBSTRATE;
+}
+
+interface PlanoTechnicalRules {
+  quebraExtraMaterialPct: number;
+  acrescimoTempoPct: number;
+  multiplicadorTinta: number;
+  tempoMinimoMin: number;
+  fracaoTempoMin: number;
+  valorMinimoProducao: number;
+  precoFixoAcerto: number;
+  lombadaMm: number;
+  alertasTecnicos: string[];
+  incompativelMotivo?: string;
+}
+
+export function evaluatePlanoTechnicalRules(
+  substrate: SubstrateRecord,
+  machine: MachineRecord,
+  plano: OrcamentoPlanoDraft,
+): PlanoTechnicalRules {
+  const regras = (substrate.regras_calculo_json ?? {}) as Record<string, unknown>;
+  const params = (machine.parametros_especificos_json ?? {}) as Record<string, unknown>;
+
+  const quebraExtraMaterialPct = Math.max(0, Number(regras.pacqueb ?? 0) || 0);
+  const acrescimoTempoPct =
+    Math.max(0, Number(regras.atmpac ?? 0) || 0) +
+    Math.max(0, Number(params.pacrtp ?? 0) || 0);
+  const tintRaw = Number(regras.tintmult ?? 1);
+  const multiplicadorTinta = Number.isFinite(tintRaw) && tintRaw > 0 ? tintRaw : 1;
+  const tempoMinimoMin = Math.max(0, Number(params.tmin ?? 0) || 0);
+  const fracaoTempoMin = Math.max(0, Number(params.fracao ?? 0) || 0);
+  const valorMinimoProducao = Math.max(0, Number(params.prmin ?? 0) || 0);
+  const precoFixoAcerto = Math.max(0, Number(params.prac ?? 0) || 0);
+
+  // Cálculo de lombada (livros/apostilas/revistas com > 1 página)
+  let lombadaMm = 0;
+  if (substrate.formato_tipo === "folha" && plano.paginasOuVias > 1) {
+    const isDuplex =
+      plano.cores.endsWith("4") ||
+      plano.cores.endsWith("1") ||
+      plano.cores.includes("x4") ||
+      plano.cores.includes("x1");
+    const folhasUnidade = isDuplex ? Math.ceil(plano.paginasOuVias / 2) : plano.paginasOuVias;
+    const espFolhaMm =
+      Number(regras.clomb_mm_folha ?? 0) > 0
+        ? Number(regras.clomb_mm_folha)
+        : substrate.espessura_mm > 0
+          ? substrate.espessura_mm
+          : substrate.gramatura_g > 0
+            ? (substrate.gramatura_g / (Number(regras.constante_lombada ?? 42600) || 42600)) * 35
+            : 0;
+    if (espFolhaMm > 0) {
+      lombadaMm = round(folhasUnidade * espFolhaMm, 2);
+    }
+  }
+
+  const alertasTecnicos: string[] = [];
+  let incompativelMotivo: string | undefined;
+
+  const checMaq = params.checmed !== false;
+  const checGramSub = regras.checgr !== false;
+  const grmin = Math.max(0, Number(params.grmin ?? 0) || 0);
+  const grmax = Math.max(0, Number(params.grmax ?? 0) || 0);
+  const altmax = Math.max(0, Number(params.altmax ?? 0) || 0);
+
+  if (checMaq && checGramSub && substrate.gramatura_g > 0) {
+    if (grmin > 0 && substrate.gramatura_g < grmin) {
+      const msg = `Gramatura ${substrate.gramatura_g}g abaixo do mínimo da máquina (${grmin}g)`;
+      alertasTecnicos.push(msg);
+      incompativelMotivo = incompativelMotivo ?? msg;
+    }
+    if (grmax > 0 && substrate.gramatura_g > grmax) {
+      const msg = `Gramatura ${substrate.gramatura_g}g acima do máximo da máquina (${grmax}g)`;
+      alertasTecnicos.push(msg);
+      incompativelMotivo = incompativelMotivo ?? msg;
+    }
+  }
+
+  if (checMaq && altmax > 0 && substrate.espessura_mm > altmax) {
+    const msg = `Espessura ${substrate.espessura_mm}mm excede o máximo da máquina (${altmax}mm)`;
+    alertasTecnicos.push(msg);
+    incompativelMotivo = incompativelMotivo ?? msg;
+  }
+
+  if (substrate.formato_tipo === "bobina") {
+    const bocaCm = Math.min(
+      Math.max(10, substrate.largura_mm / 10),
+      Math.max(10, machine.formato_max_w_mm / 10),
+    );
+    const menorLadoPeca = Math.min(plano.larguraCm, plano.alturaCm);
+    if (menorLadoPeca > bocaCm) {
+      if (regras.permite_soldar_digital === false) {
+        const msg = `Peça (${menorLadoPeca}cm) excede boca (${bocaCm}cm) e substrato não permite solda`;
+        alertasTecnicos.push(msg);
+        incompativelMotivo = incompativelMotivo ?? msg;
+      } else {
+        alertasTecnicos.push(
+          `Peça (${menorLadoPeca}cm) excede boca (${bocaCm}cm) — requer solda/emenda de faixas`,
+        );
+      }
+    }
+  }
+
+  if (typeof regras.dtvalpr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(regras.dtvalpr)) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (regras.dtvalpr < todayIso) {
+      const brDate = regras.dtvalpr.split("-").reverse().join("/");
+      alertasTecnicos.push(`Preço do substrato vencido em ${brDate}`);
+    }
+  }
+
+  return {
+    quebraExtraMaterialPct,
+    acrescimoTempoPct,
+    multiplicadorTinta,
+    tempoMinimoMin,
+    fracaoTempoMin,
+    valorMinimoProducao,
+    precoFixoAcerto,
+    lombadaMm,
+    alertasTecnicos,
+    incompativelMotivo,
+  };
+}
+
+function applyMachineBillingRules(
+  baseHoras: number,
+  baseCustoRkw: number,
+  custoHoraRkw: number,
+  rules: PlanoTechnicalRules,
+): { horas: number; custoMaquinaRkw: number } {
+  const hasAnyRule =
+    rules.acrescimoTempoPct > 0 ||
+    rules.tempoMinimoMin > 0 ||
+    rules.fracaoTempoMin > 0 ||
+    rules.precoFixoAcerto > 0 ||
+    rules.valorMinimoProducao > 0;
+  if (!hasAnyRule) {
+    return { horas: baseHoras, custoMaquinaRkw: baseCustoRkw };
+  }
+
+  let minutos = baseHoras * 60 * (1 + rules.acrescimoTempoPct / 100);
+  if (rules.tempoMinimoMin > 0 && minutos < rules.tempoMinimoMin) {
+    minutos = rules.tempoMinimoMin;
+  }
+  if (rules.fracaoTempoMin > 0 && minutos > 0) {
+    minutos = Math.ceil(minutos / rules.fracaoTempoMin) * rules.fracaoTempoMin;
+  }
+  const horas = round(minutos / 60, 4);
+  let custoMaquinaRkw = round(horas * custoHoraRkw + rules.precoFixoAcerto, 2);
+  if (rules.valorMinimoProducao > 0 && custoMaquinaRkw < rules.valorMinimoProducao) {
+    custoMaquinaRkw = round(rules.valorMinimoProducao, 2);
+  }
+  return { horas, custoMaquinaRkw };
 }
 
 function isMachineCompatibleWithSubstrate(m: MachineRecord, s: SubstrateRecord): boolean {
@@ -995,6 +1152,8 @@ function evaluateSingleMachineOnPlano(params: {
     };
   }
 
+  const techRules = evaluatePlanoTechnicalRules(substrate, machine, plano);
+
   if (substrate.formato_tipo === "bobina") {
     const bobRes = calcularNestingBobina({
       larguraPecaCm: plano.larguraCm,
@@ -1006,24 +1165,35 @@ function evaluateSingleMachineOnPlano(params: {
         Math.max(30, machine.formato_max_w_mm / 10)
       ),
       margemLateralMm: machine.margem_lateral_mm || 10,
-      sobreposicaoEmendaMm: 20,
+      sobreposicaoEmendaMm: Math.max(10, Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) * 10),
       perdaInicialMetros: 0.5,
     });
 
-    const m2Totais = bobRes.metrosQuadradosTotais;
+    const m2Base = bobRes.metrosQuadradosTotais;
+    const m2Totais =
+      techRules.quebraExtraMaterialPct > 0
+        ? round(m2Base * (1 + techRules.quebraExtraMaterialPct / 100), 3)
+        : m2Base;
     const custoSubstrato = round(m2Totais * params.custoUnitarioSub, 2);
     const velM2Hora = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
     const horasCalc = round(speedCfg.tempoAcertoMin / 60 + m2Totais / velM2Hora, 4);
-    const horasAplic =
+    const horasBrutas =
       params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
         ? plano.horasMaquinaOverride
         : horasCalc;
+    const billedBob = applyMachineBillingRules(
+      horasBrutas,
+      round(horasBrutas * params.custoHoraRkw, 2),
+      params.custoHoraRkw,
+      techRules,
+    );
+    const horasAplic = billedBob.horas;
 
     const semImpressao = plano.cores === "sem_impressao";
     const custoImpressaoInsumos = semImpressao
       ? 0
-      : round(m2Totais * (consumables.base + consumables.extra), 2);
-    const custoMaquinaRkw = round(horasAplic * params.custoHoraRkw, 2);
+      : round(m2Totais * (consumables.base + consumables.extra) * techRules.multiplicadorTinta, 2);
+    const custoMaquinaRkw = billedBob.custoMaquinaRkw;
     const custoHoraHomem = computeHoraHomemMaquina(horasAplic);
 
     const insumoDetalhe = semImpressao
@@ -1256,7 +1426,7 @@ function evaluateSingleMachineOnPlano(params: {
       unidadeCompraSubstrato: substrate.unidade_consumo || "folha",
       tempoAcertoMin: speedCfg.tempoAcertoMin,
       perdaAcertoFixa: machine.perda_acerto_fixa,
-      perdaVariavelMaquinaPct: machine.perda_variavel_pct,
+      perdaVariavelMaquinaPct: machine.perda_variavel_pct + techRules.quebraExtraMaterialPct,
       quebraAcabamentosCascataPct: ativoAcabsComQuebra.length > 0 ? 1.5 : 0,
       acertoFixoAcabamentosFolhas: ativoAcabsComQuebra.length * 3,
       velocidadeNominal: speedCfg.velocidadeNominal,
@@ -1335,7 +1505,13 @@ function evaluateSingleMachineOnPlano(params: {
           })()
         : `${resConsumo.folhasOuChapasBrutasMaquina} fls máq. (${consumables.tipoInsumo === "offset_chapa_tinta" ? "Chapa + Tinta Offset" : "Insumo"}) • ${machine.nome}`;
 
-  const custoHoraHomemFolha = computeHoraHomemMaquina(resConsumo.horasTotaisMaquina);
+  const billedFolha = applyMachineBillingRules(
+    resConsumo.horasTotaisMaquina,
+    resConsumo.custoHoraMaquinaRkw,
+    params.custoHoraRkw,
+    techRules,
+  );
+  const custoHoraHomemFolha = computeHoraHomemMaquina(billedFolha.horas);
   const corteMaqWCm = round((bestNesting?.corteMae.larguraMaquinaMm ?? machine.formato_max_w_mm) / 10, 2);
   const corteMaqHCm = round((bestNesting?.corteMae.alturaMaquinaMm ?? machine.formato_max_h_mm) / 10, 2);
   const formatoCorteN = Math.max(1, bestNesting?.corteMae.formatoN ?? 1);
@@ -1353,7 +1529,7 @@ function evaluateSingleMachineOnPlano(params: {
   return {
     custoSubstrato: resConsumo.custoSubstrato,
     custoImpressaoInsumos: resConsumo.custoImpressaoInsumos,
-    custoMaquinaRkw: resConsumo.custoHoraMaquinaRkw,
+    custoMaquinaRkw: billedFolha.custoMaquinaRkw,
     custoHoraHomem: custoHoraHomemFolha,
     custoMetalon,
     custoAcessoriosBanner,
@@ -1364,7 +1540,9 @@ function evaluateSingleMachineOnPlano(params: {
     barrasMetalon,
     pesoMetalonKg,
     custoTotalPlano: round(
-      resConsumo.custoTotalPlano +
+      resConsumo.custoSubstrato +
+        resConsumo.custoImpressaoInsumos +
+        billedFolha.custoMaquinaRkw +
         custoHoraHomemFolha +
         custoMetalon +
         custoAcessoriosBanner +
@@ -1392,7 +1570,7 @@ function evaluateSingleMachineOnPlano(params: {
     metrosLinearesBobina: resConsumo.metrosLinearesBobina,
     metrosQuadradosTotais: resConsumo.metrosQuadradosTotais,
     tempoMinCalculado: round(tempoCalc * 60, 1),
-    tempoMinAplicado: round(resConsumo.horasTotaisMaquina * 60, 1),
+    tempoMinAplicado: round(billedFolha.horas * 60, 1),
     velocidadeNominalAplicada: speedCfg.velocidadeNominal,
     tempoAcertoMinAplicado: speedCfg.tempoAcertoMin,
     perfilVelocidadeLabel: speedCfg.perfilLabel,
@@ -1712,6 +1890,7 @@ export function calcularComparadorMaquinasPlano(params: {
   const rows = list.slice(0, 12).map((m) => {
     const code = m.preset_origem_codigo || m.id;
     const isSel = params.selectedMachineCode === code || params.selectedMachineCode === m.id;
+    const tech = evaluatePlanoTechnicalRules(params.substrate, m, params.plano);
     const res = evaluateSingleMachineOnPlano({
       plano: params.plano,
       item: params.item,
@@ -1737,21 +1916,30 @@ export function calcularComparadorMaquinasPlano(params: {
       planCost: res.custoTotalPlano,
       custoHoraRkw: m.custo_hora_rkw_efetivo,
       selected: isSel,
+      incompativelMotivo: tech.incompativelMotivo,
     };
   });
 
-  rows.sort((a, b) => a.planCost - b.planCost);
-  if (rows.length > 0) {
-    const minCostId = rows[0]!.maquinaCodigo;
-    const fastest = [...rows].sort((a, b) => a.tempoMin - b.tempoMin)[0];
+  rows.sort((a, b) => {
+    const aInc = a.incompativelMotivo ? 1 : 0;
+    const bInc = b.incompativelMotivo ? 1 : 0;
+    if (aInc !== bInc) return aInc - bInc;
+    return a.planCost - b.planCost;
+  });
+  const compatRows = rows.filter((r) => !r.incompativelMotivo);
+  if (compatRows.length > 0) {
+    const minCostId = compatRows[0]!.maquinaCodigo;
+    const fastest = [...compatRows].sort((a, b) => a.tempoMin - b.tempoMin)[0];
     return rows.map((r) => ({
       ...r,
       badge:
-        r.maquinaCodigo === minCostId
-          ? ("Menor Custo" as const)
-          : fastest && r.maquinaCodigo === fastest.maquinaCodigo
-            ? ("Mais Rápida" as const)
-            : undefined,
+        r.incompativelMotivo
+          ? undefined
+          : r.maquinaCodigo === minCostId
+            ? ("Menor Custo" as const)
+            : fastest && r.maquinaCodigo === fastest.maquinaCodigo
+              ? ("Mais Rápida" as const)
+              : undefined,
     }));
   }
   return rows;
@@ -1956,6 +2144,8 @@ export function calcularItemOrcamento(
       consumoInsumoBase: consumables.base,
     });
 
+    const selectedTechRules = evaluatePlanoTechnicalRules(substrate, selectedMachine, plano);
+
     return {
       planoId: plano.id,
       planoNome: plano.nome,
@@ -1980,6 +2170,8 @@ export function calcularItemOrcamento(
       linhas: evaluated.linhas,
       aparaPct: evaluated.aparaPct,
       pesoEstimadoKg: evaluated.pesoEstimadoKg,
+      lombadaMm: selectedTechRules.lombadaMm,
+      alertasTecnicos: selectedTechRules.alertasTecnicos,
       densidadeModoId: evaluated.densidadeModoId,
       densidadeModoLabel: evaluated.densidadeModoLabel,
       densidadeCustoUnitario: evaluated.densidadeCustoUnitario,

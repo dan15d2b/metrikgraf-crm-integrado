@@ -319,6 +319,7 @@ export function mapCatalogProductRowToTemplate(
             aplicacao,
             largura_mm: Number(p.largura_mm ?? (larguraCm ? larguraCm * 10 : 210)),
             altura_mm: Number(p.altura_mm ?? (alturaCm ? alturaCm * 10 : 297)),
+            paginas: typeof p.paginas === "number" && p.paginas >= 1 ? Math.round(p.paginas) : undefined,
             cores: String(p.cores ?? "4x4"),
             familia_maquina: String(p.familia_maquina ?? "digital_folha"),
             familia_substrato: String(p.familia_substrato ?? "papeis"),
@@ -327,6 +328,9 @@ export function mapCatalogProductRowToTemplate(
                 ? (p.maquina_codigo ? String(p.maquina_codigo) : null)
                 : maqCodeCfg,
             maquina_nome: p.maquina_nome ? String(p.maquina_nome) : null,
+            densidade_modo_id: p.densidade_modo_id ? String(p.densidade_modo_id) : null,
+            substrato_perfil_key: p.substrato_perfil_key ? String(p.substrato_perfil_key) : null,
+            substrato_especificacao: p.substrato_especificacao ? String(p.substrato_especificacao) : null,
             substrato_codigo:
               p.substrato_codigo !== undefined
                 ? (p.substrato_codigo ? String(p.substrato_codigo) : null)
@@ -428,6 +432,29 @@ export function mapCatalogProductRowToTemplate(
     csosn_cst_padrao: cfg.csosn_cst_padrao ? String(cfg.csosn_cst_padrao) : undefined,
     codigo_servico_municipal: cfg.codigo_servico_municipal
       ? String(cfg.codigo_servico_municipal)
+      : undefined,
+    unidade_padrao: cfg.unidade_padrao ? String(cfg.unidade_padrao) : undefined,
+    valor_minimo_item: typeof cfg.valor_minimo_item === "number" ? cfg.valor_minimo_item : undefined,
+    tipo_nota_fiscal:
+      cfg.tipo_nota_fiscal === "nfe" ||
+      cfg.tipo_nota_fiscal === "nfse" ||
+      cfg.tipo_nota_fiscal === "ambos"
+        ? cfg.tipo_nota_fiscal
+        : undefined,
+    iss_pct: typeof cfg.iss_pct === "number" ? cfg.iss_pct : undefined,
+    icms_pct: typeof cfg.icms_pct === "number" ? cfg.icms_pct : undefined,
+    ipi_pct: typeof cfg.ipi_pct === "number" ? cfg.ipi_pct : undefined,
+    aba_padrao_cm: typeof cfg.aba_padrao_cm === "number" ? cfg.aba_padrao_cm : undefined,
+    refile_padrao_mm: typeof cfg.refile_padrao_mm === "number" ? cfg.refile_padrao_mm : undefined,
+    solda_padrao_cm: typeof cfg.solda_padrao_cm === "number" ? cfg.solda_padrao_cm : undefined,
+    observacao_padrao_os: cfg.observacao_padrao_os ? String(cfg.observacao_padrao_os) : undefined,
+    tabela_precos_qtd: Array.isArray(cfg.tabela_precos_qtd)
+      ? (cfg.tabela_precos_qtd as Array<Record<string, unknown>>)
+          .filter((r) => Number(r?.quantidade) >= 1 && Number(r?.preco_total) >= 0)
+          .map((r) => ({
+            quantidade: Number(r.quantidade),
+            preco_total: Number(r.preco_total),
+          }))
       : undefined,
     ativo: Boolean(row.ativo ?? true),
   };

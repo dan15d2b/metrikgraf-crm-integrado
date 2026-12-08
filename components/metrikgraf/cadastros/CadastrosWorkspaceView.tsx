@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Scissors,
   Search,
+  Settings2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
@@ -40,6 +41,7 @@ import { FichaAcabamento } from "./FichaAcabamento";
 import { FichaMaquina } from "./FichaMaquina";
 import { FichaSubstrato } from "./FichaSubstrato";
 import { PresetPickerModal } from "./PresetPickerModal";
+import { TabConfiguracoesGerais } from "./TabConfiguracoesGerais";
 import { TabFormulas } from "./TabFormulas";
 import { TabTiposOrcamento, type TipoOrcamentoItem } from "./TabTiposOrcamento";
 import { Package } from "lucide-react";
@@ -59,7 +61,7 @@ import {
   type TabId,
 } from "./types";
 
-type WorkspaceTabId = TabId | "tipos_orcamento";
+type WorkspaceTabId = TabId | "tipos_orcamento" | "config_geral";
 
 interface CadastrosApiData {
   maquinas: MachineRecord[];
@@ -243,7 +245,8 @@ function CadastrosWorkspaceInner() {
     tabParam === "substratos" ||
     tabParam === "acabamentos" ||
     tabParam === "formulas" ||
-    tabParam === "tipos_orcamento"
+    tabParam === "tipos_orcamento" ||
+    tabParam === "config_geral"
       ? tabParam
       : "maquinas";
 
@@ -835,11 +838,19 @@ function CadastrosWorkspaceInner() {
                 </span>
               ),
             },
+            {
+              id: "config_geral",
+              label: t("Configurações Gerais"),
+              shortLabel: t("Config. Gerais"),
+              icon: <Settings2 className="h-3.5 w-3.5 shrink-0" />,
+            },
           ]}
         />
       </div>
 
-      {activeTab === "tipos_orcamento" ? (
+      {activeTab === "config_geral" ? (
+        <TabConfiguracoesGerais />
+      ) : activeTab === "tipos_orcamento" ? (
         <TabTiposOrcamento
           items={tiposOrcamento}
           machines={machines}

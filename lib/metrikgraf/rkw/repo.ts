@@ -4,6 +4,7 @@ import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
   type ConfigFinanceiraCompleta,
 } from "@/lib/metrikgraf/orcamentos/defaults";
+import { normalizeConfigGeralGe4 } from "@/lib/metrikgraf/config-geral/defaults";
 import {
   computeRkwState,
   DEFAULT_RKW_CENTROS_SEED,
@@ -126,6 +127,13 @@ export async function obterConfigFinanceiraOrg(
     }
   }
 
+  const cfgGeral = normalizeConfigGeralGe4({
+    empresa_grafica_json: data.empresa_grafica_json,
+    orcamento_config_json: data.orcamento_config_json,
+    feriados_json: data.feriados_json,
+    os_estoque_fin_config_json: data.os_estoque_fin_config_json,
+  });
+
   return {
     margem_lucro_padrao_pct: Number(data.margem_lucro_padrao_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_lucro_padrao_pct),
     margem_minima_alerta_pct: Number(data.margem_minima_alerta_pct ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_minima_alerta_pct),
@@ -143,6 +151,7 @@ export async function obterConfigFinanceiraOrg(
       data.custo_hora_homem_padrao ?? DEFAULT_CONFIG_FINANCEIRA_COMPLETA.custo_hora_homem_padrao,
     ),
     alerta_vencimento_dias: Number(data.alerta_vencimento_dias ?? 3),
+    ...cfgGeral,
   };
 }
 
@@ -167,6 +176,10 @@ export async function salvarConfigFinanceiraOrg(
       patch.condicoes_pagamento_json ?? atual.condicoes_pagamento_json,
     custo_hora_homem_padrao: patch.custo_hora_homem_padrao ?? atual.custo_hora_homem_padrao,
     alerta_vencimento_dias: patch.alerta_vencimento_dias ?? atual.alerta_vencimento_dias,
+    empresa_grafica_json: patch.empresa_grafica_json ?? atual.empresa_grafica_json,
+    orcamento_config_json: patch.orcamento_config_json ?? atual.orcamento_config_json,
+    feriados_json: patch.feriados_json ?? atual.feriados_json,
+    os_estoque_fin_config_json: patch.os_estoque_fin_config_json ?? atual.os_estoque_fin_config_json,
     updated_at: new Date().toISOString(),
   };
 

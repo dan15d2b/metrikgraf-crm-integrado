@@ -1008,6 +1008,120 @@ export function FichaMaquina({
         );
       })()}
 
+      {/* LIMITES, MÍNIMOS & REGRAS OPERACIONAIS (ORC-MAQ) */}
+      <SectionCard>
+        <FieldGroupLabel
+          label={t("Limites de Mídia, Mínimos & Regras Operacionais")}
+          badge={`${t("Mancha Útil:")} ${Math.max(0, machine.formato_max_w_mm - 2 * machine.margem_lateral_mm)}×${Math.max(0, machine.formato_max_h_mm - machine.pinca_mm - machine.contrapinca_mm)} mm`}
+        />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+          <NumericField
+            label={t("Gramatura Mín. (g/m²)")}
+            hint={t("0 = sem limite")}
+            value={getNum(params, "grmin", 0)}
+            min={0}
+            max={2000}
+            onValueChange={(v) => setParam("grmin", v)}
+          />
+          <NumericField
+            label={t("Gramatura Máx. (g/m²)")}
+            hint={t("Ex.: 300g • 0 = livre")}
+            value={getNum(params, "grmax", 0)}
+            min={0}
+            max={2000}
+            onValueChange={(v) => setParam("grmax", v)}
+          />
+          <NumericField
+            label={t("Espessura Máx. (mm)")}
+            hint={t("Chapas/rígidos • 0 = livre")}
+            value={getNum(params, "altmax", 0)}
+            min={0}
+            max={500}
+            step={0.5}
+            onValueChange={(v) => setParam("altmax", v)}
+          />
+          <PercentField
+            label={t("Acréscimo de Tempo (%)")}
+            value={getNum(params, "pacrtp", 0)}
+            min={0}
+            max={200}
+            onValueChange={(v) => setParam("pacrtp", v)}
+          />
+          <NumericField
+            label={t("Tempo Mínimo (min)")}
+            hint={t("Mínimo cobrado por ordem")}
+            value={getNum(params, "tmin", 0)}
+            min={0}
+            max={600}
+            onValueChange={(v) => setParam("tmin", v)}
+          />
+          <NumericField
+            label={t("Fração de Tempo (min)")}
+            hint={t("Ex.: 5 = arredonda de 5 em 5 min")}
+            value={getNum(params, "fracao", 0)}
+            min={0}
+            max={120}
+            onValueChange={(v) => setParam("fracao", v)}
+          />
+          <CurrencyField
+            label={t("Valor Mínimo Produção (R$)")}
+            value={getNum(params, "prmin", 0)}
+            step={1}
+            onValueChange={(v) => setParam("prmin", v)}
+          />
+          <CurrencyField
+            label={t("Preço Fixo de Acerto (R$)")}
+            value={getNum(params, "prac", 0)}
+            step={1}
+            onValueChange={(v) => setParam("prac", v)}
+          />
+          <NumericField
+            label={t("Nº de Operadores")}
+            integer
+            min={1}
+            max={10}
+            value={Math.max(1, getNum(params, "npess", 1))}
+            onValueChange={(v) => setParam("npess", Math.max(1, Math.round(v)))}
+          />
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <CheckboxField
+            label={t("Validar medidas e gramatura no orçamento")}
+            checked={getBool(params, "checmed", true)}
+            onChange={(v) => setParam("checmed", v)}
+          />
+          <CheckboxField
+            label={t("Cálculo automático no comparador")}
+            checked={getBool(params, "calcauto", true)}
+            onChange={(v) => setParam("calcauto", v)}
+          />
+          <CheckboxField
+            label={t("Atua em Pré-impressão")}
+            checked={getBool(params, "papel_pre", false)}
+            onChange={(v) => setParam("papel_pre", v)}
+          />
+          <CheckboxField
+            label={t("Atua em Impressão")}
+            checked={getBool(
+              params,
+              "papel_impr",
+              (machine.grupo_maquina ?? inferMachineGroup(machine.categoria)) === "impressao",
+            )}
+            onChange={(v) => setParam("papel_impr", v)}
+          />
+          <CheckboxField
+            label={t("Atua em Acabamento")}
+            checked={getBool(
+              params,
+              "papel_acab",
+              (machine.grupo_maquina ?? inferMachineGroup(machine.categoria)) === "acabamento",
+            )}
+            onChange={(v) => setParam("papel_acab", v)}
+          />
+        </div>
+      </SectionCard>
+
       <SectionCard>
         <FieldGroupLabel
           label={t("Investimento, Depreciação/h & Vínculo RKW")}

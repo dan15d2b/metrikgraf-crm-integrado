@@ -46,6 +46,11 @@ function getBool(obj: Record<string, unknown>, key: string, fallback = false): b
   return typeof v === "boolean" ? v : fallback;
 }
 
+function getStr(obj: Record<string, unknown>, key: string, fallback = ""): string {
+  const v = obj[key];
+  return typeof v === "string" ? v : fallback;
+}
+
 export function FichaSubstrato({
   substrate,
   presets: _presets,
@@ -657,6 +662,106 @@ export function FichaSubstrato({
             })}
           </div>
         )}
+      </SectionCard>
+
+      <SectionCard>
+        <FieldGroupLabel label={t("Regras Técnicas Avançadas (Quebra, Lombada, Tinta, Vigência & Travas)")} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <PercentField
+            label={t("% Quebra Adicional do Material")}
+            step={0.5}
+            value={getNum(regras, "pacqueb", 0)}
+            onValueChange={(v) => setRegra("pacqueb", v)}
+          />
+          <PercentField
+            label={t("Acréscimo de Tempo / Acerto (%)")}
+            step={1}
+            value={getNum(regras, "atmpac", 0)}
+            onValueChange={(v) => setRegra("atmpac", v)}
+          />
+          <NumericField
+            label={t("Multiplicador de Tinta / Absorção")}
+            hint="1,0 = padrão • 1,2 = +20% tinta"
+            value={getNum(regras, "tintmult", 1)}
+            min={0.1}
+            max={5}
+            step={0.05}
+            onValueChange={(v) => setRegra("tintmult", v)}
+          />
+          <NumericField
+            label={t("Espessura p/ Lombada (mm/folha)")}
+            hint={t("Usado em livros, apostilas e revistas")}
+            value={getNum(regras, "clomb_mm_folha", substrate.espessura_mm || 0)}
+            min={0}
+            max={5}
+            step={0.01}
+            onValueChange={(v) => setRegra("clomb_mm_folha", v)}
+          />
+          {substrate.formato_tipo === "bobina" && (
+            <NumericField
+              label={t("Largura da Solda / Emenda (cm)")}
+              value={getNum(regras, "largura_solda_cm", 3)}
+              min={0}
+              max={20}
+              step={0.5}
+              onValueChange={(v) => setRegra("largura_solda_cm", v)}
+            />
+          )}
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--crm-text-muted)" }}>
+              {t("Última Atualização do Preço")}
+            </label>
+            <input
+              type="date"
+              value={getStr(regras, "dtuaj", "")}
+              onChange={(e) => setRegra("dtuaj", e.target.value)}
+              className="h-10 w-full rounded-lg border px-2.5 text-xs outline-hidden"
+              style={{
+                backgroundColor: "var(--crm-surface)",
+                borderColor: "var(--crm-border-strong)",
+                color: "var(--crm-text)",
+              }}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold" style={{ color: "var(--crm-text-muted)" }}>
+              {t("Validade do Preço (Alerta no Orçamento)")}
+            </label>
+            <input
+              type="date"
+              value={getStr(regras, "dtvalpr", "")}
+              onChange={(e) => setRegra("dtvalpr", e.target.value)}
+              className="h-10 w-full rounded-lg border px-2.5 text-xs outline-hidden"
+              style={{
+                backgroundColor: "var(--crm-surface)",
+                borderColor: "var(--crm-border-strong)",
+                color: "var(--crm-text)",
+              }}
+            />
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <CheckboxField
+            label={t("Validar gramatura / espessura na máquina")}
+            checked={getBool(regras, "checgr", true)}
+            onChange={(v) => setRegra("checgr", v)}
+          />
+          <CheckboxField
+            label={t("Validar medida na máquina")}
+            checked={getBool(regras, "checmed", true)}
+            onChange={(v) => setRegra("checmed", v)}
+          />
+          <CheckboxField
+            label={t("Imprimir medida do substrato na proposta")}
+            checked={getBool(regras, "impmed", true)}
+            onChange={(v) => setRegra("impmed", v)}
+          />
+          <CheckboxField
+            label={t("Imprimir gramatura / espessura na proposta")}
+            checked={getBool(regras, "impgram", true)}
+            onChange={(v) => setRegra("impgram", v)}
+          />
+        </div>
       </SectionCard>
 
       <SectionCard>

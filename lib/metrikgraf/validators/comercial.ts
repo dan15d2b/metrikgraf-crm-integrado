@@ -146,15 +146,25 @@ export const PlanoTemplateItemSchema = z.object({
   aplicacao: z.enum(["grafico", "comunicacao_visual", "editorial", "fachada", "personalizado"]).default("grafico"),
   largura_mm: z.number().finite().min(0).max(50000).default(210),
   altura_mm: z.number().finite().min(0).max(50000).default(297),
+  paginas: z.number().int().min(1).max(2000).optional(),
   cores: z.string().trim().max(40).default("4x4"),
   familia_maquina: z.string().trim().max(80).default("digital_folha"),
   familia_substrato: z.string().trim().max(80).default("papeis"),
   maquina_codigo: z.string().trim().max(100).nullable().optional().default(null),
   maquina_nome: z.string().trim().max(160).nullable().optional().default(null),
+  densidade_modo_id: z.string().trim().max(80).nullable().optional(),
+  substrato_perfil_key: z.string().trim().max(120).nullable().optional(),
+  substrato_especificacao: z.string().trim().max(120).nullable().optional(),
   substrato_codigo: z.string().trim().max(100).nullable().optional().default(null),
   substrato_nome: z.string().trim().max(160).nullable().optional().default(null),
   observacoes: z.string().trim().max(300).optional().default(""),
 });
+
+export const TabelaPrecoQtdItemSchema = z.object({
+  quantidade: z.number().finite().min(1),
+  preco_total: z.number().finite().min(0),
+});
+export type TabelaPrecoQtdItem = z.infer<typeof TabelaPrecoQtdItemSchema>;
 
 export const AcabamentoReceitaItemSchema = z.object({
   tipo: z.enum(["cadastrado", "terceirizado"]).default("cadastrado"),
@@ -198,6 +208,17 @@ export const ProdutoTemplateSchema = z
     cfop_padrao: z.string().trim().max(8).optional(),
     csosn_cst_padrao: z.string().trim().max(8).optional(),
     codigo_servico_municipal: z.string().trim().max(24).optional(),
+    unidade_padrao: z.string().trim().max(20).optional(),
+    valor_minimo_item: z.number().finite().min(0).max(100000).optional(),
+    tipo_nota_fiscal: z.enum(["nfe", "nfse", "ambos"]).optional(),
+    iss_pct: z.number().finite().min(0).max(50).optional(),
+    icms_pct: z.number().finite().min(0).max(50).optional(),
+    ipi_pct: z.number().finite().min(0).max(50).optional(),
+    aba_padrao_cm: z.number().finite().min(0).max(100).optional(),
+    refile_padrao_mm: z.number().finite().min(0).max(100).optional(),
+    solda_padrao_cm: z.number().finite().min(0).max(100).optional(),
+    observacao_padrao_os: z.string().max(1000).optional(),
+    tabela_precos_qtd: z.array(TabelaPrecoQtdItemSchema).max(30).optional(),
     ativo: z.boolean().default(true),
   })
   .superRefine((data, ctx) => {

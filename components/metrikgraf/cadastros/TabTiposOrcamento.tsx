@@ -17,12 +17,35 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
-import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import {
+  buildSubstrateProfileGroups,
+  findProfileForSubstrateCode,
+} from "@/lib/metrikgraf/catalog/substrateVariations";
 import { MOTORES_ORCAMENTO_OPTIONS, type MotorOrcamentoId } from "@/lib/metrikgraf/orcamentos/compatibilidade";
+import { getMachineDensityModes } from "@/lib/metrikgraf/orcamentos/calculator";
 import { formatBRL } from "@/lib/metrikgraf/format";
 import type { MachineRecord, SubstrateRecord, FinishRecord } from "./types";
+
+export interface TipoOrcamentoPlanoConfig {
+  nome: string;
+  aplicacao: string;
+  largura_mm: number;
+  altura_mm: number;
+  paginas?: number;
+  cores: string;
+  familia_maquina: string;
+  familia_substrato: string;
+  maquina_codigo?: string | null;
+  maquina_nome?: string | null;
+  densidade_modo_id?: string | null;
+  substrato_perfil_key?: string | null;
+  substrato_especificacao?: string | null;
+  substrato_codigo?: string | null;
+  substrato_nome?: string | null;
+  observacoes?: string;
+}
 
 export interface TipoOrcamentoItem {
   id: string;
@@ -34,29 +57,29 @@ export interface TipoOrcamentoItem {
   ativo: boolean;
   config_tecnica_grafica?: {
     tipo_produto?: string;
+    motor_calculo?: MotorOrcamentoId;
     largura_padrao_cm?: number;
     altura_padrao_cm?: number;
     sangria_padrao_mm?: number;
     margem_padrao_pct?: number;
+    valor_minimo_item?: number;
+    unidade_padrao?: string;
+    tipo_nota_fiscal?: "nfe" | "nfse" | "ambos";
+    ncm_padrao?: string;
+    iss_pct?: number;
+    icms_pct?: number;
+    ipi_pct?: number;
+    aba_padrao_cm?: number;
+    refile_padrao_mm?: number;
+    solda_padrao_cm?: number;
+    observacao_padrao_os?: string;
+    tabela_precos_qtd?: Array<{ quantidade: number; preco_total: number }>;
     exige_paginas?: boolean;
     exige_vias?: boolean;
     trava_fibra?: boolean;
     banner_config?: Record<string, unknown>;
     lona_ilhos_config?: Record<string, unknown>;
-    planos_padrao_json?: Array<{
-      nome: string;
-      aplicacao: string;
-      largura_mm: number;
-      altura_mm: number;
-      cores: string;
-      familia_maquina: string;
-      familia_substrato: string;
-      maquina_codigo?: string | null;
-      maquina_nome?: string | null;
-      substrato_codigo?: string | null;
-      substrato_nome?: string | null;
-      observacoes?: string;
-    }>;
+    planos_padrao_json?: TipoOrcamentoPlanoConfig[];
     acabamentos_padrao_codigos?: string[];
   };
 }
@@ -92,6 +115,33 @@ export function TabTiposOrcamento({
   const [selectedCat, setSelectedCat] = useState("todas");
   const [editingItem, setEditingItem] = useState<TipoOrcamentoItem | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const substrateProfileGroups = useMemo(
+    () =>
+      buildSubstrateProfileGroups(substrates.filter((s) => s.ativo !== false)).sort((a, b) =>
+        a.profileName.localeCompare(b.profileName, "pt-BR"),
+      ),
+    [substrates],
+  );
+
+  const activeMachines = useMemo(
+    () => machines.filter((m) => m.ativo !== false),
+    [machines],
+  );
+
+  const updateCfg = (patch: Partial<NonNullable<TipoOrcamentoItem["config_tecnica_grafica"]>>) => {
+    setEditingItem((prev) =>
+      prev
+        ? {
+            ...prev,
+            config_tecnica_grafica: {
+              ...prev.config_tecnica_grafica,
+              ...patch,
+            },
+          }
+        : prev,
+    );
+  };
 
   const filteredItems = useMemo(() => {
     return items.filter((it) => {
@@ -338,7 +388,7 @@ export function TabTiposOrcamento({
       {editingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border shadow-2xl"
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-2xl border shadow-2xl"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
           >
             <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--crm-border)" }}>
@@ -483,46 +533,567 @@ export function TabTiposOrcamento({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">{t("Margem de Lucro Padrão (%)")}</label>
+                  <label className="mb-1 block text-xs font-semibold">{t("Margem Padrão (%)")}</label>
                   <NumericInput
                     min={0}
-                    max={100}
-                    value={editingItem.config_tecnica_grafica?.margem_padrao_pct ?? 40}
-                    onValueChange={(val) =>
-                      setEditingItem({
-                        ...editingItem,
-                        config_tecnica_grafica: {
-                          ...editingItem.config_tecnica_grafica,
-                          margem_padrao_pct: val,
-                        },
-                      })
-                    }
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    max={94}
+                    value={editingItem.config_tecnica_grafica?.margem_padrao_pct ?? 30}
+                    onValueChange={(val) => updateCfg({ margem_padrao_pct: val })}
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
-
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">{t("Sangria / Sobra Técnica (mm)")}</label>
+                  <label className="mb-1 block text-xs font-semibold">{t("Valor Mínimo Item (R$)")}</label>
+                  <NumericInput
+                    min={0}
+                    step={5}
+                    value={editingItem.config_tecnica_grafica?.valor_minimo_item ?? 0}
+                    onValueChange={(val) => updateCfg({ valor_minimo_item: val })}
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">{t("Unidade Padrão")}</label>
+                  <select
+                    value={editingItem.config_tecnica_grafica?.unidade_padrao ?? "Un"}
+                    onChange={(e) => updateCfg({ unidade_padrao: e.target.value })}
+                    className="h-9 w-full rounded-xl border px-2.5 text-xs font-bold outline-none"
+                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                  >
+                    <option value="Un">Un</option>
+                    <option value="Mil">Mil</option>
+                    <option value="m²">m²</option>
+                    <option value="Kit">Kit</option>
+                    <option value="Bloco">Bloco</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">{t("Sangria Padrão (mm)")}</label>
                   <NumericInput
                     min={0}
                     max={150}
-                    value={editingItem.config_tecnica_grafica?.sangria_padrao_mm ?? 5}
-                    onValueChange={(val) =>
-                      setEditingItem({
-                        ...editingItem,
-                        config_tecnica_grafica: {
-                          ...editingItem.config_tecnica_grafica,
-                          sangria_padrao_mm: val,
-                        },
-                      })
-                    }
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    value={editingItem.config_tecnica_grafica?.sangria_padrao_mm ?? 3}
+                    onValueChange={(val) => updateCfg({ sangria_padrao_mm: val })}
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
+              </div>
+
+              {/* PARÂMETROS TÉCNICOS E FISCAIS DO TIPO (ORC-TIPO) */}
+              <div
+                className="rounded-xl border p-3.5 space-y-3"
+                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  {t("Regras Técnicas & Fiscais do Tipo")}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">{t("Aba / Dobra (cm)")}</label>
+                    <NumericInput
+                      min={0}
+                      step={0.5}
+                      value={editingItem.config_tecnica_grafica?.aba_padrao_cm ?? 0}
+                      onValueChange={(val) => updateCfg({ aba_padrao_cm: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">{t("Refile Padrão (mm)")}</label>
+                    <NumericInput
+                      min={0}
+                      step={0.5}
+                      value={editingItem.config_tecnica_grafica?.refile_padrao_mm ?? 0}
+                      onValueChange={(val) => updateCfg({ refile_padrao_mm: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">{t("Solda Padrão (cm)")}</label>
+                    <NumericInput
+                      min={0}
+                      step={0.5}
+                      value={editingItem.config_tecnica_grafica?.solda_padrao_cm ?? 0}
+                      onValueChange={(val) => updateCfg({ solda_padrao_cm: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">{t("Tipo de Nota")}</label>
+                    <select
+                      value={editingItem.config_tecnica_grafica?.tipo_nota_fiscal ?? "nfse"}
+                      onChange={(e) =>
+                        updateCfg({
+                          tipo_nota_fiscal: e.target.value as "nfe" | "nfse" | "ambos",
+                        })
+                      }
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    >
+                      <option value="nfse">NFS-e (Serviço)</option>
+                      <option value="nfe">NF-e (Produto)</option>
+                      <option value="ambos">Ambos</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">{t("NCM Padrão")}</label>
+                    <input
+                      type="text"
+                      value={editingItem.config_tecnica_grafica?.ncm_padrao ?? ""}
+                      onChange={(e) => updateCfg({ ncm_padrao: e.target.value })}
+                      placeholder="4911.10.90"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">ISS (%)</label>
+                    <NumericInput
+                      min={0}
+                      max={50}
+                      step={0.1}
+                      value={editingItem.config_tecnica_grafica?.iss_pct ?? 0}
+                      onValueChange={(val) => updateCfg({ iss_pct: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">ICMS (%)</label>
+                    <NumericInput
+                      min={0}
+                      max={50}
+                      step={0.1}
+                      value={editingItem.config_tecnica_grafica?.icms_pct ?? 0}
+                      onValueChange={(val) => updateCfg({ icms_pct: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold">IPI (%)</label>
+                    <NumericInput
+                      min={0}
+                      max={50}
+                      step={0.1}
+                      value={editingItem.config_tecnica_grafica?.ipi_pct ?? 0}
+                      onValueChange={(val) => updateCfg({ ipi_pct: val })}
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold">
+                    {t("Observação Padrão de O.S. (copiada automaticamente para produção)")}
+                  </label>
+                  <input
+                    type="text"
+                    value={editingItem.config_tecnica_grafica?.observacao_padrao_os ?? ""}
+                    onChange={(e) => updateCfg({ observacao_padrao_os: e.target.value })}
+                    placeholder="Ex.: Conferir sentido da fibra antes de vincar / entregar em caixas de 500 un."
+                    className="h-8 w-full rounded-lg border px-2.5 text-xs outline-none"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                  />
+                </div>
+              </div>
+
+              {/* PLANOS PADRÃO COM MATERIAL + GRAM./ESP. + IMPRES + DENS */}
+              <div
+                className="rounded-xl border p-3.5 space-y-2.5"
+                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {t("Planos Padrão (Material + Gram./Esp. + IMPRES + DENS)")}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prev = editingItem.config_tecnica_grafica?.planos_padrao_json ?? [];
+                      updateCfg({
+                        planos_padrao_json: [
+                          ...prev,
+                          {
+                            nome: prev.length === 0 ? "Plano 01" : `Plano ${String(prev.length + 1).padStart(2, "0")}`,
+                            aplicacao: "grafico",
+                            largura_mm: (editingItem.config_tecnica_grafica?.largura_padrao_cm ?? 10) * 10,
+                            altura_mm: (editingItem.config_tecnica_grafica?.altura_padrao_cm ?? 15) * 10,
+                            paginas: 1,
+                            cores: "4x0",
+                            familia_maquina: "digital_folha",
+                            familia_substrato: "papeis",
+                            maquina_codigo: null,
+                            maquina_nome: null,
+                            densidade_modo_id: null,
+                            substrato_perfil_key: null,
+                            substrato_especificacao: null,
+                            substrato_codigo: null,
+                            substrato_nome: null,
+                          },
+                        ],
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-accent)", color: "var(--crm-accent)" }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    {t("Adicionar Plano")}
+                  </button>
+                </div>
+
+                {(editingItem.config_tecnica_grafica?.planos_padrao_json ?? []).map((pl, pIdx) => {
+                  const planosList = editingItem.config_tecnica_grafica?.planos_padrao_json ?? [];
+                  const updatePl = (patch: Partial<TipoOrcamentoPlanoConfig>) => {
+                    updateCfg({
+                      planos_padrao_json: planosList.map((row, idx) =>
+                        idx === pIdx ? { ...row, ...patch } : row,
+                      ),
+                    });
+                  };
+                  const matchedSub = findProfileForSubstrateCode(
+                    substrateProfileGroups,
+                    pl.substrato_codigo,
+                  );
+                  const activeGroup =
+                    (pl.substrato_perfil_key
+                      ? substrateProfileGroups.find((g) => g.profileKey === pl.substrato_perfil_key)
+                      : undefined) ??
+                    matchedSub.group ??
+                    null;
+                  const activeMaq =
+                    activeMachines.find(
+                      (m) =>
+                        (pl.maquina_codigo &&
+                          (m.preset_origem_codigo === pl.maquina_codigo || m.id === pl.maquina_codigo)) ||
+                        false,
+                    ) ?? null;
+                  const densModes = activeMaq ? getMachineDensityModes(activeMaq) : [];
+
+                  return (
+                    <div
+                      key={pIdx}
+                      className="rounded-lg border p-2.5 space-y-2"
+                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    >
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-12">
+                        <div className="sm:col-span-4">
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Nome do Plano
+                          </label>
+                          <input
+                            type="text"
+                            value={pl.nome}
+                            onChange={(e) => updatePl({ nome: e.target.value })}
+                            className="h-8 w-full rounded border px-2 text-xs font-semibold outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Larg (cm)
+                          </label>
+                          <NumericInput
+                            min={0.5}
+                            step={0.1}
+                            value={Math.round((pl.largura_mm / 10) * 100) / 100}
+                            onValueChange={(cm) => updatePl({ largura_mm: Math.round(cm * 10) })}
+                            className="h-8 w-full rounded border px-2 text-xs font-mono outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Alt (cm)
+                          </label>
+                          <NumericInput
+                            min={0.5}
+                            step={0.1}
+                            value={Math.round((pl.altura_mm / 10) * 100) / 100}
+                            onValueChange={(cm) => updatePl({ altura_mm: Math.round(cm * 10) })}
+                            className="h-8 w-full rounded border px-2 text-xs font-mono outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                        <div className="sm:col-span-1">
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Págs
+                          </label>
+                          <NumericInput
+                            min={1}
+                            value={pl.paginas ?? 1}
+                            onValueChange={(v) => updatePl({ paginas: Math.max(1, Math.round(v)) })}
+                            className="h-8 w-full rounded border px-1.5 text-xs font-mono outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Cores
+                          </label>
+                          <select
+                            value={pl.cores}
+                            onChange={(e) => updatePl({ cores: e.target.value })}
+                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          >
+                            <option value="4x0">4×0</option>
+                            <option value="4x4">4×4</option>
+                            <option value="1x0">1×0</option>
+                            <option value="1x1">1×1</option>
+                            <option value="sem_impressao">Sem impr.</option>
+                          </select>
+                        </div>
+                        <div className="flex items-end justify-end sm:col-span-1">
+                          {planosList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCfg({
+                                  planos_padrao_json: planosList.filter((_, i) => i !== pIdx),
+                                })
+                              }
+                              className="h-8 rounded px-2 text-xs font-bold text-rose-600 hover:bg-rose-50"
+                              title="Remover plano"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Material (Substrato)
+                          </label>
+                          <select
+                            value={activeGroup?.profileKey ?? ""}
+                            onChange={(e) => {
+                              const grp = substrateProfileGroups.find(
+                                (g) => g.profileKey === e.target.value,
+                              );
+                              if (!grp) {
+                                updatePl({
+                                  substrato_perfil_key: null,
+                                  substrato_especificacao: null,
+                                  substrato_codigo: null,
+                                  substrato_nome: null,
+                                });
+                                return;
+                              }
+                              const first = grp.candidates[0];
+                              updatePl({
+                                substrato_perfil_key: grp.profileKey,
+                                substrato_especificacao: first?.especificacao ?? null,
+                                substrato_codigo: first?.key ?? null,
+                                substrato_nome: first?.substrate.nome ?? grp.profileName,
+                                familia_substrato: grp.categoria,
+                              });
+                            }}
+                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          >
+                            <option value="">Automático</option>
+                            {substrateProfileGroups.map((g) => (
+                              <option key={g.profileKey} value={g.profileKey}>
+                                {g.profileName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            Gram. / Esp.
+                          </label>
+                          <select
+                            value={pl.substrato_codigo ?? ""}
+                            disabled={!activeGroup}
+                            onChange={(e) => {
+                              const cand = activeGroup?.candidates.find(
+                                (c) => c.key === e.target.value,
+                              );
+                              if (!cand) return;
+                              updatePl({
+                                substrato_especificacao: cand.especificacao,
+                                substrato_codigo: cand.key,
+                                substrato_nome: cand.substrate.nome,
+                              });
+                            }}
+                            className="h-8 w-full rounded border px-1.5 text-xs font-mono outline-none disabled:opacity-50"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          >
+                            <option value="">Padrão</option>
+                            {(activeGroup?.candidates ?? []).map((c) => (
+                              <option key={c.key} value={c.key}>
+                                {c.especificacao}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            IMPRES (Máquina)
+                          </label>
+                          <select
+                            value={pl.maquina_codigo ?? ""}
+                            onChange={(e) => {
+                              const m = activeMachines.find(
+                                (x) => (x.preset_origem_codigo || x.id) === e.target.value,
+                              );
+                              if (!m) {
+                                updatePl({
+                                  maquina_codigo: null,
+                                  maquina_nome: null,
+                                  densidade_modo_id: null,
+                                });
+                                return;
+                              }
+                              const dm = getMachineDensityModes(m);
+                              updatePl({
+                                maquina_codigo: m.preset_origem_codigo || m.id,
+                                maquina_nome: m.nome,
+                                familia_maquina: m.categoria,
+                                densidade_modo_id: dm[0]?.id ?? null,
+                              });
+                            }}
+                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          >
+                            <option value="">Automática</option>
+                            {activeMachines.map((m) => (
+                              <option key={m.id} value={m.preset_origem_codigo || m.id}>
+                                {m.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                            DENS (Densidade)
+                          </label>
+                          <select
+                            value={pl.densidade_modo_id ?? ""}
+                            disabled={densModes.length === 0}
+                            onChange={(e) =>
+                              updatePl({ densidade_modo_id: e.target.value || null })
+                            }
+                            className="h-8 w-full rounded border px-1.5 text-xs outline-none disabled:opacity-50"
+                            style={{ borderColor: "var(--crm-border)" }}
+                          >
+                            <option value="">Padrão</option>
+                            {densModes.map((dm) => (
+                              <option key={dm.id} value={dm.id}>
+                                {dm.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* TABELA DE PREÇOS POR QUANTIDADE (QTTAB / PRTAB) */}
+              <div
+                className="rounded-xl border p-3.5 space-y-2.5"
+                style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {t("Tabela de Preços por Quantidade (Opcional — Sugestão no Orçamento)")}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prev = editingItem.config_tecnica_grafica?.tabela_precos_qtd ?? [];
+                      updateCfg({
+                        tabela_precos_qtd: [...prev, { quantidade: 100, preco_total: 0 }],
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    {t("Adicionar Faixa")}
+                  </button>
+                </div>
+
+                {(editingItem.config_tecnica_grafica?.tabela_precos_qtd ?? []).length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(editingItem.config_tecnica_grafica?.tabela_precos_qtd ?? []).map((tier, tIdx) => {
+                      const tiers = editingItem.config_tecnica_grafica?.tabela_precos_qtd ?? [];
+                      const unit = tier.quantidade > 0 ? tier.preco_total / tier.quantidade : 0;
+                      return (
+                        <div
+                          key={tIdx}
+                          className="flex items-center gap-2 rounded-lg border p-2 text-xs"
+                          style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                        >
+                          <div className="w-24">
+                            <span className="block text-[10px] text-muted-foreground">Qtd.</span>
+                            <NumericInput
+                              min={1}
+                              value={tier.quantidade}
+                              onValueChange={(v) =>
+                                updateCfg({
+                                  tabela_precos_qtd: tiers.map((r, i) =>
+                                    i === tIdx ? { ...r, quantidade: Math.max(1, Math.round(v)) } : r,
+                                  ),
+                                })
+                              }
+                              className="h-7 w-full rounded border px-1.5 font-mono text-xs"
+                              style={{ borderColor: "var(--crm-border)" }}
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <span className="block text-[10px] text-muted-foreground">Preço Total (R$)</span>
+                            <NumericInput
+                              min={0}
+                              step={1}
+                              value={tier.preco_total}
+                              onValueChange={(v) =>
+                                updateCfg({
+                                  tabela_precos_qtd: tiers.map((r, i) =>
+                                    i === tIdx ? { ...r, preco_total: Math.max(0, v) } : r,
+                                  ),
+                                })
+                              }
+                              className="h-7 w-full rounded border px-1.5 font-mono text-xs font-bold"
+                              style={{ borderColor: "var(--crm-border)" }}
+                            />
+                          </div>
+                          <div className="w-20 text-right font-mono text-[10.5px] text-muted-foreground">
+                            {formatBRL(unit)}/un
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCfg({
+                                tabela_precos_qtd: tiers.filter((_, i) => i !== tIdx),
+                              })
+                            }
+                            className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-3 border-t pt-3">
