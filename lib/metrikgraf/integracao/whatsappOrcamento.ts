@@ -13,13 +13,24 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { logger } from "@/lib/logger";
 import { isUuid, RepoError } from "@/lib/metrikgraf/cadastros/repo";
-import { formatBRL } from "@/lib/metrikgraf/format";
+import { formatEmpresaEnderecoCompleto } from "@/lib/metrikgraf/config-geral/defaults";
+import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import { encontrarEtapaDoFunilPorTipo } from "@/lib/metrikgraf/integracao/travasFunil";
-import type { OrcamentoRecord } from "@/lib/metrikgraf/orcamentos/defaults";
+import {
+  DEFAULT_TENANT_EMPRESA,
+  type ConfigFinanceiraCompleta,
+  type OrcamentoRecord,
+} from "@/lib/metrikgraf/orcamentos/defaults";
+import {
+  renderOrcamentoPdfBuffer,
+  type OrcamentoPdfDocumentInput,
+  type OrcamentoPdfItemInfo,
+} from "@/lib/metrikgraf/orcamentos/orcamentoPdfBuffer";
 import { gerarOuAtualizarPropostaDoOrcamento } from "@/lib/metrikgraf/orcamentos/propostaBridge";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
+import { marcaDaOrganizacaoParaPdf } from "@/lib/propostas/marca-da-organizacao-para-pdf";
 import { alocarNumero } from "@/lib/propostas/numeracao";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
@@ -100,6 +111,176 @@ function buildCustomerSafeWhatsAppMessage(
   }
 
   return parts.join("\n");
+}
+
+async function buildOrcamentoPdfInput(
+  admin: SupabaseClient,
+  organizationId: string,
+  orcRow: Record<string, unknown>,
+  itensRows: Array<Record<string, unknown>>,
+  configFinanceira: ConfigFinanceiraCompleta,
+): Promise<OrcamentoPdfDocumentInput> {
+  const codigoExibicao = String(orcRow.codigo_exibicao ?? orcRow.id ?? "0001");
+  const payloadJson = parseJsonObj(orcRow.payload_json);
+  const cliSnap = parseJsonObj(orcRow.cliente_snapshot_json);
+  const valorTotal = Math.max(0, Number(orcRow.valor_total ?? 0));
+  const validadeDias = Math.max(1, Math.trunc(Number(orcRow.validade_dias ?? 30)));
+  const createdRaw = orcRow.created_at ? new Date(String(orcRow.created_at)) : new Date();
+  const dataEmissao = Number.isNaN(createdRaw.getTime())
+    ? new Date().toLocaleDateString("pt-BR")
+    : createdRaw.toLocaleDateString("pt-BR");
+
+  const [{ data: orgData }, { data: integData }, marca] = await Promise.all([
+    admin
+      .from("organizations")
+      .select("legal_name, display_name, cnpj")
+      .eq("id", organizationId)
+      .maybeSingle(),
+    admin
+      .from("mg_integracoes")
+      .select("inscricao_estadual, endereco_completo, cep, cidade, uf, email_comercial")
+      .eq("organization_id", organizationId)
+      .maybeSingle(),
+    marcaDaOrganizacaoParaPdf(admin, organizationId).catch(() => ({
+      app_name: null,
+      accent_hex: null,
+      logoUrl: null,
+    })),
+  ]);
+
+  const org = (orgData as Record<string, unknown> | null) ?? {};
+  const integ = (integData as Record<string, unknown> | null) ?? {};
+  const empCfg = configFinanceira.empresa_grafica_json;
+  const enderecoInteg =
+    (integ.endereco_completo ? String(integ.endereco_completo).trim() : "") ||
+    [
+      integ.cidade && integ.uf ? `${integ.cidade}/${integ.uf}` : (integ.cidade ?? null),
+      integ.cep ? `CEP ${integ.cep}` : null,
+    ]
+      .filter(Boolean)
+      .join(" • ");
+
+  const empresa = {
+    nomeFantasia:
+      empCfg?.nome_fantasia ||
+      empCfg?.razao_social ||
+      (org.display_name ? String(org.display_name) : "") ||
+      marca.app_name ||
+      DEFAULT_TENANT_EMPRESA.nomeFantasia,
+    razaoSocial:
+      empCfg?.razao_social ||
+      (org.legal_name ? String(org.legal_name) : "") ||
+      DEFAULT_TENANT_EMPRESA.razaoSocial,
+    cnpj: empCfg?.cnpj || (org.cnpj ? String(org.cnpj) : null) || DEFAULT_TENANT_EMPRESA.cnpj,
+    inscricaoEstadual:
+      empCfg?.inscricao_estadual ||
+      (integ.inscricao_estadual ? String(integ.inscricao_estadual) : null),
+    telefone:
+      [empCfg?.telefone, empCfg?.whatsapp].filter(Boolean).join(" / ") || null,
+    email:
+      empCfg?.email || (integ.email_comercial ? String(integ.email_comercial) : null),
+    endereco:
+      (empCfg ? formatEmpresaEnderecoCompleto(empCfg) : "") ||
+      enderecoInteg ||
+      DEFAULT_TENANT_EMPRESA.enderecoCompleto,
+    logoUrl: marca.logoUrl ?? null,
+    accentHex: marca.accent_hex ?? null,
+  };
+
+  const fallbackItens = Array.isArray(payloadJson.itens)
+    ? (payloadJson.itens as Array<Record<string, unknown>>)
+    : [];
+  const rawItems = itensRows.length > 0 ? itensRows : fallbackItens;
+
+  const itens: OrcamentoPdfItemInfo[] = rawItems.map((it, idx) => {
+    const dados = parseJsonObj(it.dados_json ?? it);
+    const tituloServico = String(
+      it.titulo_servico ?? dados.tituloServico ?? "Serviço Gráfico",
+    ).trim();
+    const quantidade = Math.max(1, Number(it.quantidade ?? dados.quantidade ?? 1));
+    const unidadeComercial = String(
+      it.unidade_comercial ?? dados.unidadeComercial ?? "Un",
+    ).trim();
+    const prazoDiasUteis = Math.max(
+      1,
+      Math.trunc(Number(it.prazo_dias_uteis ?? dados.prazoDiasUteis ?? 4)),
+    );
+    const valorItem = Math.max(
+      0,
+      Number(
+        it.valor_total ??
+          dados.valorTotal ??
+          (idx === 0 && rawItems.length === 1 ? valorTotal : 0),
+      ),
+    );
+    const valorUnitario = quantidade > 0 ? valorItem / quantidade : valorItem;
+
+    const planos = Array.isArray(dados.planos)
+      ? (dados.planos as Array<Record<string, unknown>>)
+      : [];
+    const especificacao = planos
+      .map((pl) => {
+        const w = Number(pl.larguraCm ?? 0);
+        const h = Number(pl.alturaCm ?? 0);
+        const dim = w > 0 && h > 0 ? `${formatNumberBR(w, 0, 1)}×${formatNumberBR(h, 0, 1)} cm` : "";
+        const cor = pl.cores ? String(pl.cores) : "";
+        const sub = pl.substratoNome ? String(pl.substratoNome) : "";
+        const pags = Number(pl.paginasOuVias ?? 1) > 1 ? `${pl.paginasOuVias} págs` : "";
+        return [dim, cor, pags, sub].filter(Boolean).join(" • ");
+      })
+      .filter(Boolean)
+      .join(" | ");
+
+    const acabamentos = Array.isArray(dados.acabamentos)
+      ? (dados.acabamentos as Array<Record<string, unknown>>)
+      : [];
+    const acabamentosTexto = acabamentos
+      .filter((a) => a.checked !== false && a.nome)
+      .map((a) => String(a.nome).trim())
+      .filter(Boolean)
+      .join(", ");
+
+    return {
+      ordem: idx + 1,
+      tituloServico,
+      quantidade,
+      unidadeComercial,
+      especificacao,
+      acabamentosTexto,
+      prazoDiasUteis,
+      valorUnitario,
+      valorTotal: valorItem,
+    };
+  });
+
+  return {
+    codigoExibicao,
+    dataEmissao,
+    validadeDias,
+    vendedorNome: orcRow.vendedor_nome ? String(orcRow.vendedor_nome).trim() || null : null,
+    condicaoPagamentoTexto: String(orcRow.condicao_pagamento_texto ?? "À vista / PIX").trim(),
+    prazoEntregaTexto: payloadJson.prazoEntregaTexto
+      ? String(payloadJson.prazoEntregaTexto).trim()
+      : null,
+    observacoesComerciais: orcRow.observacoes_comerciais
+      ? String(orcRow.observacoes_comerciais).trim()
+      : null,
+    freteValor: Number(payloadJson.freteValor ?? 0) || 0,
+    valorTotal,
+    empresa,
+    cliente: {
+      nomeRazao: String(cliSnap.nomeRazao ?? orcRow.cliente_nome ?? "Cliente").trim(),
+      cpfCnpj: cliSnap.cpfCnpj ? String(cliSnap.cpfCnpj) : null,
+      solicitanteNome: cliSnap.solicitanteNome ? String(cliSnap.solicitanteNome) : null,
+      telefone:
+        (cliSnap.telefoneSolicitante ? String(cliSnap.telefoneSolicitante) : "") ||
+        (cliSnap.telefoneEmpresa ? String(cliSnap.telefoneEmpresa) : "") ||
+        null,
+      email: cliSnap.email ? String(cliSnap.email) : null,
+      endereco: cliSnap.enderecoCompleto ? String(cliSnap.enderecoCompleto) : null,
+    },
+    itens,
+  };
 }
 
 function isSimulationAllowedLocally(): boolean {
@@ -407,16 +588,67 @@ export async function enviarOrcamentoWhatsAppEAvancar(
     };
 
     try {
-      const sent = await sendMessageHandler(admin, handlerCtx, {
-        conversation_id: conversa.id,
-        type: "text",
-        body: mensagemResumo,
-        metadata: {
-          mg_orcamento_id: orcamentoId,
-          mg_orcamento_codigo: codigoExibicao,
-          proposal_id: propResult.proposalId,
-        },
-      });
+      const safeCode = codigoExibicao.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const filename = `Orcamento-${safeCode}.pdf`;
+      let uploadedPath: string | null = null;
+      let pdfSizeBytes: number | undefined;
+
+      if (admin.storage && typeof admin.storage.from === "function") {
+        const pdfInput = await buildOrcamentoPdfInput(
+          admin,
+          ctx.organizationId,
+          orcRow,
+          itensRows,
+          configFinanceira,
+        );
+        const pdfBuffer = await renderOrcamentoPdfBuffer(pdfInput);
+        const storagePath = `${ctx.organizationId}/${conversa.id}/${filename}`;
+        const { error: uploadErr } = await admin.storage
+          .from("whatsapp-media")
+          .upload(storagePath, pdfBuffer, {
+            contentType: "application/pdf",
+            upsert: true,
+          });
+        if (uploadErr) {
+          throw new RepoError(
+            "internal_error",
+            `Falha ao salvar PDF do orçamento para envio: ${uploadErr.message}`,
+            500,
+          );
+        }
+        uploadedPath = storagePath;
+        pdfSizeBytes = pdfBuffer.length;
+      }
+
+      const sent = await sendMessageHandler(
+        admin,
+        handlerCtx,
+        uploadedPath
+          ? {
+              conversation_id: conversa.id,
+              type: "document",
+              body: mensagemResumo,
+              media_storage_path: uploadedPath,
+              media_mime: "application/pdf",
+              media_size_bytes: pdfSizeBytes,
+              metadata: {
+                filename,
+                mg_orcamento_id: orcamentoId,
+                mg_orcamento_codigo: codigoExibicao,
+                proposal_id: propResult.proposalId,
+              },
+            }
+          : {
+              conversation_id: conversa.id,
+              type: "text",
+              body: mensagemResumo,
+              metadata: {
+                mg_orcamento_id: orcamentoId,
+                mg_orcamento_codigo: codigoExibicao,
+                proposal_id: propResult.proposalId,
+              },
+            },
+      );
 
       const queuedReason =
         sent.metadata && typeof sent.metadata === "object" && !Array.isArray(sent.metadata)
