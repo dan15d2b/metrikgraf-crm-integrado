@@ -775,7 +775,7 @@ export function createBlankOrcamento(params: {
     totalManualOverride: null,
     orcamentoPara: "Cliente",
     arredondarPrecoGe4: true,
-    tipoMapaRkw: "Padrao",
+    tipoMapaRkw: "real",
     observacoesComerciais:
       "Início da produção condicionado à aprovação final da arte.",
     instrucoesTecnicasInternas: "",

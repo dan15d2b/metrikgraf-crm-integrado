@@ -1355,6 +1355,7 @@ export function Ge4PainelDireito({
         const mCfg: EstruturaMetalonUiConfig = {
           ...defaultMetalon,
           ...(activePlano.metalonConfig ?? {}),
+          recuoPerimetralCm: activePlano.metalonConfig?.recuoPerimetralCm ?? 0,
         };
         const mRes = computarEstruturaMetalon(
           activePlano.larguraCm,

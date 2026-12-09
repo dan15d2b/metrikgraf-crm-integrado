@@ -3000,6 +3000,7 @@ export function calcularOrcamentoCompleto(
     entradaPct?: number;
     comissaoOverridePct?: number | null;
     taxaFinOverridePct?: number | null;
+    tjPct?: number | null;
     cvPct?: number | null;
     caPct?: number | null;
     cePct?: number | null;
@@ -3061,7 +3062,7 @@ export function calcularOrcamentoCompleto(
     margemTelaOverridePct: orcamento.margemOverridePct,
     impostosTelaOverridePct: impostosTelaEfetivo,
     comissaoTelaOverridePct: comissaoTelaEfetiva,
-    taxaFinTelaOverridePct: orcamento.taxaFinOverridePct ?? null,
+    taxaFinTelaOverridePct: orcamento.taxaFinOverridePct ?? orcamento.tjPct ?? null,
   };
 
   const formaEng = mapFormaPagamentoToEngine(orcamento.formaPagamento);

@@ -762,7 +762,7 @@ export function OrcamentoEditorView({
   const handleChangePlanoProfile = (planoIdx: number, profileKey: string) => {
     const group = substrateProfileGroups.find((g) => g.profileKey === profileKey);
     if (!group) return;
-    const sorted = sortVariationCandidates(group.variations);
+    const sorted = sortVariationCandidates(group.candidates);
     const first = sorted[0];
     if (!first) return;
     updatePlano(planoIdx, (pl) => ({
@@ -1295,7 +1295,7 @@ export function OrcamentoEditorView({
                       substrateProfileGroups.find((g) => g.profileKey === pl.substratoPerfilKey) ??
                       resolvedMatch.group ??
                       substrateProfileGroups[0];
-                    const variations = selGroup ? sortVariationCandidates(selGroup.variations) : [];
+                    const variations = selGroup ? sortVariationCandidates(selGroup.candidates) : [];
                     const selVarKey =
                       resolvedMatch.candidate?.key ??
                       variations[0]?.key ??
@@ -1398,11 +1398,11 @@ export function OrcamentoEditorView({
                             className="h-6 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
                           >
                             {variations.map((v) => {
-                              const un = formatVariationShortUnit(v.substrate.unidade_custo);
-                              const pr = formatNumberBR(v.substrate.custo_unitario_compra, 2);
+                              const un = formatVariationShortUnit(v.substrate.unidade_consumo);
+                              const pr = formatNumberBR(v.substrate.custo_unitario, 2);
                               return (
                                 <option key={v.key} value={v.key}>
-                                  {`${v.especificacao} — R$ ${pr}/${un}`}
+                                  {`${v.especificacao} ${v.formatoLabel} — R$ ${pr}/${un}`}
                                 </option>
                               );
                             })}
@@ -1878,18 +1878,18 @@ export function OrcamentoEditorView({
                       </td>
                       <td className="border-r border-slate-200 bg-white p-0">
                         <select
-                          value={draft.tipoMapaRkw ?? "Padrao"}
+                          value={draft.tipoMapaRkw ?? "real"}
                           onChange={(e) =>
                             onChangeDraft({
                               ...draft,
-                              tipoMapaRkw: e.target.value as "Padrao" | "SemCF" | "ApenasMP",
+                              tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2",
                             })
                           }
                           className="h-5 w-full bg-transparent px-0.5 text-[10px] outline-none"
                         >
-                          <option value="Padrao">Padrão</option>
-                          <option value="SemCF">Sem CF</option>
-                          <option value="ApenasMP">Só MP</option>
+                          <option value="real">Real</option>
+                          <option value="ms1">MS1</option>
+                          <option value="ms2">MS2</option>
                         </select>
                       </td>
                       <td className={finLblCls} title="Prazo / Condição de Pagamento">
