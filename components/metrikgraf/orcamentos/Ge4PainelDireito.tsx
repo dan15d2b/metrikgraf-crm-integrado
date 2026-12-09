@@ -961,7 +961,7 @@ export function Ge4PainelDireito({
                           {row?.unidade ?? ""}
                         </td>
                         <td className="border-r border-slate-200 px-1.5 py-0.5 text-right">
-                          {row ? formatNumberBR(row.precoUnitario, prDecimals) : ""}
+                          {row ? formatNumberBR(row.precoUnitario, prDecimals, prDecimals) : ""}
                         </td>
                         <td className="border-r border-slate-200 px-1.5 py-0.5 text-right font-semibold">
                           {row ? formatNumberBR(row.custoTotal, 2) : ""}

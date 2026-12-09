@@ -620,7 +620,7 @@ export function Ge4PlanoTechGrid({
             <td className={lblCls} title="Percentual de Apara / Perda Geométrica">
               Apara
             </td>
-            <td className={roValCls}>{`${formatNumberBR(planoCalc?.aparaPct ?? 0, 1)} %`}</td>
+            <td className={roValCls}>{`${formatNumberBR(planoCalc?.aparaPct ?? 0, 1, 1)} %`}</td>
             <td className={lblCls}>T3 / PO</td>
             <td className={emptyCls} />
             <td className={lblCls} title="Perda Fixa / Quebra (folhas)">

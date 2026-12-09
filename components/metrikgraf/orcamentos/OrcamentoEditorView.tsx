@@ -1523,7 +1523,7 @@ export function OrcamentoEditorView({
                         Preço unitário
                       </span>
                       <SafeTextInput
-                        value={formatNumberBR(precoUnitarioAtual, 3)}
+                        value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                         align="right"
                         title="Preço unitário (3 casas decimais — editável)"
                         className="h-6 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"

@@ -3,11 +3,14 @@
  * Garante sempre vírgula decimal e 2 casas para valores em reais (`R$ 0,00`).
  */
 
-export function formatNumberBR(value: number, minDecimals = 0, maxDecimals = 2): string {
+export function formatNumberBR(value: number, minDecimals = 0, maxDecimals?: number): string {
   const safe = Number.isFinite(value) ? value : 0;
+  const minDec = Math.max(0, Math.min(20, Math.trunc(minDecimals)));
+  const resolvedMax = maxDecimals !== undefined ? Math.trunc(maxDecimals) : Math.max(2, minDec);
+  const maxDec = Math.max(minDec, Math.min(20, resolvedMax));
   return safe.toLocaleString("pt-BR", {
-    minimumFractionDigits: minDecimals,
-    maximumFractionDigits: maxDecimals,
+    minimumFractionDigits: minDec,
+    maximumFractionDigits: maxDec,
   });
 }
 

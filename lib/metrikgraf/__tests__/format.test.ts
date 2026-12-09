@@ -13,6 +13,8 @@ describe("Formatação pt-BR (R$ 0,00, decimais e %)", () => {
   it("formata números e percentuais sem ponto decimal em inglês", () => {
     expect(formatNumberBR(4.8, 2, 2)).toBe("4,80");
     expect(formatNumberBR(160, 0, 2)).toBe("160");
+    expect(formatNumberBR(0.377, 3)).toBe("0,377");
+    expect(formatNumberBR(0.6003, 4)).toBe("0,6003");
     expect(formatPercentBR(85)).toBe("85%");
     expect(formatPercentBR(14.7)).toBe("14,7%");
   });
