@@ -290,12 +290,12 @@ export async function enviarOrcamentoWhatsAppEAvancar(
   }
 
   let sessionReady = false;
-  if (conversa?.channel_session_id) {
+  const checkSessionWorking = async (sessionId: string): Promise<boolean> => {
     const { data: sessData, error: sessErr } = await admin
       .from("channel_sessions")
       .select("id, provider, status, archived_at, metadata")
       .eq("organization_id", ctx.organizationId)
-      .eq("id", conversa.channel_session_id)
+      .eq("id", sessionId)
       .maybeSingle();
 
     if (sessErr) {
@@ -313,9 +313,83 @@ export async function enviarOrcamentoWhatsAppEAvancar(
     if (session && !session.archived_at && !canalDesativado(session.metadata) && session.status === "WORKING") {
       const provider = (session.provider as ChannelProvider | undefined) ?? DEFAULT_CHANNEL_PROVIDER;
       try {
-        sessionReady = getAdapter(provider).isConfigured();
+        return getAdapter(provider).isConfigured();
       } catch {
-        sessionReady = false;
+        return false;
+      }
+    }
+    return false;
+  };
+
+  if (conversa?.channel_session_id) {
+    sessionReady = await checkSessionWorking(conversa.channel_session_id);
+  }
+
+  // Fallback: se a conversa encontrada era de uma sessão antiga/arquivada ou não existia ainda,
+  // busca a sessão WhatsApp WORKING ativa da organização e localiza/cria conversa vinculada ao contato.
+  if (!sessionReady) {
+    const { data: activeSessions } = await admin
+      .from("channel_sessions")
+      .select("id, provider, status, archived_at, metadata")
+      .eq("organization_id", ctx.organizationId)
+      .eq("status", "WORKING")
+      .is("archived_at", null)
+      .order("updated_at", { ascending: false })
+      .limit(5);
+
+    const workingSession = ((activeSessions ?? []) as Array<{
+      id: string;
+      provider?: string | null;
+      metadata?: Record<string, unknown> | null;
+    }>).find((s) => {
+      if (canalDesativado(s.metadata)) return false;
+      const provider = (s.provider as ChannelProvider | undefined) ?? DEFAULT_CHANNEL_PROVIDER;
+      try {
+        return getAdapter(provider).isConfigured();
+      } catch {
+        return false;
+      }
+    });
+
+    if (workingSession) {
+      const { data: convActive } = await admin
+        .from("conversations")
+        .select("id, channel_session_id, contact_id")
+        .eq("organization_id", ctx.organizationId)
+        .eq("contact_id", propResult.contactId)
+        .eq("channel_session_id", workingSession.id)
+        .order("last_message_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (convActive) {
+        conversa = convActive as { id: string; channel_session_id: string | null; contact_id: string };
+        sessionReady = true;
+      } else {
+        const { data: contactRow } = await admin
+          .from("contacts")
+          .select("id, phone_number, phone_whatsapp")
+          .eq("organization_id", ctx.organizationId)
+          .eq("id", propResult.contactId)
+          .maybeSingle();
+        const cObj = contactRow as { phone_number?: string | null; phone_whatsapp?: string | null } | null;
+        if (cObj?.phone_whatsapp || cObj?.phone_number) {
+          const { data: createdConv } = await admin
+            .from("conversations")
+            .insert({
+              organization_id: ctx.organizationId,
+              contact_id: propResult.contactId,
+              channel_session_id: workingSession.id,
+              channel: "whatsapp",
+              status: "open",
+            })
+            .select("id, channel_session_id, contact_id")
+            .single();
+          if (createdConv) {
+            conversa = createdConv as { id: string; channel_session_id: string | null; contact_id: string };
+            sessionReady = true;
+          }
+        }
       }
     }
   }

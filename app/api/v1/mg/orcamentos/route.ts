@@ -36,10 +36,17 @@ export async function GET(req: NextRequest): Promise<Response> {
   const status = sp.get("status");
   const leadId = sp.get("lead_id");
   const contactId = sp.get("contact_id");
+  const selectedContactId = sp.get("selectedContactId") ?? contactId;
+  const selectedConversationId = sp.get("selectedConversationId") ?? sp.get("conversation_id");
+  const selectedLeadId = sp.get("selectedLeadId") ?? leadId;
 
   try {
     const supabase = await createClient();
-    const contexto = await loadOrcamentosContextoOrg(supabase, authz.org.orgId);
+    const contexto = await loadOrcamentosContextoOrg(supabase, authz.org.orgId, {
+      selectedContactId,
+      selectedConversationId,
+      selectedLeadId,
+    });
     const orcamentos = await listarOrcamentosOrg(supabase, authz.org.orgId, {
       includeInactive,
       status,

@@ -300,9 +300,13 @@ function Ge4SheetDiagramSvg({
           </g>
         )}
 
-        {/* Cota horizontal (ex.: 96cm) */}
+        {/* Cota horizontal (ex.: 96cm) — posicionada à direita da pinça verde sem sobrepor */}
         <text
-          x={sheetX + sheetW * 0.56}
+          x={
+            isBobina
+              ? sheetX + sheetW * 0.5
+              : Math.min(sheetX + sheetW - 26, Math.max(gripperX + 34, sheetX + sheetW * 0.72))
+          }
           y={sheetY + 14}
           fontSize="11"
           fontFamily="Segoe UI, sans-serif"
@@ -661,57 +665,84 @@ export function Ge4PainelDireito({
       </div>
 
       {/* CONTEÚDO DA ABA ATIVA */}
-      {rightTab === "acab" && (
-        <div className="grid min-h-[222px] grid-cols-1 gap-1.5 lg:grid-cols-[1.25fr_0.95fr_118px]">
-          {/* 1. Tabela AC=Acabamentos | Plano(s) | Custo */}
-          <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
-            <div className="grid grid-cols-[24px_1fr_44px_58px_18px] border-b border-slate-300 bg-[#dce6f2] px-1 py-0.5 text-[10.5px] font-semibold text-slate-800">
-              <span>#</span>
-              <span>AC=Acabamentos</span>
-              <span className="text-center">Pl.</span>
-              <span className="text-right">Custo</span>
-              <span />
-            </div>
-            <div className="max-h-[205px] flex-1 overflow-y-auto divide-y divide-slate-200">
-              {Array.from({ length: Math.max(10, activeItem.acabamentos.length) }).map((_, idx) => {
-                const ac = activeItem.acabamentos[idx];
-                const acCalc = ac
-                  ? activeItemCalc?.acabamentos.find((r) => r.id === ac.id)
-                  : undefined;
-                const isSelected = Boolean(ac && selectedAcab?.id === ac.id);
-                const sig = ac ? extractFinishSigla(ac.acabamentoCodigo) : "";
-                const label = ac ? (sig ? `${ac.nome}(${sig})` : ac.nome) : "";
+      {rightTab === "acab" && (() => {
+        // Sugestões rápidas do tipo de orçamento que ainda não estão na lista de acabamentos do item
+        const pendingChecklist = checklistItems.filter((item) => !findAddedFinishByChecklist(item));
+        const totalRows = Math.max(8, activeItem.acabamentos.length + pendingChecklist.length);
+        const emptyRowCount = Math.max(
+          0,
+          totalRows - activeItem.acabamentos.length - pendingChecklist.length,
+        );
 
-                return (
-                  <div
-                    key={ac?.id ?? `empty-ac-${idx}`}
-                    onClick={() => ac && setSelectedAcabId(ac.id)}
-                    className={`grid h-[20px] grid-cols-[24px_1fr_44px_58px_18px] items-center px-1 text-[11px] ${
-                      ac ? "cursor-pointer" : ""
-                    } ${
-                      isSelected
-                        ? "bg-gradient-to-b from-slate-200 to-slate-300 font-semibold text-slate-950"
-                        : ac
-                          ? "bg-white text-slate-900 hover:bg-sky-50"
-                          : "bg-white text-slate-300"
-                    }`}
-                  >
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {String(idx + 1).padStart(2, "0")}
-                    </span>
-                    <span className="truncate pr-1" title={label}>
-                      {label}
-                    </span>
-                    <span className="text-center font-mono text-[10px] text-slate-500">
-                      {ac ? "" : ""}
-                    </span>
-                    <span className="text-right font-mono text-[10.5px] text-slate-800">
-                      {ac && podeVerCustos && acCalc
-                        ? formatNumberBR(acCalc.custoAplicado, 2)
-                        : ""}
-                    </span>
-                    <span className="flex justify-center">
-                      {ac && (
+        return (
+          <div className="grid min-h-[222px] grid-cols-1 gap-1.5 lg:grid-cols-[1.35fr_1fr]">
+            {/* 1. Tabela Unificada AC=Acabamentos (com quadrado de seleção + botão + Mais) */}
+            <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+              <div className="grid grid-cols-[26px_1fr_34px_62px_20px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                <span className="text-center">✓</span>
+                <span>AC=Acabamentos</span>
+                <span className="text-center">Pl.</span>
+                <span className="text-right">Custo</span>
+                <span />
+              </div>
+
+              <div className="max-h-[192px] flex-1 overflow-y-auto divide-y divide-slate-200">
+                {/* Acabamentos adicionados ao orçamento (com checkbox direto) */}
+                {activeItem.acabamentos.map((ac) => {
+                  const acCalc = activeItemCalc?.acabamentos.find((r) => r.id === ac.id);
+                  const isSelected = selectedAcab?.id === ac.id;
+                  const isChecked = ac.checked !== false;
+                  const sig = extractFinishSigla(ac.acabamentoCodigo);
+                  const label = sig ? `${ac.nome} (${sig})` : ac.nome;
+
+                  return (
+                    <div
+                      key={ac.id}
+                      onClick={() => setSelectedAcabId(ac.id)}
+                      className={`grid h-[23px] cursor-pointer grid-cols-[26px_1fr_34px_62px_20px] items-center px-1.5 text-[11px] ${
+                        isSelected
+                          ? "bg-gradient-to-b from-slate-200 to-slate-300 font-semibold text-slate-950"
+                          : isChecked
+                            ? "bg-white text-slate-900 hover:bg-sky-50"
+                            : "bg-slate-50/70 text-slate-500 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span
+                        className="flex items-center justify-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            const nextChecked = e.target.checked;
+                            onUpdateItem((it) => ({
+                              ...it,
+                              acabamentos: it.acabamentos.map((a) =>
+                                a.id === ac.id ? { ...a, checked: nextChecked } : a,
+                              ),
+                            }));
+                            setSelectedAcabId(ac.id);
+                          }}
+                          title={isChecked ? "Desmarcar acabamento" : "Ativar acabamento"}
+                          className="h-3.5 w-3.5 cursor-pointer accent-[#e85d22]"
+                        />
+                      </span>
+                      <span
+                        className={`truncate pr-1 ${!isChecked ? "line-through opacity-65" : ""}`}
+                        title={label}
+                      >
+                        {label}
+                      </span>
+                      <span className="text-center font-mono text-[10px] text-slate-500">
+                        {isChecked ? "1" : ""}
+                      </span>
+                      <span className="text-right font-mono text-[10.5px] text-slate-800">
+                        {isChecked && podeVerCustos && acCalc
+                          ? formatNumberBR(acCalc.custoAplicado, 2)
+                          : ""}
+                      </span>
+                      <span className="flex justify-center">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -722,178 +753,188 @@ export function Ge4PainelDireito({
                             }));
                           }}
                           className="text-slate-400 hover:text-rose-600"
-                          title="Remover acabamento"
+                          title="Remover acabamento da lista"
                         >
                           ×
                         </button>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Coluna do meio: Parâmetros / Valor + Cálculos extras */}
-          <div className="flex flex-col gap-1.5">
-            {/* Parâmetros | Valor */}
-            <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
-              <div className="grid grid-cols-[1fr_68px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
-                <span>Parâmetros</span>
-                <span className="border-l border-slate-300 pl-1.5">Valor</span>
-              </div>
-              <div className="divide-y divide-slate-200">
-                {selectedAcab ? (
-                  <>
-                    {paramDefs.map((p) => {
-                      const curVal = selectedAcab[p.key];
-                      const displayVal =
-                        curVal !== undefined && curVal !== null ? String(curVal) : p.defaultVal;
-                      return (
-                        <div
-                          key={p.key}
-                          className="grid h-[21px] grid-cols-[1fr_68px] items-center bg-white text-[11px]"
-                        >
-                          <span
-                            className="truncate bg-slate-100 px-1.5 py-0.5 font-medium text-slate-800"
-                            title={p.label}
-                          >
-                            {p.label}
-                          </span>
-                          <div className="border-l border-slate-200">
-                            <SafeParamInput
-                              value={displayVal}
-                              placeholder={p.defaultVal || "0"}
-                              onCommit={(raw) => {
-                                const n = parseLocaleNum(raw);
-                                updateSelectedAcab((a) => ({
-                                  ...a,
-                                  [p.key]: n ?? undefined,
-                                }));
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {/* Linha extra de override manual de custo */}
-                    <div className="grid h-[21px] grid-cols-[1fr_68px] items-center bg-white text-[10.5px]">
-                      <span className="truncate px-1.5 text-slate-500">Custo manual (R$)</span>
-                      <div className="border-l border-slate-200">
-                        <SafeParamInput
-                          value={
-                            selectedAcab.custoManualOverride !== null &&
-                            selectedAcab.custoManualOverride !== undefined
-                              ? formatNumberBR(selectedAcab.custoManualOverride, 2)
-                              : ""
-                          }
-                          placeholder="Auto"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNum(raw);
-                            updateSelectedAcab((a) => ({
-                              ...a,
-                              custoManualOverride: n !== null && n >= 0 ? n : null,
-                            }));
-                          }}
-                        />
-                      </div>
-                    </div>
-                    {Array.from({ length: Math.max(0, 3 - paramDefs.length) }).map((_, i) => (
-                      <div key={`ep-${i}`} className="h-[20px] bg-white" />
-                    ))}
-                  </>
-                ) : (
-                  <div className="px-2 py-3 text-center text-[10.5px] text-slate-400">
-                    Selecione um acabamento à esquerda
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Cálculos extras */}
-            <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
-              <div className="border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
-                Cálculos extras
-              </div>
-              <div className="flex-1 divide-y divide-slate-200">
-                {calcExtrasDefs.length > 0 ? (
-                  calcExtrasDefs.map((ce) => (
-                    <label
-                      key={ce.label}
-                      className="flex h-[21px] cursor-pointer items-center justify-between px-1.5 text-[11px] text-slate-800 hover:bg-sky-50"
-                    >
-                      <span className="truncate font-medium">{ce.label}</span>
-                      <input
-                        type="checkbox"
-                        checked={ce.checked}
-                        onChange={(e) => ce.onToggle(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-orange-600"
-                      />
-                    </label>
-                  ))
-                ) : (
-                  <div className="px-2 py-2 text-[10px] text-slate-400">
-                    {selectedAcabCalc?.detalhe ? (
-                      <span className="font-mono text-[10px] text-slate-600">
-                        {selectedAcabCalc.detalhe}
                       </span>
-                    ) : (
-                      "Sem opções extras para este processo"
-                    )}
+                    </div>
+                  );
+                })}
+
+                {/* Sugestões rápidas do Tipo de Orçamento (quadrado desmarcado pronto para 1 clique) */}
+                {pendingChecklist.map((item) => {
+                  const targetSig = item.sigla.toUpperCase();
+                  const finishRec = catalog.finishes.find((f) => {
+                    const code = (f.preset_origem_codigo || f.id).toUpperCase();
+                    return code === item.codigo.toUpperCase() || extractFinishSigla(code) === targetSig;
+                  });
+                  const fSpec = getGe4FinishSpec(item.codigo) ?? getGe4FinishSpec(item.sigla);
+                  const displayName = finishRec?.nome ?? fSpec?.nome ?? item.sigla;
+                  const fullLabel = `${displayName} (${item.sigla})`;
+
+                  return (
+                    <div
+                      key={`sug-${item.codigo}`}
+                      onClick={() => handleToggleChecklistFinish(item)}
+                      className="grid h-[23px] cursor-pointer grid-cols-[26px_1fr_34px_62px_20px] items-center bg-slate-50/40 px-1.5 text-[11px] text-slate-600 hover:bg-orange-50/70 hover:text-slate-900"
+                      title={`Clique para ativar ${fullLabel}`}
+                    >
+                      <span className="flex items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={false}
+                          onChange={() => {}}
+                          readOnly
+                          className="pointer-events-none h-3.5 w-3.5 accent-[#e85d22]"
+                        />
+                      </span>
+                      <span className="truncate pr-1">{fullLabel}</span>
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  );
+                })}
+
+                {Array.from({ length: emptyRowCount }).map((_, idx) => (
+                  <div key={`empty-ac-${idx}`} className="h-[22px] bg-white" />
+                ))}
+              </div>
+
+              {/* Botão + Mais acabamentos na base da lista */}
+              <div className="border-t border-slate-200 bg-slate-50 px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={onOpenAcabPanel}
+                  className="flex w-full items-center justify-center gap-1.5 rounded border border-sky-300 bg-white px-2 py-1 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>Mais acabamentos... ({catalog.finishes.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Coluna direita: Parâmetros / Valor + Cálculos extras */}
+            <div className="flex flex-col gap-1.5">
+              {/* Parâmetros | Valor */}
+              <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+                <div className="grid grid-cols-[1fr_76px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                  <span>Parâmetros</span>
+                  <span className="border-l border-slate-300 pl-1.5">Valor</span>
+                </div>
+                <div className="divide-y divide-slate-200">
+                  {selectedAcab ? (
+                    <>
+                      {paramDefs.map((p) => {
+                        const curVal = selectedAcab[p.key];
+                        const displayVal =
+                          curVal !== undefined && curVal !== null ? String(curVal) : p.defaultVal;
+                        return (
+                          <div
+                            key={p.key}
+                            className="grid h-[22px] grid-cols-[1fr_76px] items-center bg-white text-[11px]"
+                          >
+                            <span
+                              className="truncate bg-slate-100 px-1.5 py-0.5 font-medium text-slate-800"
+                              title={p.label}
+                            >
+                              {p.label}
+                            </span>
+                            <div className="border-l border-slate-200">
+                              <SafeParamInput
+                                value={displayVal}
+                                placeholder={p.defaultVal || "0"}
+                                onCommit={(raw) => {
+                                  const n = parseLocaleNum(raw);
+                                  updateSelectedAcab((a) => ({
+                                    ...a,
+                                    [p.key]: n ?? undefined,
+                                  }));
+                                }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {/* Linha extra de override manual de custo */}
+                      <div className="grid h-[22px] grid-cols-[1fr_76px] items-center bg-white text-[10.5px]">
+                        <span className="truncate px-1.5 text-slate-500">Custo manual (R$)</span>
+                        <div className="border-l border-slate-200">
+                          <SafeParamInput
+                            value={
+                              selectedAcab.custoManualOverride !== null &&
+                              selectedAcab.custoManualOverride !== undefined
+                                ? formatNumberBR(selectedAcab.custoManualOverride, 2)
+                                : ""
+                            }
+                            placeholder="Auto"
+                            onCommit={(raw) => {
+                              const n = parseLocaleNum(raw);
+                              updateSelectedAcab((a) => ({
+                                ...a,
+                                custoManualOverride: n !== null && n >= 0 ? n : null,
+                              }));
+                            }}
+                          />
+                        </div>
+                      </div>
+                      {Array.from({ length: Math.max(0, 3 - paramDefs.length) }).map((_, i) => (
+                        <div key={`ep-${i}`} className="h-[21px] bg-white" />
+                      ))}
+                    </>
+                  ) : (
+                    <div className="px-2 py-3 text-center text-[10.5px] text-slate-400">
+                      Selecione um acabamento à esquerda
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Cálculos extras */}
+              <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+                <div className="border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                  Cálculos extras
+                </div>
+                <div className="flex-1 divide-y divide-slate-200">
+                  {calcExtrasDefs.length > 0 ? (
+                    calcExtrasDefs.map((ce) => (
+                      <label
+                        key={ce.label}
+                        className="flex h-[22px] cursor-pointer items-center justify-between px-1.5 text-[11px] text-slate-800 hover:bg-sky-50"
+                      >
+                        <span className="truncate font-medium">{ce.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={ce.checked}
+                          onChange={(e) => ce.onToggle(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-orange-600"
+                        />
+                      </label>
+                    ))
+                  ) : (
+                    <div className="px-2 py-2 text-[10px] text-slate-400">
+                      {selectedAcabCalc?.detalhe ? (
+                        <span className="font-mono text-[10px] text-slate-600">
+                          {selectedAcabCalc.detalhe}
+                        </span>
+                      ) : (
+                        "Sem opções extras para este processo"
+                      )}
+                    </div>
+                  )}
+                </div>
+                {selectedAcabCalc?.avisoOperador && (
+                  <div className="flex items-start gap-1 border-t border-amber-300 bg-amber-50 px-1.5 py-1 text-[10px] font-medium text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
+                    <span>{selectedAcabCalc.avisoOperador}</span>
                   </div>
                 )}
               </div>
-              {selectedAcabCalc?.avisoOperador && (
-                <div className="flex items-start gap-1 border-t border-amber-300 bg-amber-50 px-1.5 py-1 text-[10px] font-medium text-amber-900">
-                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
-                  <span>{selectedAcabCalc.avisoOperador}</span>
-                </div>
-              )}
             </div>
           </div>
-
-          {/* 3. Checklist rápido à direita (GUILHOT, REFILAR, ..., BOPPFOIN, Mais...) */}
-          <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
-            <div className="flex-1 overflow-y-auto py-0.5">
-              {checklistItems.map((item) => {
-                const active = Boolean(findAddedFinishByChecklist(item));
-                const isSelected = Boolean(
-                  selectedAcab &&
-                    extractFinishSigla(selectedAcab.acabamentoCodigo) === item.sigla.toUpperCase(),
-                );
-                return (
-                  <label
-                    key={item.codigo}
-                    className={`flex cursor-pointer items-center gap-1.5 px-1.5 py-[2px] text-[10.5px] font-medium ${
-                      isSelected
-                        ? "bg-[#e85d22] text-white"
-                        : active
-                          ? "bg-orange-50 text-slate-900 hover:bg-orange-100"
-                          : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => handleToggleChecklistFinish(item)}
-                      className="h-3 w-3 shrink-0 accent-[#e85d22]"
-                    />
-                    <span className="truncate font-mono text-[10.5px]">{item.sigla}</span>
-                  </label>
-                );
-              })}
-              <button
-                type="button"
-                onClick={onOpenAcabPanel}
-                className="flex w-full items-center gap-1.5 px-1.5 py-1 text-left text-[10.5px] font-semibold text-sky-700 hover:bg-sky-50"
-              >
-                <Plus className="h-3 w-3 shrink-0" />
-                <span>Mais... ({catalog.finishes.length})</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ABA F5-CÁLCULOS (1:1 com print #4 do GE4) */}
       {rightTab === "mem" && (

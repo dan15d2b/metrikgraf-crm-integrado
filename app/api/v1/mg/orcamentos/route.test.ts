@@ -284,6 +284,16 @@ describe("API /api/v1/mg/orcamentos — Regra 4a e permissões", () => {
                     }),
                   }),
                 }),
+                lt: () => ({
+                  order: () => ({
+                    limit: () => ({
+                      maybeSingle: async () => ({
+                        data: { numero_sequencial: 1001 },
+                        error: null,
+                      }),
+                    }),
+                  }),
+                }),
               }),
             }),
             insert: (row: Record<string, unknown>) => {

@@ -41,6 +41,7 @@ interface OrcamentosBootstrapResponse {
   tenantEmpresa: TenantEmpresaInfo;
   configFinanceira: ConfigFinanceiraCompleta;
   clientes: ClienteRecord[];
+  selectedCliente?: ClienteRecord | null;
   tiposOrcamento: ProdutoTemplateRecord[];
   machines: MachineRecord[];
   substrates: SubstrateRecord[];
@@ -113,8 +114,13 @@ export function OrcamentosWorkspaceView({
     async (withInactive: boolean) => {
       setLoading(true);
       try {
+        const qs = new URLSearchParams();
+        qs.set("includeInactive", withInactive ? "true" : "false");
+        if (initialParams?.contactId) qs.set("selectedContactId", initialParams.contactId);
+        if (initialParams?.conversationId) qs.set("selectedConversationId", initialParams.conversationId);
+        if (initialParams?.leadId) qs.set("selectedLeadId", initialParams.leadId);
         const { data: res } = await apiClient.get<{ data: OrcamentosBootstrapResponse }>(
-          `/api/v1/mg/orcamentos?includeInactive=${withInactive ? "true" : "false"}`,
+          `/api/v1/mg/orcamentos?${qs.toString()}`,
         );
         const list = Array.isArray(res.orcamentos) ? res.orcamentos : [];
         setOrcamentos(list);
@@ -136,11 +142,15 @@ export function OrcamentosWorkspaceView({
             }
           }
           if (initialParams.leadId || initialParams.contactId || initialParams.conversationId) {
-            const nextSeq =
-              list.reduce((m, o) => Math.max(m, o.numeroSequencial), 1000) + 1;
-            const linkedClient = initialParams.contactId
-              ? (res.clientes ?? []).find((c) => c.id === initialParams.contactId) ?? null
-              : null;
+            const validSeqs = list
+              .map((o) => o.numeroSequencial)
+              .filter((n) => Number.isFinite(n) && n < 9000);
+            const nextSeq = validSeqs.reduce((m, n) => Math.max(m, n), 1000) + 1;
+            const linkedClient =
+              res.selectedCliente ??
+              (initialParams.contactId
+                ? (res.clientes ?? []).find((c) => c.id === initialParams.contactId) ?? null
+                : null);
             const blank = createBlankOrcamento({
               nextNumeroSeq: nextSeq,
               cliente: linkedClient,
@@ -151,8 +161,16 @@ export function OrcamentosWorkspaceView({
                 finishes: res.finishes ?? [],
               },
             });
+            const orcCfg =
+              res.configFinanceira?.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
+            const prazoDias = blank.itens[0]?.prazoDiasUteis ?? 3;
             setActiveDraft({
               ...blank,
+              validadeDias: orcCfg.validade_padrao_dias || blank.validadeDias,
+              prazoEntregaTexto:
+                renderPropostaTemplate(orcCfg.prazo_padrao_texto || "", {
+                  prazoDiasUteis: prazoDias,
+                }) || blank.prazoEntregaTexto,
               contactId: initialParams.contactId ?? linkedClient?.id ?? null,
               leadId: initialParams.leadId ?? null,
               conversationId: initialParams.conversationId ?? null,

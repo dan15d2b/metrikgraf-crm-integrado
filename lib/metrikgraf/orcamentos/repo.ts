@@ -246,11 +246,30 @@ export function mapOrcamentoRow(
   };
 }
 
+function formatPhoneSmart(raw: string): string {
+  const digits = onlyDigits(raw);
+  if (digits.length === 13 && digits.startsWith("55")) {
+    return formatTelefoneBR(digits.slice(2));
+  }
+  if (digits.length === 12 && digits.startsWith("55")) {
+    return formatTelefoneBR(digits.slice(2));
+  }
+  return formatTelefoneBR(raw);
+}
+
 function mapContactRowToClienteRecord(c: Record<string, unknown>): ClienteRecord {
   const docRaw = c.cpf_cnpj ? String(c.cpf_cnpj) : null;
   const docDigits = onlyDigits(docRaw);
-  const nome = String(c.display_name || c.name || "Contato CRM").trim();
-  const phoneRaw = c.phone_number ? String(c.phone_number) : "";
+  const nome = String(
+    c.display_name || c.name || c.address_book_name || c.phone_number || "Contato CRM",
+  ).trim();
+  const phoneWhatsRaw = c.phone_whatsapp ? String(c.phone_whatsapp).trim() : "";
+  const phoneNumRaw = c.phone_number ? String(c.phone_number).trim() : "";
+  const primaryPhoneRaw = phoneWhatsRaw || phoneNumRaw;
+  const secondaryPhoneRaw =
+    phoneNumRaw && phoneWhatsRaw && onlyDigits(phoneNumRaw) !== onlyDigits(phoneWhatsRaw)
+      ? phoneNumRaw
+      : null;
   const addressParts = [
     c.street ? String(c.street) : null,
     c.number ? String(c.number) : null,
@@ -269,9 +288,9 @@ function mapContactRowToClienteRecord(c: Record<string, unknown>): ClienteRecord
     cpf_cnpj: docRaw ? formatCpfCnpj(docRaw) : null,
     inscricao_estadual: c.inscricao_estadual ? String(c.inscricao_estadual) : null,
     inscricao_municipal: c.inscricao_municipal ? String(c.inscricao_municipal) : null,
-    telefone_empresa: null,
-    solicitante_nome: c.name ? String(c.name) : nome,
-    telefone_solicitante: phoneRaw ? formatTelefoneBR(phoneRaw) : "",
+    telefone_empresa: secondaryPhoneRaw ? formatPhoneSmart(secondaryPhoneRaw) : null,
+    solicitante_nome: String(c.name || c.display_name || nome).trim(),
+    telefone_solicitante: primaryPhoneRaw ? formatPhoneSmart(primaryPhoneRaw) : "",
     endereco_completo: addressParts.length > 0 ? addressParts.join(" — ") : null,
     ativo: true,
     ...(c.email ? { email: String(c.email) } : {}),
@@ -662,16 +681,25 @@ export async function salvarSnapshotComoContato(
 export async function loadOrcamentosContextoOrg(
   supabase: SupabaseClient,
   organizationId: string,
+  opts?: {
+    selectedContactId?: string | null;
+    selectedConversationId?: string | null;
+    selectedLeadId?: string | null;
+  },
 ): Promise<{
   tenantEmpresa: TenantEmpresaInfo;
   configFinanceira: ConfigFinanceiraCompleta;
   clientes: ClienteRecord[];
+  selectedCliente: ClienteRecord | null;
   tiposOrcamento: ProdutoTemplateRecord[];
   machines: MachineRecord[];
   substrates: SubstrateRecord[];
   finishes: FinishRecord[];
 }> {
   const adminSupabase = createAdminClient();
+  const CONTACT_COLS =
+    "id, name, display_name, address_book_name, email, phone_number, phone_whatsapp, cpf_cnpj, inscricao_estadual, inscricao_municipal, zip_code, street, number, complement, district, city, state";
+
   const [orgRes, integRes, configFinanceira, catalog, contactsRes, productsRes] = await Promise.all([
     supabase
       .from("organizations")
@@ -689,15 +717,13 @@ export async function loadOrcamentosContextoOrg(
     listarCatalogoCalculoOrg(supabase, organizationId),
     supabase
       .from("contacts")
-      .select(
-        "id, name, display_name, email, phone_number, cpf_cnpj, inscricao_estadual, inscricao_municipal, zip_code, street, number, complement, district, city, state",
-      )
+      .select(CONTACT_COLS)
       .eq("organization_id", organizationId)
       .is("is_merged_into", null)
       .eq("is_blocked", false)
       .eq("is_personal", false)
-      .order("name", { ascending: true })
-      .limit(300),
+      .order("last_activity_at", { ascending: false, nullsFirst: false })
+      .limit(2000),
     supabase
       .from("catalog_products")
       .select("id, codigo, nome, categoria, config_tecnica_grafica, ativo")
@@ -748,6 +774,50 @@ export async function loadOrcamentosContextoOrg(
     mapContactRowToClienteRecord(c as Record<string, unknown>),
   );
 
+  // Resolver explicitamente o cliente quando aberto a partir do Inbox ou Kanban
+  let resolvedContactId =
+    opts?.selectedContactId && isUuid(opts.selectedContactId) ? opts.selectedContactId : null;
+
+  if (!resolvedContactId && opts?.selectedConversationId && isUuid(opts.selectedConversationId)) {
+    const { data: convRow } = await adminSupabase
+      .from("conversations")
+      .select("contact_id")
+      .eq("organization_id", organizationId)
+      .eq("id", opts.selectedConversationId)
+      .maybeSingle();
+    if (convRow && typeof (convRow as Record<string, unknown>).contact_id === "string") {
+      resolvedContactId = String((convRow as Record<string, unknown>).contact_id);
+    }
+  }
+  if (!resolvedContactId && opts?.selectedLeadId && isUuid(opts.selectedLeadId)) {
+    const { data: leadRow } = await adminSupabase
+      .from("crm_leads")
+      .select("contact_id")
+      .eq("organization_id", organizationId)
+      .eq("id", opts.selectedLeadId)
+      .maybeSingle();
+    if (leadRow && typeof (leadRow as Record<string, unknown>).contact_id === "string") {
+      resolvedContactId = String((leadRow as Record<string, unknown>).contact_id);
+    }
+  }
+
+  let selectedCliente: ClienteRecord | null = resolvedContactId
+    ? (clientes.find((c) => c.id === resolvedContactId) ?? null)
+    : null;
+
+  if (!selectedCliente && resolvedContactId) {
+    const { data: directContact } = await adminSupabase
+      .from("contacts")
+      .select(CONTACT_COLS)
+      .eq("organization_id", organizationId)
+      .eq("id", resolvedContactId)
+      .maybeSingle();
+    if (directContact) {
+      selectedCliente = mapContactRowToClienteRecord(directContact as Record<string, unknown>);
+      clientes.unshift(selectedCliente);
+    }
+  }
+
   const tiposOrcamento = (productsRes.data ?? [])
     .map((p) => mapCatalogProductRowToTemplate(p as Record<string, unknown>, catalog))
     .sort((a, b) => {
@@ -761,6 +831,7 @@ export async function loadOrcamentosContextoOrg(
     tenantEmpresa,
     configFinanceira,
     clientes,
+    selectedCliente,
     tiposOrcamento,
     machines: catalog.machines,
     substrates: catalog.substrates,
@@ -1227,9 +1298,11 @@ export async function salvarOrcamentoOrg(
   const parsed = OrcamentoCreateInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
+    const fieldPath = firstIssue?.path?.length ? firstIssue.path.join(".") : "";
+    const msg = firstIssue?.message ?? "Dados inválidos para o orçamento.";
     throw new RepoError(
       "validation_failed",
-      firstIssue?.message ?? "Dados inválidos para o orçamento.",
+      fieldPath && !msg.includes(fieldPath) ? `${msg} (campo: ${fieldPath})` : msg,
       422,
     );
   }
