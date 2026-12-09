@@ -1375,7 +1375,11 @@ export function Ge4PainelDireito({
               onChangeConfig={(patch) =>
                 onUpdatePlano((pl) => ({
                   ...pl,
-                  metalonConfig: { ...mCfg, ...patch },
+                  metalonConfig: {
+                    ...mCfg,
+                    ...patch,
+                    recuoPerimetralCm: patch.recuoPerimetralCm ?? mCfg.recuoPerimetralCm ?? 0,
+                  },
                 }))
               }
             />
