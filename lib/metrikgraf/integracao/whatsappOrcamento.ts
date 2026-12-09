@@ -142,8 +142,8 @@ async function buildOrcamentoPdfInput(
       .eq("organization_id", organizationId)
       .maybeSingle(),
     marcaDaOrganizacaoParaPdf(admin, organizationId).catch(() => ({
-      app_name: null,
-      accent_hex: null,
+      appName: null,
+      accentHex: null,
       logoUrl: null,
     })),
   ]);
@@ -165,7 +165,7 @@ async function buildOrcamentoPdfInput(
       empCfg?.nome_fantasia ||
       empCfg?.razao_social ||
       (org.display_name ? String(org.display_name) : "") ||
-      marca.app_name ||
+      marca.appName ||
       DEFAULT_TENANT_EMPRESA.nomeFantasia,
     razaoSocial:
       empCfg?.razao_social ||
@@ -184,7 +184,7 @@ async function buildOrcamentoPdfInput(
       enderecoInteg ||
       DEFAULT_TENANT_EMPRESA.enderecoCompleto,
     logoUrl: marca.logoUrl ?? null,
-    accentHex: marca.accent_hex ?? null,
+    accentHex: marca.accentHex ?? null,
   };
 
   const fallbackItens = Array.isArray(payloadJson.itens)
