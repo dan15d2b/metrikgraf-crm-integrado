@@ -6,25 +6,24 @@ import {
   Calculator,
   Eye,
   FileCheck2,
-  Maximize2,
   MessageCircle,
   Plus,
   RotateCcw,
   Save,
   Search,
-  SlidersHorizontal,
   UserPlus,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
 import {
-  PainelEstruturaMetalon,
-  computarEstruturaMetalon,
-} from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
+  Ge4PainelDireito,
+  type Ge4RightTabId,
+} from "@/components/metrikgraf/orcamentos/Ge4PainelDireito";
+import { Ge4PlanoTechGrid } from "@/components/metrikgraf/orcamentos/Ge4PlanoTechGrid";
+import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { apiClient } from "@/lib/api/client";
-import type { FinishRecord, MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
@@ -36,19 +35,19 @@ import {
   calcularVendaPorUnitario,
   round,
 } from "@/lib/metrikgraf/engine";
-import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
+import { formatNumberBR } from "@/lib/metrikgraf/format";
+import { parseGe4MontagemInput } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import {
   calcularOrcamentoCompleto,
   getMachineDensityModes,
   type CalculatedOrcamentoResult,
-  type CalculatedPlanoResult,
   type CatalogoCalculo,
+  type PlanoComparadorMaquinaRow,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
-  createFinishDraftFromCadastro,
   createOrcamentoItemFromProduto,
   type CondicaoPagamentoConfig,
   type ConfigFinanceiraCompleta,
@@ -56,15 +55,12 @@ import {
 } from "@/lib/metrikgraf/orcamentos/defaults";
 import type {
   FormaPagamentoOrcamento,
-  OrcamentoAcabamentoDraft,
   OrcamentoItemDraft,
   OrcamentoPlanoDraft,
   OrcamentoStatus,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
-type RightTabId = "acab" | "out" | "obs" | "mem" | "cv";
-
-interface OrcamentoEditorViewProps {
+export interface OrcamentoEditorViewProps {
   draft: OrcamentoRecord;
   onChangeDraft: (next: OrcamentoRecord) => void;
   clientes: ClienteRecord[];
@@ -96,7 +92,6 @@ interface OrcamentoEditorViewProps {
 function parseLocaleNumber(raw: string): number | null {
   const cleaned = raw.trim().replace(/\s+/g, "");
   if (!cleaned) return null;
-  // Se contém vírgula, trata ponto como milhar e vírgula como decimal
   const normalized = cleaned.includes(",")
     ? cleaned.replace(/\./g, "").replace(",", ".")
     : cleaned;
@@ -121,7 +116,10 @@ function sortVariationCandidates(
     const bGram = b.substrate.gramatura_g || 0;
     const aEsp = a.substrate.espessura_mm || 0;
     const bEsp = b.substrate.espessura_mm || 0;
-    if (a.substrate.formato_tipo === "chapa" || (aGram === 0 && bGram === 0 && (aEsp > 0 || bEsp > 0))) {
+    if (
+      a.substrate.formato_tipo === "chapa" ||
+      (aGram === 0 && bGram === 0 && (aEsp > 0 || bEsp > 0))
+    ) {
       if (aEsp !== bEsp) return aEsp - bEsp;
     } else if (aGram !== bGram) {
       return aGram - bGram;
@@ -142,12 +140,68 @@ function formatVariationShortUnit(unit: string): string {
   return u || "un";
 }
 
-function isGuilhotinaFinish(ac: OrcamentoAcabamentoDraft): boolean {
-  const cod = (ac.acabamentoCodigo ?? "").toUpperCase();
+function formatDateBrShort(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yy = String(d.getFullYear()).slice(-2);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}/${mm}/${yy}-${hh}:${mi}`;
+}
+
+/** Input controlado por string local (nunca trava Backspace nem concatena números). */
+function SafeTextInput({
+  value,
+  onCommit,
+  placeholder,
+  title,
+  className = "",
+  align = "left",
+}: {
+  value: string;
+  onCommit: (raw: string) => void;
+  placeholder?: string;
+  title?: string;
+  className?: string;
+  align?: "left" | "right" | "center";
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+
+  const commit = () => {
+    setEditing(false);
+    if (text !== value) onCommit(text);
+  };
+
   return (
-    cod === "GE-372-GUILHOT" ||
-    cod === "GUILHOT" ||
-    ac.nome.toLowerCase().startsWith("guilhotina")
+    <input
+      type="text"
+      value={editing ? text : value}
+      placeholder={placeholder}
+      title={title}
+      onFocus={(e) => {
+        setText(value);
+        setEditing(true);
+        e.currentTarget.select();
+      }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          setText(value);
+          setEditing(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className={`${
+        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
+      } ${className}`}
+    />
   );
 }
 
@@ -180,8 +234,8 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
           folhaMaeWCm: 66,
           folhaMaeHCm: 96,
           corteMaqWCm: 33,
-          corteMaqHCm: 48,
-          formatoCorteN: 4,
+          corteMaqHCm: 32,
+          formatoCorteN: 6,
           colunas: 1,
           linhas: 1,
           aparaPct: 0,
@@ -232,6 +286,7 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
         custoMatrizesTotal: 0,
         custoTotalItem: 0,
         rkwRows: [],
+        f5Linhas: [],
         areaTotalM2: 0,
         perimetroTotalM: 0,
         folhasBrutasTotal: 0,
@@ -264,128 +319,6 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
   };
 }
 
-/** Miniatura SVG limpa do aproveitamento (sincronizada 100% com FORM, CORTE e MONT do motor). */
-function MiniNestingSvg({ plano }: { plano: CalculatedPlanoResult | undefined }) {
-  const fmW = plano?.folhaMaeWCm ?? 66;
-  const fmH = plano?.folhaMaeHCm ?? 96;
-  const fcW = plano?.corteMaqWCm ?? 33;
-  const fcH = plano?.corteMaqHCm ?? 48;
-  const n = Math.max(1, plano?.formatoCorteN ?? 4);
-  const mont = Math.max(1, plano?.pecasPorFolha ?? 1);
-  const cols = Math.max(1, plano?.colunas ?? (mont <= 4 ? 2 : 3));
-  const rows = Math.max(1, plano?.linhas ?? Math.ceil(mont / cols));
-  const apara = plano?.aparaPct ?? 0;
-
-  const isBobina = plano?.substratoTipo === "bobina";
-  const cutCols = isBobina ? 1 : n >= 4 ? 2 : n >= 2 ? 2 : 1;
-  const cutRows = isBobina ? 1 : Math.max(1, Math.ceil(n / cutCols));
-
-  const sheetX = 6;
-  const sheetY = 6;
-  const sheetW = 178;
-  const sheetH = 104;
-  const activeW = sheetW / cutCols;
-  const activeH = sheetH / cutRows;
-
-  const pad = 4;
-  const gap = 2;
-  const cellW = Math.max(4, (activeW - pad * 2 - gap * (cols - 1)) / cols);
-  const cellH = Math.max(4, (activeH - pad * 2 - gap * (rows - 1)) / rows);
-
-  const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (rects.length >= mont) break;
-      rects.push({
-        x: sheetX + pad + c * (cellW + gap),
-        y: sheetY + pad + r * (cellH + gap),
-        w: cellW,
-        h: cellH,
-      });
-    }
-  }
-
-  return (
-    <div className="flex flex-col items-center">
-      <svg viewBox="0 0 206 126" className="block h-[126px] w-[206px]">
-        <rect
-          x={sheetX}
-          y={sheetY}
-          width={sheetW}
-          height={sheetH}
-          fill="#f8fafc"
-          stroke="#94a3b8"
-          strokeWidth="1"
-        />
-        <rect
-          x={sheetX}
-          y={sheetY}
-          width={activeW}
-          height={activeH}
-          fill="#ffffff"
-          stroke="#0f172a"
-          strokeWidth="1.3"
-        />
-        {Array.from({ length: cutCols - 1 }).map((_, idx) => (
-          <line
-            key={`vc-${idx}`}
-            x1={sheetX + activeW * (idx + 1)}
-            y1={sheetY}
-            x2={sheetX + activeW * (idx + 1)}
-            y2={sheetY + sheetH}
-            stroke="#64748b"
-            strokeWidth="0.9"
-            strokeDasharray="3,2"
-          />
-        ))}
-        {Array.from({ length: cutRows - 1 }).map((_, idx) => (
-          <line
-            key={`hr-${idx}`}
-            x1={sheetX}
-            y1={sheetY + activeH * (idx + 1)}
-            x2={sheetX + sheetW}
-            y2={sheetY + activeH * (idx + 1)}
-            stroke="#64748b"
-            strokeWidth="0.9"
-            strokeDasharray="3,2"
-          />
-        ))}
-        <g stroke="#0284c7" strokeWidth="0.9" fill="#f0f9ff">
-          {rects.map((rc, i) => (
-            <rect key={i} x={rc.x} y={rc.y} width={rc.w} height={rc.h} />
-          ))}
-        </g>
-        <text
-          x={sheetX + sheetW / 2}
-          y="122"
-          fontSize="9"
-          fontFamily="Consolas, monospace"
-          fill="#475569"
-          textAnchor="middle"
-        >
-          {isBobina ? `BOBINA ${fmW} cm` : `FORM ${fmH} cm`}
-        </text>
-        <text
-          x="196"
-          y={sheetY + sheetH / 2}
-          fontSize="9"
-          fontFamily="Consolas, monospace"
-          fill="#475569"
-          textAnchor="middle"
-          transform={`rotate(-90 196 ${sheetY + sheetH / 2})`}
-        >
-          {isBobina ? `${(fmH / 100).toFixed(1)}m` : `${fmW} cm`}
-        </text>
-      </svg>
-      <div className="mt-1 font-mono text-[10px] text-slate-600">
-        {isBobina
-          ? `BOBINA ${fmW} cm • ${mont} col • Apara ${apara.toFixed(1).replace(".", ",")}%`
-          : `CORTE ${fcW}×${fcH} (${n}×) • MONT ${cols}×${rows} • Apara ${apara.toFixed(1).replace(".", ",")}%`}
-      </div>
-    </div>
-  );
-}
-
 export function OrcamentoEditorView({
   draft,
   onChangeDraft,
@@ -410,17 +343,11 @@ export function OrcamentoEditorView({
 }: OrcamentoEditorViewProps) {
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [activePlanoIdx, setActivePlanoIdx] = useState(0);
-  const [rightTab, setRightTab] = useState<RightTabId>("acab");
+  const [rightTab, setRightTab] = useState<Ge4RightTabId>("acab");
   const [acabPanelOpen, setAcabPanelOpen] = useState(false);
-  const [acabQuickSearch, setAcabQuickSearch] = useState("");
   const [nestingExpanded, setNestingExpanded] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
-
-  // Inputs de texto controlados para edição fluida de Preço de Venda, Unitário e M.REAL
-  const [vendaDraftText, setVendaDraftText] = useState<string | null>(null);
-  const [unitDraftText, setUnitDraftText] = useState<string | null>(null);
-  const [mrealDraftText, setMrealDraftText] = useState<string | null>(null);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
   const activeItem = draft.itens[safeItemIdx] ?? draft.itens[0];
@@ -429,6 +356,44 @@ export function OrcamentoEditorView({
     Math.max(0, (activeItem?.planos.length ?? 1) - 1),
   );
   const activePlano = activeItem?.planos[safePlanoIdx] ?? activeItem?.planos[0];
+
+  const activeTipo = useMemo(
+    () =>
+      tiposOrcamento.find(
+        (t) =>
+          (activeItem?.tipoOrcamentoId && t.id === activeItem.tipoOrcamentoId) ||
+          (activeItem?.tipoOrcamentoNome &&
+            t.nome.toLowerCase() === activeItem.tipoOrcamentoNome.toLowerCase()),
+      ),
+    [activeItem, tiposOrcamento],
+  );
+
+  // Atalhos de teclado GE4 (F1, F2, F5, F7, F8, F9)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F1") {
+        e.preventDefault();
+        onOpenMultiQtd(safeItemIdx);
+      } else if (e.key === "F2") {
+        e.preventDefault();
+        if (!saving) onSave(false);
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        setRightTab("mem");
+      } else if (e.key === "F7") {
+        e.preventDefault();
+        setRightTab("acab");
+      } else if (e.key === "F8") {
+        e.preventDefault();
+        setRightTab("out");
+      } else if (e.key === "F9") {
+        e.preventDefault();
+        setRightTab("obs");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onOpenMultiQtd, onSave, safeItemIdx, saving]);
 
   const condicoesPagamento: CondicaoPagamentoConfig[] = useMemo(() => {
     if (
@@ -454,6 +419,18 @@ export function OrcamentoEditorView({
         totalManualOverride: draft.totalManualOverride,
         condicaoPagamento: draft.condicaoPagamento,
         entradaPct: draft.entradaPct,
+        tjPct: draft.tjPct ?? null,
+        cvPct: draft.cvPct ?? null,
+        caPct: draft.caPct ?? null,
+        cePct: draft.cePct ?? null,
+        ciPct: draft.ciPct ?? null,
+        ovPct: draft.ovPct ?? null,
+        issPct: draft.issPct ?? null,
+        icmPct: draft.icmPct ?? null,
+        ipiPct: draft.ipiPct ?? null,
+        isvPct: draft.isvPct ?? null,
+        freteValor: draft.freteValor ?? 0,
+        arredondarPrecoGe4: draft.arredondarPrecoGe4 ?? true,
       },
       catalog,
       configFinanceira,
@@ -468,7 +445,6 @@ export function OrcamentoEditorView({
   const activePlanoCalc = activeItemCalc?.planos[safePlanoIdx] ?? activeItemCalc?.planos[0];
   const activeMachine: MachineRecord | null = activePlanoCalc?.machine ?? null;
 
-  // Máquinas de impressão compatíveis com o substrato atual
   const compatiblePrinters = useMemo(() => {
     const sub = activePlanoCalc?.substrate;
     return catalog.machines.filter((m) => {
@@ -495,7 +471,6 @@ export function OrcamentoEditorView({
     [activeMachine],
   );
 
-  // Substratos ativos ordenados + agrupados por Família/Material com variações de Gramatura/Espessura
   const activeSubstrates = useMemo(
     () => catalog.substrates.filter((s) => s.ativo !== false),
     [catalog.substrates],
@@ -509,7 +484,6 @@ export function OrcamentoEditorView({
     [activeSubstrates],
   );
 
-  // Clientes filtrados no autocomplete
   const filteredClientes = useMemo(() => {
     const q = (draft.cliente.nomeRazao ?? "").trim().toLowerCase();
     if (!q) return clientes.slice(0, 12);
@@ -524,7 +498,6 @@ export function OrcamentoEditorView({
       .slice(0, 12);
   }, [clientes, draft.cliente.nomeRazao]);
 
-  // Helpers de mutação do draft
   const updateItem = (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => {
     const nextItens = draft.itens.map((it, idx) => (idx === safeItemIdx ? updater(it) : it));
     onChangeDraft({ ...draft, itens: nextItens });
@@ -559,6 +532,17 @@ export function OrcamentoEditorView({
     setActivePlanoIdx(0);
   };
 
+  const handleRemoveItem = (idx: number) => {
+    if (draft.itens.length <= 1) return;
+    onChangeDraft({
+      ...draft,
+      totalManualOverride: null,
+      itens: draft.itens.filter((_, i) => i !== idx),
+    });
+    setActiveItemIdx(Math.max(0, idx - 1));
+    setActivePlanoIdx(0);
+  };
+
   const handleAddPlano = () => {
     const nextNum = (activeItem?.planos.length ?? 0) + 1;
     const base = createBlankPlanoOrcamento({
@@ -566,8 +550,8 @@ export function OrcamentoEditorView({
     });
     const novoPlano: OrcamentoPlanoDraft = {
       ...base,
-      larguraCm: activePlano?.larguraCm ?? 10,
-      alturaCm: activePlano?.alturaCm ?? 15,
+      larguraCm: activePlano?.larguraCm ?? 9,
+      alturaCm: activePlano?.alturaCm ?? 5,
       cores: activePlano?.cores ?? "4x0",
       substratoFormatoModo: "especifico",
     };
@@ -611,6 +595,33 @@ export function OrcamentoEditorView({
     }));
   };
 
+  const handleSelectComparatorRow = (row: PlanoComparadorMaquinaRow) => {
+    const maq = catalog.machines.find(
+      (m) => m.preset_origem_codigo === row.maquinaCodigo || m.id === row.maquinaCodigo,
+    );
+    const modes = maq ? getMachineDensityModes(maq) : [];
+    const keepSameMaq =
+      maq &&
+      (maq.preset_origem_codigo === activePlano?.maquinaCodigo || maq.id === activePlano?.maquinaCodigo);
+    const defaultMode = keepSameMaq
+      ? activeDensityModes.find((m) => m.id === activePlano?.densidadeModoId) ?? modes[0] ?? null
+      : modes[Math.min(1, Math.max(0, modes.length - 1))] ?? modes[0] ?? null;
+
+    updatePlano(safePlanoIdx, (pl) => ({
+      ...pl,
+      maquinaCodigo: maq ? maq.preset_origem_codigo || maq.id : row.maquinaCodigo,
+      maquinaNome: maq?.nome ?? row.machineName,
+      densidadeModoId: defaultMode?.id ?? pl.densidadeModoId ?? null,
+      cutMode: row.corteWCm && row.corteHCm ? "manual" : "auto",
+      manualCutWCm: row.corteWCm ?? pl.manualCutWCm,
+      manualCutHCm: row.corteHCm ?? pl.manualCutHCm,
+      manualCutParts: row.formatoCorteN ?? pl.manualCutParts,
+      montagemManualOverride: null,
+      montagemTexto: null,
+      custoHoraRkwOverride: null,
+    }));
+  };
+
   const handleChangeDensity = (densId: string) => {
     const mode = activeDensityModes.find((m) => m.id === densId);
     const mappedDens =
@@ -630,7 +641,7 @@ export function OrcamentoEditorView({
   const handleLookupCnpj = async () => {
     const digits = (draft.cliente.cpfCnpj || draft.cliente.nomeRazao || "").replace(/\D/g, "");
     if (digits.length !== 14) {
-      toast.info("Digite um CNPJ com 14 números no campo Cliente ou Documento para buscar.");
+      toast.info("Digite um CNPJ com 14 números no campo Cliente para consultar.");
       return;
     }
     setLookingUpCnpj(true);
@@ -667,73 +678,6 @@ export function OrcamentoEditorView({
     }
   };
 
-  // Guilhotina (Corte de entrada + Refile final)
-  const guilhotinaDraft = activeItem?.acabamentos.find(isGuilhotinaFinish) ?? null;
-  const guilhotinaCalc = guilhotinaDraft
-    ? activeItemCalc?.acabamentos.find((a) => a.id === guilhotinaDraft.id) ?? null
-    : null;
-  const chkCorteEntrada = guilhotinaDraft ? (guilhotinaDraft.incluirCorteEntrada ?? true) : false;
-  const chkRefileFinal = guilhotinaDraft ? (guilhotinaDraft.incluirRefileFinal ?? true) : false;
-
-  const toggleGuilhotinaFlag = (flag: "incluirCorteEntrada" | "incluirRefileFinal", checked: boolean) => {
-    updateItem((it) => {
-      const existing = it.acabamentos.find(isGuilhotinaFinish);
-      if (existing) {
-        const nextCorte = flag === "incluirCorteEntrada" ? checked : (existing.incluirCorteEntrada ?? true);
-        const nextRefile = flag === "incluirRefileFinal" ? checked : (existing.incluirRefileFinal ?? true);
-        return {
-          ...it,
-          acabamentos: it.acabamentos.map((ac) =>
-            ac.id === existing.id
-              ? {
-                  ...ac,
-                  checked: nextCorte || nextRefile,
-                  incluirCorteEntrada: nextCorte,
-                  incluirRefileFinal: nextRefile,
-                  custoManualOverride: null,
-                }
-              : ac,
-          ),
-        };
-      }
-      if (!checked) return it;
-      const refGuil: FinishRecord | undefined = catalog.finishes.find(
-        (f) => (f.preset_origem_codigo ?? "").toUpperCase() === "GE-372-GUILHOT",
-      );
-      const novoGuil: OrcamentoAcabamentoDraft = refGuil
-        ? createFinishDraftFromCadastro(refGuil, catalog.machines)
-        : {
-            id: `acb-guil-${Date.now()}`,
-            acabamentoCodigo: "GE-372-GUILHOT",
-            nome: "Guilhotina — Corte + Refile",
-            categoria: "corte_guilhotina",
-            unidadeCalculo: "golpe",
-            checked: true,
-            custoInsumoAuto: 0,
-            custoHoraRkwAuto: 26.53,
-            tempoSetupMinAuto: 10,
-            velocidadeHoraAuto: 180,
-            exigeOperador: false,
-            tempoSetupMinOverride: null,
-            velocidadeHoraOverride: null,
-            custoManualOverride: null,
-            fornecedorObs: "",
-          };
-      return {
-        ...it,
-        acabamentos: [
-          {
-            ...novoGuil,
-            incluirCorteEntrada: flag === "incluirCorteEntrada" ? checked : false,
-            incluirRefileFinal: flag === "incluirRefileFinal" ? checked : false,
-          },
-          ...it.acabamentos,
-        ],
-      };
-    });
-  };
-
-  // Condição de pagamento ativa (PAGTO -> FIN %)
   const activeCondicaoId = useMemo(() => {
     if (draft.condicaoPagamentoId) return draft.condicaoPagamentoId;
     const byTax = condicoesPagamento.find(
@@ -756,25 +700,20 @@ export function OrcamentoEditorView({
     });
   };
 
-  // Commit de Preço de Venda / Preço Unitário / M.REAL (bidirecional!)
   const commitPrecoVenda = (raw: string) => {
-    setVendaDraftText(null);
     const val = parseLocaleNumber(raw);
     if (val === null || val < 0) return;
     onChangeDraft({ ...draft, totalManualOverride: round(val, 2) });
   };
 
   const commitPrecoUnitario = (raw: string) => {
-    setUnitDraftText(null);
     const val = parseLocaleNumber(raw);
     if (val === null || val < 0) return;
     const qtd = Math.max(1, activeItem?.quantidade ?? 1);
-    const novaVenda = calcularVendaPorUnitario(val, qtd);
-    onChangeDraft({ ...draft, totalManualOverride: novaVenda });
+    onChangeDraft({ ...draft, totalManualOverride: calcularVendaPorUnitario(val, qtd) });
   };
 
   const commitMargemReal = (raw: string) => {
-    setMrealDraftText(null);
     const val = parseLocaleNumber(raw.replace("%", ""));
     if (val === null) return;
     const novaVenda = calcularVendaPorMargemReal({
@@ -787,29 +726,102 @@ export function OrcamentoEditorView({
     onChangeDraft({ ...draft, totalManualOverride: novaVenda });
   };
 
+  const handleChangePlanoDim = (planoIdx: number, raw: string) => {
+    const cleaned = raw.trim();
+    const m = /^(\d+(?:[.,]\d+)?)\s*[xX×*]\s*(\d+(?:[.,]\d+)?)$/.exec(cleaned);
+    if (!m) return;
+    const w = parseLocaleNumber(m[1]!);
+    const h = parseLocaleNumber(m[2]!);
+    if (w && h && w >= 0.5 && h >= 0.5) {
+      updatePlano(planoIdx, (pl) => ({ ...pl, larguraCm: w, alturaCm: h }));
+    }
+  };
+
+  const handleChangePlanoMont = (planoIdx: number, raw: string) => {
+    const cleaned = raw.trim();
+    if (!cleaned) {
+      updatePlano(planoIdx, (pl) => ({
+        ...pl,
+        montagemManualOverride: null,
+        montagemTexto: null,
+        tiroRetiro: false,
+      }));
+      return;
+    }
+    const parsed = parseGe4MontagemInput(cleaned);
+    if (parsed.montagemTotal && parsed.montagemTotal >= 1) {
+      updatePlano(planoIdx, (pl) => ({
+        ...pl,
+        montagemManualOverride: parsed.montagemTotal,
+        montagemTexto: parsed.textoNormalizado,
+        tiroRetiro: parsed.tiroRetiro,
+      }));
+    }
+  };
+
+  const handleChangePlanoProfile = (planoIdx: number, profileKey: string) => {
+    const group = substrateProfileGroups.find((g) => g.profileKey === profileKey);
+    if (!group) return;
+    const sorted = sortVariationCandidates(group.variations);
+    const first = sorted[0];
+    if (!first) return;
+    updatePlano(planoIdx, (pl) => ({
+      ...pl,
+      substratoPerfilKey: group.profileKey,
+      substratoEspecificacao: first.especificacao,
+      substratoFormatoModo: "especifico",
+      substratoCodigo: first.key,
+      substratoNome: first.substrate.nome,
+      custoUnitarioSubstratoOverride: null,
+      cutMode: "auto",
+    }));
+  };
+
+  const handleChangePlanoVariation = (planoIdx: number, variationKey: string) => {
+    const match = findProfileForSubstrateCode(substrateProfileGroups, variationKey);
+    if (!match.candidate) return;
+    updatePlano(planoIdx, (pl) => ({
+      ...pl,
+      substratoPerfilKey: match.group?.profileKey ?? pl.substratoPerfilKey,
+      substratoEspecificacao: match.candidate!.especificacao,
+      substratoFormatoModo: "especifico",
+      substratoCodigo: match.candidate!.key,
+      substratoNome: match.candidate!.substrate.nome,
+      custoUnitarioSubstratoOverride: null,
+      cutMode: "auto",
+    }));
+  };
+
   if (!activeItem || !activePlano) return null;
 
   const qtyTotal = Math.max(1, activeItem.quantidade || 1);
   const precoUnitarioAtual = calc.valorFinalComTaxas / qtyTotal;
-  const totalFolhasMae = activeItemCalc?.planos.reduce((s, p) => s + p.folhasInteirasEstoque, 0) ?? 0;
-  const totalImpressoes = activeItemCalc?.planos.reduce((s, p) => s + p.folhasBrutasMaquina, 0) ?? 0;
-  const baseCompCusto = activePlanoCalc?.custoTotalPlano ?? 0;
+  const f5Resumo = activeItemCalc?.f5Resumo;
+  const cmSobreCfPct =
+    f5Resumo && f5Resumo.cfAtingidoValor > 0
+      ? round((f5Resumo.contribuicaoMarginalValor / 46800) * 100, 2)
+      : 0;
+
+  const finLblCls =
+    "border-b border-r border-slate-200 bg-[#edf7ea] px-1 py-0.5 text-[10px] font-semibold text-slate-700 whitespace-nowrap select-none";
+  const finValCls =
+    "border-b border-r border-slate-200 bg-white p-0 font-mono text-[10.5px] text-slate-900";
 
   return (
-    <div className="min-h-screen bg-[#f1f5f9] text-[12px] leading-[1.35] text-slate-900">
-      {/* BARRA SUPERIOR FIXA FINA (ESTILO V3) */}
-      <header className="sticky top-0 z-30 flex h-11 items-center justify-between border-b border-slate-950 bg-slate-900 px-3.5 text-white">
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#e9eff6] text-[12px] leading-[1.3] text-slate-900">
+      {/* BARRA SUPERIOR FIXA COMPACTA */}
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-3 py-1.5 text-white">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex h-7 items-center gap-1.5 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 hover:bg-slate-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Orçamentos
           </button>
-          <span className="text-[13px] font-semibold">ContCorte — Orçamento</span>
-          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-200">
+          <span className="text-[12.5px] font-semibold text-white">ContCorte — Orçamento</span>
+          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs text-amber-300">
             {draft.codigoExibicao}
           </span>
           <select
@@ -825,122 +837,123 @@ export function OrcamentoEditorView({
           </select>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenMultiQtd(safeItemIdx)}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
-          >
-            <Calculator className="h-3.5 w-3.5" />
-            Multi-Qtd
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenPdf}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-100 hover:bg-slate-700"
           >
             <Eye className="h-3.5 w-3.5" />
-            PDF Orçamento
+            PDF
           </button>
           {onSendWhatsApp && (
             <button
               type="button"
               disabled={sendingWhatsApp}
               onClick={onSendWhatsApp}
-              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-800 bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-800/80 px-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              {sendingWhatsApp ? "Enviando..." : "Enviar WhatsApp"}
+              {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
             </button>
           )}
           <button
             type="button"
             disabled={generatingProposal}
             onClick={onGenerateProposal}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-800 px-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
           >
             <FileCheck2 className="h-3.5 w-3.5" />
-            {generatingProposal ? "Gerando..." : "Gerar O.S."}
+            {generatingProposal ? "Gerando..." : "Proposta"}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSave(true)}
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            title="Salvar como nova revisão"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Rev.
           </button>
           <button
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1 rounded bg-[#e85d22] px-2.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? "Gravando..." : "Gravar"}
+            {saving ? "Gravando..." : "Gravar (F2)"}
           </button>
         </div>
       </header>
 
-      <div className="flex w-full flex-col gap-2 px-3 py-2.5">
-        {/* BLOCO 1: CABEÇALHO CLIENTE + ITEM + GRADE DE PLANOS */}
-        <section className="rounded border border-slate-300 bg-white">
-          {/* 1. Cabeçalho Cliente */}
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-2.5 py-2 md:grid-cols-7">
-            <div className="relative md:col-span-2">
-              <label className="mb-0.5 flex items-center justify-between text-[10.5px] font-semibold text-slate-600">
-                <span>Cliente (Busca CRM / CNPJ)</span>
-                <span className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={lookingUpCnpj}
-                    onClick={() => void handleLookupCnpj()}
-                    className="text-[10px] font-semibold text-sky-700 hover:underline"
-                  >
-                    {lookingUpCnpj ? "Buscando..." : "Buscar CNPJ"}
-                  </button>
-                  {!draft.contactId && (
-                    <button
-                      type="button"
-                      disabled={savingContact}
-                      onClick={onSaveAsContact}
-                      title="Salvar este cliente no CRM"
-                      className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-600 hover:text-slate-900"
-                    >
-                      <UserPlus className="h-3 w-3" />
-                      Salvar
-                    </button>
-                  )}
-                </span>
+      <div className="mx-auto flex max-w-[1680px] flex-col gap-1.5 p-2">
+        {/* CABEÇALHO GE4 EM 2 LINHAS (1:1 com Print #1) */}
+        <section className="rounded border border-slate-300 bg-[#f4f7fb] p-1.5 shadow-2xs">
+          {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
+            <div className="relative flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">
+                Cliente {draft.cliente.cpfCnpj ? `(${draft.cliente.cpfCnpj})` : ""}
               </label>
-              <input
-                type="text"
-                value={draft.cliente.nomeRazao}
-                onFocus={() => setClientDropdownOpen(true)}
-                onBlur={() => window.setTimeout(() => setClientDropdownOpen(false), 180)}
-                onChange={(e) => {
-                  setClientDropdownOpen(true);
-                  onChangeDraft({
-                    ...draft,
-                    cliente: { ...draft.cliente, nomeRazao: e.target.value },
-                  });
-                }}
-                placeholder="Digite nome ou CNPJ do cliente..."
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
-              />
+              <div className="flex items-center gap-0.5">
+                <input
+                  type="text"
+                  value={draft.cliente.nomeRazao}
+                  onFocus={() => setClientDropdownOpen(true)}
+                  onBlur={() => setTimeout(() => setClientDropdownOpen(false), 180)}
+                  onChange={(e) => {
+                    onChangeDraft({
+                      ...draft,
+                      cliente: { ...draft.cliente, nomeRazao: e.target.value },
+                    });
+                    setClientDropdownOpen(true);
+                  }}
+                  placeholder="Nome, Razão Social ou CNPJ..."
+                  className="h-6 min-w-0 flex-1 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-900 outline-none focus:border-sky-500"
+                />
+                <button
+                  type="button"
+                  disabled={lookingUpCnpj}
+                  onClick={handleLookupCnpj}
+                  title="Buscar dados por CNPJ"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-slate-300 bg-white text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <Search className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={savingContact}
+                  onClick={onSaveAsContact}
+                  title="Salvar cliente no CRM"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-slate-300 bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+                >
+                  <UserPlus className="h-3 w-3" />
+                </button>
+              </div>
               {clientDropdownOpen && filteredClientes.length > 0 && (
-                <div className="absolute left-0 right-0 top-[48px] z-40 max-h-56 overflow-y-auto rounded border border-slate-300 bg-white shadow-lg">
+                <div className="absolute left-0 top-full z-40 mt-0.5 max-h-52 w-full overflow-y-auto rounded border border-slate-300 bg-white shadow-lg">
                   {filteredClientes.map((cli) => (
                     <button
                       key={cli.id}
                       type="button"
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        const snap = clientRecordToSnapshot(cli);
                         onChangeDraft({
                           ...draft,
                           contactId: cli.id,
-                          cliente: snap,
+                          cliente: clientRecordToSnapshot(cli),
                         });
                         setClientDropdownOpen(false);
                       }}
-                      className="flex w-full items-center justify-between border-b border-slate-100 px-2.5 py-1.5 text-left text-xs hover:bg-sky-50"
+                      className="flex w-full flex-col border-b border-slate-100 px-2 py-1 text-left hover:bg-sky-50"
                     >
-                      <span className="truncate font-semibold text-slate-900">{cli.nome_razao}</span>
-                      <span className="ml-2 shrink-0 font-mono text-[10.5px] text-slate-500">
-                        {cli.telefone_solicitante || cli.cpf_cnpj || ""}
+                      <span className="text-[11px] font-semibold text-slate-900">
+                        {cli.nome_razao}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {cli.cpf_cnpj || "S/ doc"} • {cli.telefone_solicitante}
                       </span>
                     </button>
                   ))}
@@ -948,10 +961,8 @@ export function OrcamentoEditorView({
               )}
             </div>
 
-            <div>
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Contato
-              </label>
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Contato</label>
               <input
                 type="text"
                 value={draft.cliente.solicitanteNome ?? ""}
@@ -961,14 +972,27 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, solicitanteNome: e.target.value },
                   })
                 }
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] outline-none focus:border-sky-500"
               />
             </div>
 
-            <div>
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                WhatsApp / Telefone
-              </label>
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Fone</label>
+              <input
+                type="text"
+                value={draft.cliente.telefoneEmpresa ?? ""}
+                onChange={(e) =>
+                  onChangeDraft({
+                    ...draft,
+                    cliente: { ...draft.cliente, telefoneEmpresa: e.target.value },
+                  })
+                }
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[11px] outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Celular/Whats</label>
               <input
                 type="text"
                 value={draft.cliente.telefoneSolicitante ?? ""}
@@ -978,1617 +1002,958 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, telefoneSolicitante: e.target.value },
                   })
                 }
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[11px] outline-none focus:border-sky-500"
               />
             </div>
 
-            <div>
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                E-mail
-              </label>
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">e-Mail</label>
               <input
-                type="text"
+                type="email"
                 value={draft.cliente.email ?? ""}
                 onChange={(e) =>
                   onChangeDraft({
                     ...draft,
-                    cliente: { ...draft.cliente, email: e.target.value || null },
+                    cliente: { ...draft.cliente, email: e.target.value },
                   })
                 }
-                placeholder="cliente@empresa.com.br"
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
-              />
-            </div>
-
-            <div>
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Validade (dias)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={draft.validadeDias}
-                onChange={(e) =>
-                  onChangeDraft({
-                    ...draft,
-                    validadeDias: Math.max(1, parseInt(e.target.value, 10) || 30),
-                  })
-                }
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-700"
-              />
-            </div>
-
-            <div>
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Vendedor
-              </label>
-              <input
-                type="text"
-                value={draft.vendedorNome}
-                onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] outline-none focus:border-sky-500"
               />
             </div>
           </div>
 
-          {/* 2. Linha do Item */}
-          <div className="flex flex-wrap items-end gap-2 border-y border-slate-200 bg-slate-50 px-2.5 py-2">
-            <div className="mr-1 flex items-center gap-1">
-              {draft.itens.map((it, idx) => (
+          {/* Linha 2: Vendedor | Agência | Dt.resposta | Validade | Empresa | Orçamento para | Inclusão | Últ.movimento */}
+          <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-[1.5fr_1.2fr_1.1fr_76px_110px_115px_125px_125px]">
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Vendedor</label>
+              <input
+                type="text"
+                value={draft.vendedorNome ?? ""}
+                onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
+                placeholder="Sem vendedor (0% com.)"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11px] outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Agência</label>
+              <input
+                type="text"
+                value={draft.agenciaNome ?? ""}
+                onChange={(e) =>
+                  onChangeDraft({ ...draft, agenciaNome: e.target.value || null })
+                }
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11px] outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Dt. resposta</label>
+              <input
+                type="text"
+                value={draft.dataRespostaPrevista ?? ""}
+                onChange={(e) =>
+                  onChangeDraft({ ...draft, dataRespostaPrevista: e.target.value || null })
+                }
+                placeholder="DD/MM/AAAA"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[10.5px] outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Validade</label>
+              <div className="flex h-6 items-center rounded-sm border border-slate-300 bg-white px-1">
+                <SafeTextInput
+                  value={String(draft.validadeDias ?? 30)}
+                  align="right"
+                  className="w-8 bg-transparent font-mono text-[11px] outline-none"
+                  onCommit={(raw) => {
+                    const n = parseInt(raw, 10);
+                    if (Number.isFinite(n) && n >= 1 && n <= 365) {
+                      onChangeDraft({ ...draft, validadeDias: n });
+                    }
+                  }}
+                />
+                <span className="ml-0.5 text-[10px] text-slate-500">dias</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Empresa</label>
+              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-700">
+                0 ContCorte
+              </div>
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Orçamento para</label>
+              <select
+                value={draft.orcamentoPara ?? "Cliente"}
+                onChange={(e) =>
+                  onChangeDraft({
+                    ...draft,
+                    orcamentoPara: e.target.value as "Cliente" | "Agencia" | "Revenda",
+                  })
+                }
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1 text-[11px] outline-none focus:border-sky-500"
+              >
+                <option value="Cliente">C Cliente</option>
+                <option value="Agencia">A Agência</option>
+                <option value="Revenda">R Revenda</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Inclusão</label>
+              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 font-mono text-[10px] text-slate-600">
+                {formatDateBrShort(draft.criadoEm)}
+              </div>
+            </div>
+
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Últ. movimento</label>
+              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 font-mono text-[10px] text-slate-600">
+                {formatDateBrShort(draft.atualizadoEm)}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ABAS DE ITENS (01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
+        <section className="rounded border border-slate-300 bg-[#f4f7fb] p-1.5 shadow-2xs">
+          <div className="mb-1 flex items-center gap-1 border-b border-slate-300 pb-1">
+            {draft.itens.map((it, idx) => (
+              <div
+                key={it.id}
+                className={`flex items-center gap-1 rounded-t border px-2 py-0.5 text-[11px] font-semibold ${
+                  idx === safeItemIdx
+                    ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
+                    : "border-slate-300 bg-slate-200/70 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
                 <button
-                  key={it.id}
                   type="button"
                   onClick={() => {
                     setActiveItemIdx(idx);
                     setActivePlanoIdx(0);
                   }}
-                  className={`h-[27px] min-w-[34px] rounded-[3px] border px-2 font-mono text-xs font-bold ${
-                    idx === safeItemIdx
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
-                  }`}
+                  className="font-mono"
                 >
                   {String(idx + 1).padStart(2, "0")}
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={handleAddItem}
-                title="Adicionar novo item ao orçamento"
-                className="h-[27px] min-w-[28px] rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs font-bold text-slate-700 hover:bg-slate-100"
-              >
-                +
-              </button>
+                {draft.itens.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveItem(idx)}
+                    className="text-slate-400 hover:text-rose-600"
+                    title="Remover item"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={handleAddItem}
+              title="Adicionar novo item ao orçamento"
+              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-[155px_295px_1fr_115px]">
+            {/* Quantidade + Unidade */}
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Quantidade</label>
+              <div className="flex h-6 items-center gap-0.5">
+                <SafeTextInput
+                  value={formatNumberBR(activeItem.quantidade, 0)}
+                  align="right"
+                  className="h-6 min-w-0 flex-1 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[12px] font-bold text-slate-950 outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    if (n !== null && n >= 1) {
+                      updateItem((it) => ({ ...it, quantidade: Math.round(n) }));
+                    }
+                  }}
+                />
+                <select
+                  value={activeItem.unidadeComercial}
+                  onChange={(e) =>
+                    updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))
+                  }
+                  className="h-6 w-12 rounded-sm border border-slate-300 bg-white px-0.5 text-[10.5px] font-medium outline-none"
+                >
+                  <option value="Un">Un</option>
+                  <option value="Ct">Ct</option>
+                  <option value="Ml">Ml</option>
+                  <option value="M²">M²</option>
+                  <option value="Conj">Conj</option>
+                </select>
+              </div>
             </div>
 
-            <div className="w-[105px]">
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Quantidade
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={activeItem.quantidade}
-                onChange={(e) => {
-                  const val = Math.max(1, parseFloat(e.target.value) || 1);
-                  updateItem((it) => ({ ...it, quantidade: val }));
-                }}
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-700"
-              />
-            </div>
-
-            <div className="w-[74px]">
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Unid.
-              </label>
-              <select
-                value={activeItem.unidadeComercial}
-                onChange={(e) => updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))}
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-1.5 text-xs text-slate-900 outline-none focus:border-sky-700"
-              >
-                <option value="Un">Un</option>
-                <option value="Mil">Mil</option>
-                <option value="m²">m²</option>
-                <option value="Kit">Kit</option>
-                <option value="Bloco">Bloco</option>
-              </select>
-            </div>
-
-            <div className="w-[270px]">
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Tipo de Orçamento
+            {/* Tipo de orçamento (Sigla GE4 + Nome) */}
+            <div className="flex flex-col">
+              <label className="flex items-center justify-between text-[10px] font-semibold text-slate-600">
+                <span>Tipo de orçamento</span>
+                {activeTipo?.ge4_sigla && (
+                  <span className="font-mono text-[9.5px] font-bold text-sky-700">
+                    {activeTipo.ge4_sigla}
+                  </span>
+                )}
               </label>
               <select
                 value={activeItem.tipoOrcamentoId ?? ""}
                 onChange={(e) => handleSelectTipoOrcamento(e.target.value)}
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-900 outline-none focus:border-sky-500"
               >
-                <option value="">Personalizado / Livre</option>
-                {tiposOrcamento.map((tp) => (
-                  <option key={tp.id} value={tp.id}>
-                    {tp.nome}
+                <option value="">Serviço Personalizado</option>
+                {tiposOrcamento.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.ge4_sigla ? `${t.ge4_sigla} — ${t.nome}` : t.nome}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="min-w-[240px] flex-1">
-              <label className="mb-0.5 block text-[10.5px] font-semibold text-slate-600">
-                Título do Serviço (aparece na proposta e O.S.)
-              </label>
+            {/* Título do serviço */}
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Título do serviço</label>
               <input
                 type="text"
                 value={activeItem.tituloServico}
-                onChange={(e) => updateItem((it) => ({ ...it, tituloServico: e.target.value }))}
-                className="h-[27px] w-full rounded-[3px] border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-sky-700"
+                onChange={(e) =>
+                  updateItem((it) => ({ ...it, tituloServico: e.target.value }))
+                }
+                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] outline-none focus:border-sky-500"
               />
             </div>
+
+            {/* Nº Orç.+Item */}
+            <div className="flex flex-col">
+              <label className="text-[10px] font-semibold text-slate-600">Nº Orç.+Item</label>
+              <div className="flex h-6 items-center justify-center rounded-sm border border-slate-200 bg-slate-100 font-mono text-[10.5px] font-semibold text-slate-700">
+                {draft.codigoExibicao}/{String(safeItemIdx + 1).padStart(2, "0")}
+              </div>
+            </div>
           </div>
+        </section>
 
-          {/* 3. Grade Horizontal de Planos (100% largura + botão '+' abaixo do Plano 01) */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-slate-300 bg-slate-200 text-[11px] font-bold text-slate-800">
-                  <th className="w-[40px] border-r border-slate-300 px-1.5 py-1.5 text-center">#</th>
-                  <th className="w-[15%] border-r border-slate-300 px-2 py-1.5 text-left">Plano</th>
-                  <th className="w-[13%] border-r border-slate-300 px-2 py-1.5 text-left">
-                    L × A (cm)
-                  </th>
-                  <th className="w-[6.5%] border-r border-slate-300 px-1.5 py-1.5 text-center">Mont.</th>
-                  <th className="w-[6%] border-r border-slate-300 px-1.5 py-1.5 text-center">Págs</th>
-                  <th className="w-[8%] border-r border-slate-300 px-2 py-1.5 text-left">Cor</th>
-                  <th className="w-[24%] border-r border-slate-300 px-2 py-1.5 text-left">
-                    Material (Substrato)
-                  </th>
-                  <th className="border-r border-slate-300 px-2 py-1.5 text-left">
-                    Gram. / Esp.
-                  </th>
-                  <th className="w-[32px] px-1 py-1.5"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeItem.planos.map((pl, idx) => {
-                  const isSel = idx === safePlanoIdx;
-                  const plCalc = activeItemCalc?.planos[idx];
-                  const matchedProfile = findProfileForSubstrateCode(
-                    substrateProfileGroups,
-                    pl.substratoCodigo ?? plCalc?.substrate?.preset_origem_codigo ?? plCalc?.substrate?.id,
-                  );
-                  const activeGroup =
-                    (pl.substratoPerfilKey
-                      ? substrateProfileGroups.find((g) => g.profileKey === pl.substratoPerfilKey)
-                      : undefined) ??
-                    matchedProfile.group ??
-                    substrateProfileGroups[0] ??
-                    null;
-                  const sortedCandidates = activeGroup
-                    ? sortVariationCandidates(activeGroup.candidates)
-                    : [];
-                  const activeCandidate =
-                    (matchedProfile.candidate &&
-                    activeGroup?.candidates.some((c) => c.key === matchedProfile.candidate?.key)
-                      ? matchedProfile.candidate
-                      : null) ??
-                    (pl.substratoEspecificacao
-                      ? sortedCandidates.find((c) => c.especificacao === pl.substratoEspecificacao)
-                      : null) ??
-                    sortedCandidates[0] ??
-                    null;
+        {/* CORPO PRINCIPAL 2 COLUNAS (Esquerda: Planos + Ficha 4-Col + Financeiro 18 campos | Direita: F7/F8/F9/F5/F2 + SVG + Comparador) */}
+        <div className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(625px,49%)_1fr]">
+          {/* COLUNA ESQUERDA */}
+          <div className="flex flex-col gap-1.5">
+            {/* A) GRADE DE PLANOS (Planos[=qtd] | [FF=]LxA(cm) | Mont. | Págs | Cor | Material | Gram./Esp.) */}
+            <div className="overflow-x-auto rounded border border-slate-300 bg-white shadow-2xs">
+              <table className="w-full border-collapse text-[11px]">
+                <thead>
+                  <tr className="border-b border-slate-300 bg-[#dce6f2] text-[10.5px] font-semibold text-slate-800">
+                    <th className="w-6 border-r border-slate-300 px-1 py-0.5 text-center">#</th>
+                    <th className="w-24 border-r border-slate-300 px-1 py-0.5 text-left">
+                      Planos[=qtd]
+                    </th>
+                    <th className="w-[74px] border-r border-slate-300 px-1 py-0.5 text-left">
+                      [FF=]LxA(cm)
+                    </th>
+                    <th className="w-14 border-r border-slate-300 px-1 py-0.5 text-center">
+                      Mont.
+                    </th>
+                    <th className="w-10 border-r border-slate-300 px-1 py-0.5 text-center">
+                      Págs
+                    </th>
+                    <th className="w-12 border-r border-slate-300 px-1 py-0.5 text-center">Cor</th>
+                    <th className="border-r border-slate-300 px-1 py-0.5 text-left">
+                      Material (Substrato)
+                    </th>
+                    <th className="w-36 border-r border-slate-300 px-1 py-0.5 text-left">
+                      Gram. / Esp.
+                    </th>
+                    <th className="w-6 px-0.5 py-0.5 text-center">
+                      <button
+                        type="button"
+                        onClick={handleAddPlano}
+                        title="Adicionar novo plano (ex.: Capa, Miolo...)"
+                        className="inline-flex h-4 w-4 items-center justify-center rounded bg-sky-700 text-white hover:bg-sky-800"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {activeItem.planos.map((pl, pIdx) => {
+                    const isSel = pIdx === safePlanoIdx;
+                    const pCalc = activeItemCalc?.planos[pIdx];
+                    const resolvedMatch = findProfileForSubstrateCode(
+                      substrateProfileGroups,
+                      pl.substratoCodigo,
+                    );
+                    const selGroup =
+                      substrateProfileGroups.find((g) => g.profileKey === pl.substratoPerfilKey) ??
+                      resolvedMatch.group ??
+                      substrateProfileGroups[0];
+                    const variations = selGroup ? sortVariationCandidates(selGroup.variations) : [];
+                    const selVarKey =
+                      resolvedMatch.candidate?.key ??
+                      variations[0]?.key ??
+                      pl.substratoCodigo ??
+                      "";
 
-                  return (
-                    <tr
-                      key={pl.id}
-                      onClick={() => setActivePlanoIdx(idx)}
-                      className={`cursor-pointer border-b border-slate-200 ${
-                        isSel ? "bg-sky-50" : "hover:bg-slate-50"
-                      }`}
-                    >
-                      <td className="border-r border-slate-200 px-1 py-1 text-center font-mono font-bold text-slate-600">
-                        {String(idx + 1).padStart(2, "0")}
-                      </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
-                        <input
-                          type="text"
-                          value={pl.nome}
-                          onChange={(e) =>
-                            updatePlano(idx, (p) => ({ ...p, nome: e.target.value }))
-                          }
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1.5 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
-                        />
-                      </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
-                        <div className="flex items-center gap-1">
+                    const dimStr = `${formatNumberBR(pl.larguraCm, pl.larguraCm % 1 === 0 ? 0 : 1)}x${formatNumberBR(pl.alturaCm, pl.alturaCm % 1 === 0 ? 0 : 1)}`;
+                    const montStr =
+                      pl.montagemTexto ??
+                      (pl.montagemManualOverride ? String(pl.montagemManualOverride) : "");
+
+                    return (
+                      <tr
+                        key={pl.id}
+                        onClick={() => setActivePlanoIdx(pIdx)}
+                        className={isSel ? "bg-sky-50/70" : "bg-white hover:bg-slate-50"}
+                      >
+                        <td className="border-r border-slate-200 px-1 py-0.5 text-center font-mono text-[10px] font-semibold text-slate-600">
+                          {String(pIdx + 1).padStart(2, "0")}
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
                           <input
-                            type="number"
-                            step="0.1"
-                            min={0.5}
-                            value={pl.larguraCm}
+                            type="text"
+                            value={pl.nome}
                             onChange={(e) =>
-                              updatePlano(idx, (p) => ({
-                                ...p,
-                                larguraCm: Math.max(0.5, parseFloat(e.target.value) || 1),
-                              }))
+                              updatePlano(pIdx, (p) => ({ ...p, nome: e.target.value }))
                             }
-                            className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-right font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                            className="h-6 w-full bg-transparent px-1 text-[11px] outline-none focus:bg-amber-50"
                           />
-                          <span className="text-slate-400">×</span>
-                          <input
-                            type="number"
-                            step="0.1"
-                            min={0.5}
-                            value={pl.alturaCm}
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <SafeTextInput
+                            value={dimStr}
+                            align="center"
+                            title="Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
+                            className="h-6 w-full bg-transparent px-1 font-mono text-[11px] font-semibold outline-none focus:bg-amber-50"
+                            onCommit={(raw) => handleChangePlanoDim(pIdx, raw)}
+                          />
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <SafeTextInput
+                            value={montStr}
+                            align="center"
+                            placeholder={String(pCalc?.pecasPorFolha ?? "")}
+                            title="Montagem (ex.: 9TR, 18 ou vazio para automático)"
+                            className="h-6 w-full bg-transparent px-1 font-mono text-[11px] font-semibold text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50"
+                            onCommit={(raw) => handleChangePlanoMont(pIdx, raw)}
+                          />
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <SafeTextInput
+                            value={String(pl.paginasOuVias || 1)}
+                            align="center"
+                            className="h-6 w-full bg-transparent px-0.5 font-mono text-[11px] outline-none focus:bg-amber-50"
+                            onCommit={(raw) => {
+                              const n = parseInt(raw, 10);
+                              if (Number.isFinite(n) && n >= 1 && n <= 2000) {
+                                updatePlano(pIdx, (p) => ({
+                                  ...p,
+                                  paginasOuVias: n,
+                                  ehPaginado: n > 1,
+                                }));
+                              }
+                            }}
+                          />
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <select
+                            value={pl.cores}
                             onChange={(e) =>
-                              updatePlano(idx, (p) => ({
-                                ...p,
-                                alturaCm: Math.max(0.5, parseFloat(e.target.value) || 1),
-                              }))
+                              updatePlano(pIdx, (p) => ({ ...p, cores: e.target.value }))
                             }
-                            className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-right font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
-                          />
-                        </div>
+                            className="h-6 w-full bg-transparent px-0.5 font-mono text-[10.5px] font-semibold outline-none focus:bg-amber-50"
+                          >
+                            <option value="4x4">4×4</option>
+                            <option value="4x0">4×0</option>
+                            <option value="4x1">4×1</option>
+                            <option value="1x1">1×1</option>
+                            <option value="1x0">1×0</option>
+                            <option value="0x0">0×0</option>
+                          </select>
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <select
+                            value={selGroup?.profileKey ?? ""}
+                            onChange={(e) => handleChangePlanoProfile(pIdx, e.target.value)}
+                            className="h-6 w-full bg-transparent px-1 text-[11px] font-medium outline-none focus:bg-amber-50"
+                          >
+                            {substrateProfileGroups.map((g) => (
+                              <option key={g.profileKey} value={g.profileKey}>
+                                {g.profileName}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="border-r border-slate-200 p-0">
+                          <select
+                            value={selVarKey}
+                            onChange={(e) => handleChangePlanoVariation(pIdx, e.target.value)}
+                            className="h-6 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          >
+                            {variations.map((v) => {
+                              const un = formatVariationShortUnit(v.substrate.unidade_custo);
+                              const pr = formatNumberBR(v.substrate.custo_unitario_compra, 2);
+                              return (
+                                <option key={v.key} value={v.key}>
+                                  {`${v.especificacao} — R$ ${pr}/${un}`}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </td>
+                        <td className="px-0.5 text-center">
+                          {activeItem.planos.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemovePlano(pIdx);
+                              }}
+                              className="text-slate-400 hover:text-rose-600"
+                              title="Remover plano"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Strip de seleção rápida do Plano ativo (01, 02...) */}
+            <div className="flex items-center justify-between px-0.5">
+              <div className="flex items-center gap-1">
+                {activeItem.planos.map((pl, idx) => (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => setActivePlanoIdx(idx)}
+                    className={`rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10.5px] font-bold ${
+                      idx === safePlanoIdx
+                        ? "border-slate-400 bg-white text-slate-950"
+                        : "border-slate-300 bg-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {String(idx + 1).padStart(2, "0")}
+                  </button>
+                ))}
+              </div>
+              {activePlanoCalc?.alertasTecnicos && activePlanoCalc.alertasTecnicos.length > 0 && (
+                <span className="truncate text-[10px] font-medium text-amber-800">
+                  ⚠ {activePlanoCalc.alertasTecnicos[0]}
+                </span>
+              )}
+            </div>
+
+            {/* B) FICHA TÉCNICA GE4 4 COLUNAS × 10 LINHAS */}
+            <Ge4PlanoTechGrid
+              plano={activePlano}
+              planoCalc={activePlanoCalc}
+              sangriaMm={activeItem.sangriaMm}
+              matrizAtiva={activeItem.matriz.ativo}
+              compatiblePrinters={compatiblePrinters}
+              activeDensityModes={activeDensityModes}
+              onChangePlano={(updater) => updatePlano(safePlanoIdx, updater)}
+              onChangeSangriaMm={(nextMm) =>
+                updateItem((it) => ({ ...it, sangriaMm: nextMm }))
+              }
+              onChangeMachine={handleChangeMachine}
+              onChangeDensity={handleChangeDensity}
+            />
+
+            {/* C) BLOCO INFERIOR ESQUERDO: PREÇO DE VENDA + 18 CAMPOS FINANCEIROS GE4 (1:1 Print #2) */}
+            <div className="grid grid-cols-1 gap-1.5 rounded border border-slate-300 bg-[#f4f7fb] p-1.5 sm:grid-cols-[170px_1fr]">
+              {/* Esquerda: Botão F1 + Preço de venda + Preço unitário + Arredondar GE4 */}
+              <div className="flex flex-col justify-between gap-1 rounded border border-slate-300 bg-[#dce6f2]/60 p-1.5">
+                <div className="flex items-stretch gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenMultiQtd(safeItemIdx)}
+                    title="Simular múltiplas quantidades (Atalho: F1)"
+                    className="flex w-9 shrink-0 flex-col items-center justify-center rounded border border-slate-400 bg-slate-200 text-[10.5px] font-bold text-slate-800 hover:bg-sky-700 hover:text-white"
+                  >
+                    <Calculator className="h-3.5 w-3.5" />
+                    <span>F1</span>
+                  </button>
+
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex flex-col">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-blue-900">
+                          Preço de venda
+                        </span>
+                        {calc.hasTotalManualOverride && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChangeDraft({ ...draft, totalManualOverride: null })
+                            }
+                            className="text-[9px] font-semibold text-sky-700 underline"
+                            title="Voltar para preço calculado automaticamente"
+                          >
+                            Auto
+                          </button>
+                        )}
+                      </div>
+                      <SafeTextInput
+                        value={formatNumberBR(calc.valorFinalComTaxas, 2)}
+                        align="right"
+                        title="Preço de venda total (editável)"
+                        className={`h-7 w-full rounded-sm border px-1.5 font-mono text-[15px] font-bold outline-none focus:border-sky-600 focus:bg-amber-50 ${
+                          calc.hasTotalManualOverride
+                            ? "border-amber-500 bg-amber-50 text-amber-950"
+                            : "border-slate-400 bg-white text-slate-950"
+                        }`}
+                        onCommit={commitPrecoVenda}
+                      />
+                    </div>
+
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-bold text-blue-900">
+                        Preço unitário
+                      </span>
+                      <SafeTextInput
+                        value={formatNumberBR(precoUnitarioAtual, 3)}
+                        align="right"
+                        title="Preço unitário (3 casas decimais — editável)"
+                        className="h-6 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
+                        onCommit={commitPrecoUnitario}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-between pt-0.5 text-[10px] text-slate-700">
+                  <span className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={draft.arredondarPrecoGe4 ?? true}
+                      onChange={(e) =>
+                        onChangeDraft({
+                          ...draft,
+                          arredondarPrecoGe4: e.target.checked,
+                          totalManualOverride: null,
+                        })
+                      }
+                      className="h-3 w-3 accent-orange-600"
+                    />
+                    Arredondar GE4
+                  </span>
+                  {podeVerCustos && (
+                    <span className="font-mono text-[9.5px] text-slate-500">
+                      C: {formatNumberBR(calc.custoTotal, 2)}
+                    </span>
+                  )}
+                </label>
+              </div>
+
+              {/* Direita: 18 Campos Financeiros GE4 (CM..PP) */}
+              <div className="overflow-x-auto rounded border border-slate-300 bg-white">
+                <table className="w-full table-fixed border-collapse text-[10.5px]">
+                  <colgroup>
+                    <col className="w-[34px]" />
+                    <col className="w-[54px]" />
+                    <col className="w-[26px]" />
+                    <col className="w-[46px]" />
+                    <col className="w-[28px]" />
+                    <col className="w-[52px]" />
+                    <col className="w-[42px]" />
+                    <col />
+                  </colgroup>
+                  <tbody>
+                    {/* Linha 1: CM | CV | ISS | NO */}
+                    <tr>
+                      <td className={finLblCls} title="Comissão Total (%)">
+                        CM
                       </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
-                        <input
-                          type="number"
-                          min={1}
-                          value={pl.montagemManualOverride ?? plCalc?.pecasPorFolha ?? 1}
-                          onChange={(e) => {
-                            const raw = e.target.value.trim();
-                            const n = parseInt(raw, 10);
-                            updatePlano(idx, (p) => ({
-                              ...p,
-                              montagemManualOverride:
-                                raw === "" || !Number.isFinite(n) || n < 1 ? null : n,
-                            }));
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              comissaoOverridePct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
                           }}
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-center font-mono text-xs font-semibold text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
                         />
                       </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
-                        <input
-                          type="number"
-                          min={1}
-                          value={pl.paginasOuVias}
-                          onChange={(e) =>
-                            updatePlano(idx, (p) => ({
-                              ...p,
-                              paginasOuVias: Math.max(1, parseInt(e.target.value, 10) || 1),
-                            }))
-                          }
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-center font-mono text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                      <td className={finLblCls} title="Comissão Vendedor (%)">
+                        CV
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              cvPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
                         />
                       </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
+                      <td className={finLblCls} title="ISS (%)">
+                        ISS
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              issPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Número de O.S.">
+                        NO
+                      </td>
+                      <td className="border-b border-slate-200 bg-slate-50 px-1 font-mono text-[10.5px] text-slate-700">
+                        {draft.itens.length} OS
+                      </td>
+                    </tr>
+
+                    {/* Linha 2: TJ | CA | ICM | FR */}
+                    <tr>
+                      <td className={finLblCls} title="Taxa Financeira / Juros (%)">
+                        TJ
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              taxaFinOverridePct: n !== null && n >= 0 ? n : null,
+                              tjPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Comissão Agência (%)">
+                        CA
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              caPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="ICMS (%)">
+                        ICM
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              icmPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Frete (R$)">
+                        FR
+                      </td>
+                      <td className="border-b border-slate-200 bg-white p-0">
+                        <SafeTextInput
+                          value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
+                          align="right"
+                          placeholder="0,00"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw);
+                            onChangeDraft({
+                              ...draft,
+                              freteValor: n !== null && n >= 0 ? n : 0,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                    </tr>
+
+                    {/* Linha 3: MU | CE | IPI | TP/AT */}
+                    <tr>
+                      <td className={`${finLblCls} !text-blue-800`} title="Margem de Lucro Alvo (%)">
+                        MU
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] font-bold text-blue-900 outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Comissão Externa (%)">
+                        CE
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              cePct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="IPI (%)">
+                        IPI
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              ipiPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Tempo Produção / Atraso (dias)">
+                        TP/AT
+                      </td>
+                      <td className="border-b border-slate-200 bg-slate-50 px-1 font-mono text-[10px] text-slate-700">
+                        {`${draft.tempoProducaoDias ?? 0} / ${draft.atrasoMedioDias ?? 0} dias`}
+                      </td>
+                    </tr>
+
+                    {/* Linha 4: MUre | CI | ISV | PE */}
+                    <tr>
+                      <td className={finLblCls} title="Margem Real Efetiva (%) — editável">
+                        MUre
+                      </td>
+                      <td className="border-b border-r border-slate-200 bg-sky-50/70 p-0">
+                        <SafeTextInput
+                          value={`${formatNumberBR(calc.margemRealSobreVendaPct, 2)} %`}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] font-bold text-slate-900 outline-none focus:bg-amber-50"
+                          onCommit={commitMargemReal}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Comissão Interna (%)">
+                        CI
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              ciPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Impostos sobre Venda / Simples (%)">
+                        ISV
+                      </td>
+                      <td className={finValCls}>
+                        <SafeTextInput
+                          value={`${formatNumberBR(draft.isvPct ?? calc.impostosAplicadosPct, 1)} %`}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              isvPct: n !== null && n >= 0 ? n : null,
+                              impostosOverridePct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Prazo de Entrega (dias úteis)">
+                        PE
+                      </td>
+                      <td className="border-b border-slate-200 bg-white p-0">
+                        <SafeTextInput
+                          value={`${activeItem.prazoDiasUteis} dias úteis`}
+                          className="h-5 w-full bg-transparent px-1 text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const m = /(\d+)/.exec(raw);
+                            if (m) {
+                              updateItem((it) => ({
+                                ...it,
+                                prazoDiasUteis: Math.max(0, parseInt(m[1]!, 10)),
+                              }));
+                            }
+                          }}
+                        />
+                      </td>
+                    </tr>
+
+                    {/* Linha 5: CMcf | OV | TM | PP */}
+                    <tr>
+                      <td className={finLblCls} title="Contribuição Marginal sobre Custo Fixo (%)">
+                        CMcf
+                      </td>
+                      <td className="border-r border-slate-200 bg-slate-50 px-1 text-right font-mono text-[10px] text-slate-700">
+                        {`${formatNumberBR(cmSobreCfPct, 2)} %`}
+                      </td>
+                      <td className={finLblCls} title="Outras Despesas Variáveis (%)">
+                        OV
+                      </td>
+                      <td className="border-r border-slate-200 bg-white p-0">
+                        <SafeTextInput
+                          value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
+                          align="right"
+                          className="h-5 w-full bg-transparent px-1 font-mono text-[10.5px] outline-none focus:bg-amber-50"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNumber(raw.replace("%", ""));
+                            onChangeDraft({
+                              ...draft,
+                              ovPct: n !== null && n >= 0 ? n : null,
+                              totalManualOverride: null,
+                            });
+                          }}
+                        />
+                      </td>
+                      <td className={finLblCls} title="Tipo de Mapa RKW">
+                        TM
+                      </td>
+                      <td className="border-r border-slate-200 bg-white p-0">
                         <select
-                          value={pl.cores}
+                          value={draft.tipoMapaRkw ?? "Padrao"}
                           onChange={(e) =>
-                            updatePlano(idx, (p) => ({ ...p, cores: e.target.value }))
+                            onChangeDraft({
+                              ...draft,
+                              tipoMapaRkw: e.target.value as "Padrao" | "SemCF" | "ApenasMP",
+                            })
                           }
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                          className="h-5 w-full bg-transparent px-0.5 text-[10px] outline-none"
                         >
-                          <option value="4x0">4×0</option>
-                          <option value="4x4">4×4</option>
-                          <option value="1x0">1×0</option>
-                          <option value="1x1">1×1</option>
-                          <option value="sem_impressao">Sem impr.</option>
+                          <option value="Padrao">Padrão</option>
+                          <option value="SemCF">Sem CF</option>
+                          <option value="ApenasMP">Só MP</option>
                         </select>
                       </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
+                      <td className={finLblCls} title="Prazo / Condição de Pagamento">
+                        PP
+                      </td>
+                      <td className="bg-white p-0">
                         <select
-                          value={activeGroup?.profileKey ?? ""}
-                          onChange={(e) => {
-                            const grp = substrateProfileGroups.find(
-                              (g) => g.profileKey === e.target.value,
-                            );
-                            if (!grp) return;
-                            const firstCand = sortVariationCandidates(grp.candidates)[0];
-                            if (!firstCand) return;
-                            updatePlano(idx, (p) => ({
-                              ...p,
-                              substratoPerfilKey: grp.profileKey,
-                              substratoEspecificacao: firstCand.especificacao,
-                              substratoFormatoModo: "especifico",
-                              substratoCodigo: firstCand.key,
-                              substratoNome: firstCand.substrate.nome,
-                              custoUnitarioSubstratoOverride: null,
-                              folhaMaeLarguraCmOverride: null,
-                              folhaMaeAlturaCmOverride: null,
-                              cutMode: "auto",
-                              montagemManualOverride: null,
-                            }));
-                          }}
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 text-xs text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
+                          value={activeCondicaoId}
+                          onChange={(e) => handleChangePagto(e.target.value)}
+                          className="h-5 w-full bg-transparent px-1 text-[10.5px] outline-none focus:bg-amber-50"
                         >
-                          {substrateProfileGroups.map((g) => (
-                            <option key={g.profileKey} value={g.profileKey}>
-                              {g.profileName}
-                              {g.candidates.length > 1 ? ` (${g.candidates.length})` : ""}
+                          {condicoesPagamento.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nome}
                             </option>
                           ))}
                         </select>
                       </td>
-                      <td className="border-r border-slate-200 px-1 py-1">
-                        <select
-                          value={activeCandidate?.key ?? ""}
-                          onChange={(e) => {
-                            const cand = sortedCandidates.find((c) => c.key === e.target.value);
-                            if (!cand || !activeGroup) return;
-                            updatePlano(idx, (p) => ({
-                              ...p,
-                              substratoPerfilKey: activeGroup.profileKey,
-                              substratoEspecificacao: cand.especificacao,
-                              substratoFormatoModo: "especifico",
-                              substratoCodigo: cand.key,
-                              substratoNome: cand.substrate.nome,
-                              custoUnitarioSubstratoOverride: null,
-                              folhaMaeLarguraCmOverride: null,
-                              folhaMaeAlturaCmOverride: null,
-                              cutMode: "auto",
-                              montagemManualOverride: null,
-                            }));
-                          }}
-                          className="h-[26px] w-full rounded-[2px] border border-transparent bg-transparent px-1 font-mono text-[11.5px] font-semibold text-slate-900 outline-none hover:border-slate-300 hover:bg-white focus:border-sky-700 focus:bg-white"
-                        >
-                          {sortedCandidates.map((cand) => {
-                            const unit = formatVariationShortUnit(cand.substrate.unidade_consumo);
-                            return (
-                              <option key={cand.key} value={cand.key}>
-                                {cand.especificacao} — {formatBRL(cand.substrate.custo_unitario)}/{unit}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </td>
-                      <td className="px-1 py-1 text-center">
-                        {activeItem.planos.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemovePlano(idx);
-                            }}
-                            title="Remover plano"
-                            className="px-1 text-sm font-bold text-slate-400 hover:text-red-600"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="bg-white">
-                  <td className="px-1 py-1 text-center">
-                    <button
-                      type="button"
-                      onClick={handleAddPlano}
-                      title="Adicionar novo plano"
-                      className="inline-flex h-[22px] w-[24px] items-center justify-center rounded-[3px] border border-sky-200 bg-sky-50 text-sm font-bold text-sky-700 hover:border-sky-700 hover:bg-sky-600 hover:text-white"
-                    >
-                      +
-                    </button>
-                  </td>
-                  <td colSpan={8} className="px-2 py-1">
-                    <button
-                      type="button"
-                      onClick={handleAddPlano}
-                      className="text-[11px] text-slate-500 hover:text-sky-700"
-                    >
-                      Adicionar novo plano (ex.: Capa, Miolo, Adesivo, Chapa...)
-                    </button>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </section>
 
-        {/* BLOCO 2: CORPO EM 2 COLUNAS (47% ESQUERDA | 53% DIREITA) */}
-        <div className="grid grid-cols-1 items-start gap-2 xl:grid-cols-[47%_1fr]">
-          {/* COLUNA ESQUERDA */}
-          <section className="rounded border border-slate-300 bg-white">
-            {/* DESTAQUE: IMPRES + DENS LIGADOS */}
-            <div className="grid grid-cols-1 gap-2 border-b border-slate-300 bg-slate-50 p-2.5 sm:grid-cols-[1.35fr_1fr]">
-              <div className="flex flex-col gap-1 rounded-[3px] border border-sky-200 border-l-[3px] border-l-sky-700 bg-white px-2 py-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-[2px] bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-sky-700">
-                    IMPRES
-                  </span>
-                  <span className="font-mono text-[10.5px] text-slate-500">
-                    RKW {formatBRL(activePlanoCalc?.custoHoraRkwAplicado ?? 0)}/h
-                  </span>
-                </div>
-                <select
-                  value={activeMachine?.preset_origem_codigo || activeMachine?.id || ""}
-                  onChange={(e) => handleChangeMachine(e.target.value)}
-                  className="h-7 w-full cursor-pointer rounded-[3px] border border-slate-200 bg-white px-1.5 text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-700"
-                >
-                  {(compatiblePrinters.length > 0 ? compatiblePrinters : catalog.machines).map(
-                    (m) => (
-                      <option key={m.id} value={m.preset_origem_codigo || m.id}>
-                        {m.nome}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1 rounded-[3px] border border-slate-300 border-l-[3px] border-l-slate-700 bg-white px-2 py-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-[2px] bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-slate-700">
-                    DENS
-                  </span>
-                  <span className="font-mono text-[10.5px] text-slate-500">
-                    {formatBRL(activePlanoCalc?.densidadeCustoUnitario ?? 0)} /{" "}
-                    {activePlanoCalc?.densidadeUnidade ?? "clq"}
-                  </span>
-                </div>
-                <select
-                  value={
-                    activePlano.densidadeModoId ??
-                    activePlanoCalc?.densidadeModoId ??
-                    activeDensityModes[0]?.id ??
-                    ""
-                  }
-                  onChange={(e) => handleChangeDensity(e.target.value)}
-                  className="h-7 w-full cursor-pointer rounded-[3px] border border-slate-200 bg-white px-1.5 text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-700"
-                >
-                  {activeDensityModes.length > 0 ? (
-                    activeDensityModes.map((dm) => (
-                      <option key={dm.id} value={dm.id}>
-                        {dm.label} ({formatBRL(dm.custo_unitario)}/{dm.unidade})
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">Padrão da máquina</option>
-                  )}
-                </select>
-              </div>
-            </div>
-
-            {/* OS 4 INDICADORES ESSENCIAIS — TODOS EDITÁVEIS (V.FL, FORM, CORTE, MONT) */}
-            <div className="grid grid-cols-2 border-b border-slate-300 bg-white sm:grid-cols-4">
-              {/* V.FL */}
-              <div className="border-r border-slate-200 px-2 py-1.5">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                    V.FL
-                  </span>
-                  {activePlano.custoUnitarioSubstratoOverride !== null ? (
-                    <button
-                      type="button"
-                      title="Voltar ao preço cadastrado"
-                      onClick={() =>
-                        updatePlano(safePlanoIdx, (p) => ({
-                          ...p,
-                          custoUnitarioSubstratoOverride: null,
-                        }))
-                      }
-                      className="text-[10px] text-sky-700 hover:underline"
-                    >
-                      Auto
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-400">Valor Folha</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="font-mono text-[11px] text-slate-400">R$</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    value={
-                      activePlano.custoUnitarioSubstratoOverride ??
-                      activePlanoCalc?.custoUnitarioSubstratoAplicado ??
-                      0
-                    }
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        custoUnitarioSubstratoOverride:
-                          Number.isFinite(v) && v >= 0 ? v : null,
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                </div>
-              </div>
-
-              {/* FORM (Folha Mãe editável) */}
-              <div className="border-r border-slate-200 px-2 py-1.5">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                    FORM
-                  </span>
-                  {activePlano.folhaMaeLarguraCmOverride || activePlano.folhaMaeAlturaCmOverride ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePlano(safePlanoIdx, (p) => ({
-                          ...p,
-                          folhaMaeLarguraCmOverride: null,
-                          folhaMaeAlturaCmOverride: null,
-                        }))
-                      }
-                      className="text-[10px] text-sky-700 hover:underline"
-                    >
-                      Auto
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-400">Folha Mãe</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <input
-                    type="number"
-                    step="1"
-                    min={10}
-                    value={
-                      activePlano.folhaMaeLarguraCmOverride ?? activePlanoCalc?.folhaMaeWCm ?? 66
-                    }
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        folhaMaeLarguraCmOverride: Number.isFinite(v) && v >= 10 ? v : null,
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                  <span className="text-[10px] text-slate-400">×</span>
-                  <input
-                    type="number"
-                    step="1"
-                    min={10}
-                    value={
-                      activePlano.folhaMaeAlturaCmOverride ?? activePlanoCalc?.folhaMaeHCm ?? 96
-                    }
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        folhaMaeAlturaCmOverride: Number.isFinite(v) && v >= 10 ? v : null,
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                </div>
-              </div>
-
-              {/* CORTE (Corte Máquina editável W x H = N) */}
-              <div className="border-r border-slate-200 px-2 py-1.5">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                    CORTE
-                  </span>
-                  {activePlano.cutMode === "manual" ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePlano(safePlanoIdx, (p) => ({ ...p, cutMode: "auto" }))
-                      }
-                      className="text-[10px] text-sky-700 hover:underline"
-                    >
-                      Auto
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-400">Corte Máq.</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-0.5">
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={5}
-                    value={
-                      activePlano.cutMode === "manual"
-                        ? activePlano.manualCutWCm
-                        : (activePlanoCalc?.corteMaqWCm ?? 33)
-                    }
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      if (!Number.isFinite(v) || v < 5) return;
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        cutMode: "manual",
-                        manualCutWCm: v,
-                        manualCutHCm:
-                          p.cutMode === "manual" ? p.manualCutHCm : (activePlanoCalc?.corteMaqHCm ?? 48),
-                        manualCutParts:
-                          p.cutMode === "manual" ? p.manualCutParts : (activePlanoCalc?.formatoCorteN ?? 4),
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                  <span className="text-[10px] text-slate-400">×</span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={5}
-                    value={
-                      activePlano.cutMode === "manual"
-                        ? activePlano.manualCutHCm
-                        : (activePlanoCalc?.corteMaqHCm ?? 48)
-                    }
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      if (!Number.isFinite(v) || v < 5) return;
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        cutMode: "manual",
-                        manualCutHCm: v,
-                        manualCutWCm:
-                          p.cutMode === "manual" ? p.manualCutWCm : (activePlanoCalc?.corteMaqWCm ?? 33),
-                        manualCutParts:
-                          p.cutMode === "manual" ? p.manualCutParts : (activePlanoCalc?.formatoCorteN ?? 4),
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                  <span className="text-[10px] text-slate-400">=</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={64}
-                    value={
-                      activePlano.cutMode === "manual"
-                        ? activePlano.manualCutParts
-                        : (activePlanoCalc?.formatoCorteN ?? 4)
-                    }
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      if (!Number.isFinite(v) || v < 1) return;
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        cutMode: "manual",
-                        manualCutParts: v,
-                        manualCutWCm:
-                          p.cutMode === "manual" ? p.manualCutWCm : (activePlanoCalc?.corteMaqWCm ?? 33),
-                        manualCutHCm:
-                          p.cutMode === "manual" ? p.manualCutHCm : (activePlanoCalc?.corteMaqHCm ?? 48),
-                      }));
-                    }}
-                    className="h-6 w-8 shrink-0 rounded-[2px] border border-slate-200 bg-white px-0.5 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                </div>
-              </div>
-
-              {/* MONT (Peças/Folha editável) */}
-              <div className="px-2 py-1.5">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="rounded-[2px] bg-slate-100 px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                    MONT
-                  </span>
-                  {activePlano.montagemManualOverride !== null ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePlano(safePlanoIdx, (p) => ({ ...p, montagemManualOverride: null }))
-                      }
-                      className="text-[10px] text-sky-700 hover:underline"
-                    >
-                      Auto
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-400">Peças/Fl</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    min={1}
-                    value={activePlano.montagemManualOverride ?? activePlanoCalc?.pecasPorFolha ?? 1}
-                    onChange={(e) => {
-                      const n = parseInt(e.target.value, 10);
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        montagemManualOverride: Number.isFinite(n) && n >= 1 ? n : null,
-                      }));
-                    }}
-                    className="h-6 w-full rounded-[2px] border border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-700"
-                  />
-                  <span className="shrink-0 font-mono text-[10px] text-slate-500">pç/fl</span>
-                </div>
-              </div>
-            </div>
-
-            {/* LINHA COMPACTA DE RESUMO (1 LINHA) */}
-            {podeVerCustos && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-white px-2.5 py-1.5 text-[11.5px] text-slate-600">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span>
-                    Folhas: <strong className="font-mono text-slate-900">{totalFolhasMae} fl</strong>
-                  </span>
-                  <span>
-                    Impr.: <strong className="font-mono text-slate-900">{totalImpressoes}</strong>
-                  </span>
-                  <span>
-                    Custo:{" "}
-                    <strong className="font-mono text-slate-900">{formatBRL(calc.custoTotal)}</strong>
-                  </span>
-                  <span>
-                    Lucro:{" "}
-                    <strong className="font-mono text-sky-700">
-                      {formatBRL(calc.lucroLiquidoReal)}
-                    </strong>
-                  </span>
-                  {(activePlanoCalc?.lombadaMm ?? 0) > 0 && (
-                    <span>
-                      Lombada:{" "}
-                      <strong className="font-mono text-slate-900">
-                        {formatNumberBR(activePlanoCalc?.lombadaMm ?? 0, 1, 2)} mm
-                      </strong>
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRightTab("mem")}
-                  className="text-[11px] font-semibold text-sky-700 underline"
-                >
-                  Ver memória
-                </button>
-              </div>
-            )}
-
-            {/* ALERTAS TÉCNICOS (GRAMATURA, ESPESSURA, SOLDA, PREÇO VENCIDO, VALOR MÍNIMO) */}
-            {(() => {
-              const activeTipo = tiposOrcamento.find((t) => t.id === activeItem.tipoOrcamentoId);
-              const alerts: string[] = [...(activePlanoCalc?.alertasTecnicos ?? [])];
-              const valorMinOrc = configFinanceira.orcamento_config_json?.valor_minimo_orcamento ?? 0;
-              const valorMinTipo = activeTipo?.valor_minimo_item ?? 0;
-              const minAplicavel = Math.max(valorMinOrc, valorMinTipo);
-              if (minAplicavel > 0 && calc.valorFinalComTaxas < minAplicavel) {
-                alerts.push(
-                  `Valor final (${formatBRL(calc.valorFinalComTaxas)}) abaixo do mínimo configurado (${formatBRL(minAplicavel)})`,
-                );
-              }
-              const tiers = activeTipo?.tabela_precos_qtd ?? [];
-              return (
-                <>
-                  {alerts.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-                      <div>
-                        {alerts.map((msg, i) => (
-                          <div key={i} className="font-medium">
-                            ⚠ {msg}
-                          </div>
-                        ))}
-                      </div>
-                      {minAplicavel > 0 && calc.valorFinalComTaxas < minAplicavel && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeDraft({ ...draft, totalManualOverride: round(minAplicavel, 2) })
-                          }
-                          className="rounded border border-amber-700 bg-white px-2 py-0.5 text-[10.5px] font-bold text-amber-900 hover:bg-amber-100"
-                        >
-                          Aplicar mínimo ({formatBRL(minAplicavel)})
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {tiers.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10.5px]">
-                      <span className="font-bold uppercase tracking-wider text-slate-500">
-                        Tabela:
-                      </span>
-                      {tiers.map((tier, ti) => (
-                        <button
-                          key={ti}
-                          type="button"
-                          onClick={() => {
-                            const nextItens = draft.itens.map((it, idx) =>
-                              idx === safeItemIdx ? { ...it, quantidade: tier.quantidade } : it,
-                            );
-                            onChangeDraft({
-                              ...draft,
-                              itens: nextItens,
-                              totalManualOverride: round(tier.preco_total, 2),
-                            });
-                          }}
-                          className={`rounded border px-2 py-0.5 font-mono font-semibold ${
-                            activeItem.quantidade === tier.quantidade
-                              ? "border-sky-700 bg-sky-50 text-sky-900"
-                              : "border-slate-300 bg-white text-slate-700 hover:border-sky-600"
-                          }`}
-                        >
-                          {tier.quantidade} → {formatBRL(tier.preco_total)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-
-            {/* BLOCO DE PREÇO + COEFICIENTES (100% EDITÁVEL E BIDIRECIONAL) */}
-            <div className="grid grid-cols-1 gap-2 bg-slate-50 p-2.5 sm:grid-cols-[175px_1fr]">
-              <div className="flex flex-col gap-1.5">
-                <div className="rounded-[3px] border border-cyan-300 bg-cyan-50 px-2 py-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold uppercase text-cyan-800">
-                      Preço de Venda
-                    </label>
-                    {draft.totalManualOverride !== null && (
-                      <button
-                        type="button"
-                        title="Voltar ao preço calculado"
-                        onClick={() => onChangeDraft({ ...draft, totalManualOverride: null })}
-                        className="text-cyan-800 hover:text-slate-900"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={vendaDraftText ?? formatNumberBR(calc.valorFinalComTaxas, 2)}
-                    onFocus={() => setVendaDraftText(formatNumberBR(calc.valorFinalComTaxas, 2))}
-                    onChange={(e) => setVendaDraftText(e.target.value)}
-                    onBlur={(e) => commitPrecoVenda(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitPrecoVenda(e.currentTarget.value);
-                    }}
-                    className="w-full border-none bg-transparent text-right font-mono text-[21px] font-extrabold text-slate-900 outline-none"
-                  />
-                </div>
-
-                <div className="rounded-[3px] border border-slate-300 bg-white px-2 py-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-slate-500">
-                    Preço Unitário (editável)
-                  </label>
-                  <input
-                    type="text"
-                    value={unitDraftText ?? formatNumberBR(precoUnitarioAtual, 2)}
-                    onFocus={() => setUnitDraftText(formatNumberBR(precoUnitarioAtual, 4))}
-                    onChange={(e) => setUnitDraftText(e.target.value)}
-                    onBlur={(e) => commitPrecoUnitario(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitPrecoUnitario(e.currentTarget.value);
-                    }}
-                    className="w-full border-none bg-transparent text-right font-mono text-[15px] font-bold text-slate-900 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 content-start gap-1.5">
-                {/* COM % */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    COM %
-                  </span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min={0}
-                    max={50}
-                    value={draft.comissaoOverridePct ?? calc.comissaoAplicadaPct}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      onChangeDraft({
-                        ...draft,
-                        comissaoOverridePct: Number.isFinite(v) ? v : 0,
-                      });
-                    }}
-                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* FIN % (auto-preenchido por PAGTO, editável!) */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    FIN %
-                  </span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min={0}
-                    max={50}
-                    value={draft.taxaFinOverridePct ?? calc.taxaPagamentoPct}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      onChangeDraft({
-                        ...draft,
-                        taxaFinOverridePct: Number.isFinite(v) ? v : 0,
-                      });
-                    }}
-                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* IMP % */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    IMP %
-                  </span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min={0}
-                    max={90}
-                    value={draft.impostosOverridePct ?? calc.impostosAplicadosPct}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      onChangeDraft({
-                        ...draft,
-                        impostosOverridePct: Number.isFinite(v) ? v : 0,
-                      });
-                    }}
-                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* MARG % */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    MARG %
-                  </span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={-50}
-                    max={90}
-                    value={draft.margemOverridePct ?? calc.margemConfiguradaPct}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      onChangeDraft({
-                        ...draft,
-                        margemOverridePct: Number.isFinite(v) ? v : 0,
-                        totalManualOverride: null,
-                      });
-                    }}
-                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* M.REAL (editável — recalcula Preço de Venda!) */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-sky-200 bg-sky-50">
-                  <span className="flex h-full items-center justify-center border-r border-sky-200 bg-sky-100 font-mono text-[10px] font-bold text-sky-800">
-                    M.REAL
-                  </span>
-                  <input
-                    type="text"
-                    value={
-                      mrealDraftText ?? `${formatNumberBR(calc.margemRealSobreVendaPct, 2)}%`
-                    }
-                    onFocus={() =>
-                      setMrealDraftText(formatNumberBR(calc.margemRealSobreVendaPct, 2))
-                    }
-                    onChange={(e) => setMrealDraftText(e.target.value)}
-                    onBlur={(e) => commitMargemReal(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitMargemReal(e.currentTarget.value);
-                    }}
-                    className="h-full w-full bg-transparent px-1.5 text-right font-mono text-[11.5px] font-bold text-sky-800 outline-none"
-                  />
-                </div>
-
-                {/* OS (Quantidade de O.S. editável) */}
-                <div className="grid h-[26px] grid-cols-[52px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    OS
-                  </span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={999}
-                    value={draft.quantidadeOs ?? 1}
-                    onChange={(e) =>
-                      onChangeDraft({
-                        ...draft,
-                        quantidadeOs: Math.max(1, parseInt(e.target.value, 10) || 1),
-                      })
-                    }
-                    className="h-full w-full px-1.5 text-right font-mono text-[11.5px] font-semibold text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* PRAZO */}
-                <div className="col-span-3 grid h-[26px] grid-cols-[60px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    PRAZO
-                  </span>
-                  <input
-                    type="text"
-                    value={draft.prazoEntregaTexto ?? "Entrega a combinar"}
-                    onChange={(e) =>
-                      onChangeDraft({ ...draft, prazoEntregaTexto: e.target.value })
-                    }
-                    className="h-full w-full px-2 text-xs text-slate-900 outline-none"
-                  />
-                </div>
-
-                {/* PAGTO (puxa taxa FIN % do cadastro financeiro) */}
-                <div className="col-span-3 grid h-[26px] grid-cols-[60px_1fr] items-center overflow-hidden rounded-[2px] border border-slate-200 bg-white">
-                  <span className="flex h-full items-center justify-center border-r border-slate-200 bg-slate-100 font-mono text-[10px] font-bold text-slate-600">
-                    PAGTO
-                  </span>
-                  <select
-                    value={activeCondicaoId}
-                    onChange={(e) => handleChangePagto(e.target.value)}
-                    className="h-full w-full bg-white px-2 text-xs text-slate-900 outline-none"
-                  >
-                    {condicoesPagamento.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nome} ({formatNumberBR(c.taxa_fin_pct, 2)}%)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* COLUNA DIREITA: ABAS LIMPAS + NESTING + COMPARADOR */}
-          <section className="rounded border border-slate-300 bg-white">
-            {/* Abas sem atalhos F... */}
-            <div className="flex flex-wrap gap-1 border-b border-slate-300 bg-slate-200 px-1.5 pt-1">
-              {(
-                [
-                  { id: "acab", label: "Acabamentos" },
-                  { id: "out", label: "Outros Materiais" },
-                  { id: "obs", label: "Obs / Entrega" },
-                  { id: "mem", label: "Memória" },
-                  { id: "cv", label: "CV / Metalon" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setRightTab(tab.id)}
-                  className={`relative top-[1px] h-7 rounded-t-[3px] border border-b-0 px-3 text-[11.5px] font-bold ${
-                    rightTab === tab.id
-                      ? "border-slate-300 bg-white text-slate-900"
-                      : "border-transparent bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* ABA ACABAMENTOS */}
-            {rightTab === "acab" && (
-              <div className="min-h-[168px] p-2.5">
-                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.45fr_1fr]">
-                  <div className="flex flex-col gap-2">
-                    <table className="w-full border-collapse border border-slate-200 text-[11.5px]">
-                      <thead>
-                        <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
-                          <th className="w-7 px-1.5 py-1 text-left">#</th>
-                          <th className="px-1.5 py-1 text-left">Acabamento / Processo</th>
-                          <th className="w-12 px-1 py-1 text-center">Pl.</th>
-                          <th className="w-24 px-1.5 py-1 text-right">Custo (R$)</th>
-                          <th className="w-6 px-1 py-1"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeItem.acabamentos.map((ac, idx) => {
-                          const acCalc = activeItemCalc?.acabamentos.find((a) => a.id === ac.id);
-                          const planoIdxFound = ac.planoId
-                            ? activeItem.planos.findIndex((p) => p.id === ac.planoId)
-                            : -1;
-                          const planoLabel =
-                            planoIdxFound >= 0
-                              ? String(planoIdxFound + 1).padStart(2, "0")
-                              : "Todos";
-                          const custoMostrar =
-                            ac.custoManualOverride ?? acCalc?.custoAplicado ?? 0;
-
-                          return (
-                            <tr
-                              key={ac.id}
-                              className={`border-b border-slate-100 ${
-                                ac.checked ? "bg-white" : "bg-slate-50 opacity-60"
-                              }`}
-                            >
-                              <td className="px-1.5 py-1 font-mono text-slate-500">
-                                {String(idx + 1).padStart(2, "0")}
-                              </td>
-                              <td className="px-1.5 py-1 font-medium text-slate-900">
-                                <div>{ac.nome}</div>
-                                {acCalc?.detalhe && (
-                                  <div className="font-mono text-[10px] text-slate-500">
-                                    {acCalc.detalhe}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-1 py-1 text-center font-mono text-[11px] text-slate-600">
-                                {planoLabel}
-                              </td>
-                              <td className="px-1 py-1">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min={0}
-                                  value={round(custoMostrar, 2)}
-                                  onChange={(e) => {
-                                    const raw = e.target.value.trim();
-                                    const val = parseFloat(raw);
-                                    updateItem((it) => ({
-                                      ...it,
-                                      acabamentos: it.acabamentos.map((itemAc) =>
-                                        itemAc.id === ac.id
-                                          ? {
-                                              ...itemAc,
-                                              custoManualOverride:
-                                                raw === "" || !Number.isFinite(val)
-                                                  ? null
-                                                  : Math.max(0, val),
-                                            }
-                                          : itemAc,
-                                      ),
-                                    }));
-                                  }}
-                                  className={`h-6 w-full rounded-[2px] border px-1 text-right font-mono text-[11.5px] font-semibold outline-none focus:border-sky-700 ${
-                                    ac.custoManualOverride !== null
-                                      ? "border-sky-300 bg-sky-50 text-sky-900"
-                                      : "border-slate-200 bg-white text-slate-900"
-                                  }`}
-                                />
-                              </td>
-                              <td className="px-1 py-1 text-center">
-                                <button
-                                  type="button"
-                                  title="Remover acabamento"
-                                  onClick={() =>
-                                    updateItem((it) => ({
-                                      ...it,
-                                      acabamentos: it.acabamentos.filter((a) => a.id !== ac.id),
-                                    }))
-                                  }
-                                  className="text-sm font-bold text-slate-400 hover:text-red-600"
-                                >
-                                  ×
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {activeItem.acabamentos.length === 0 && (
-                          <tr>
-                            <td colSpan={5} className="px-3 py-4 text-center text-xs text-slate-400">
-                              Nenhum acabamento incluído ainda. Use o campo abaixo para abrir o painel
-                              de acabamentos.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-
-                    {/* CAMPO PARA ABRIR O PAINEL COMPLETO DE ACABAMENTOS */}
-                    <div className="flex items-center gap-1.5">
-                      <div className="relative flex-1">
-                        <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-slate-400" />
-                        <input
-                          type="text"
-                          value={acabQuickSearch}
-                          onChange={(e) => setAcabQuickSearch(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") setAcabPanelOpen(true);
-                          }}
-                          placeholder="Pesquisar acabamento (BOPP, Ilhós, Wire-o, Plotter, Router...)"
-                          className="h-7 w-full rounded-[3px] border border-slate-300 bg-white pl-7 pr-2 text-xs text-slate-900 outline-none focus:border-sky-700"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setAcabPanelOpen(true)}
-                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[3px] border border-sky-700 bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                        Abrir painel de acabamentos ({catalog.finishes.filter((f) => f.ativo !== false).length})
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* CÁLCULOS EXTRAS — GUILHOTINA */}
-                  <div className="flex flex-col gap-2 rounded-[3px] border border-slate-200 bg-slate-50 p-2.5">
-                    <div className="border-b border-slate-200 pb-1 text-[10.5px] font-bold uppercase text-slate-600">
-                      Cálculos Extras — Guilhotina
-                    </div>
-                    <label className="flex cursor-pointer items-center justify-between text-[11.5px] text-slate-800">
-                      <span>Corte de entrada (FORM → CORTE)</span>
-                      <input
-                        type="checkbox"
-                        checked={chkCorteEntrada}
-                        onChange={(e) =>
-                          toggleGuilhotinaFlag("incluirCorteEntrada", e.target.checked)
-                        }
-                        className="h-3.5 w-3.5 accent-sky-700"
-                      />
-                    </label>
-                    <label className="flex cursor-pointer items-center justify-between text-[11.5px] text-slate-800">
-                      <span>Refile final (Montagem)</span>
-                      <input
-                        type="checkbox"
-                        checked={chkRefileFinal}
-                        onChange={(e) => toggleGuilhotinaFlag("incluirRefileFinal", e.target.checked)}
-                        className="h-3.5 w-3.5 accent-sky-700"
-                      />
-                    </label>
-                    <div className="mt-auto flex items-center justify-between border-t border-slate-200 pt-1.5 text-[11px] text-slate-600">
-                      <span>Tempo estimado:</span>
-                      <strong className="font-mono text-slate-900">
-                        {guilhotinaCalc?.tempoMin
-                          ? `${formatNumberBR(guilhotinaCalc.tempoMin / 60, 2)} h (${Math.round(
-                              guilhotinaCalc.tempoMin,
-                            )} min)`
-                          : "0,00 h (0 min)"}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ABA OUTROS MATERIAIS */}
-            {rightTab === "out" && (
-              <div className="min-h-[168px] p-2.5">
-                <table className="w-full border-collapse border border-slate-200 text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
-                      <th className="px-2 py-1 text-left">
-                        Material avulso, faca especial ou terceirizado
-                      </th>
-                      <th className="w-20 px-2 py-1 text-right">Qtd</th>
-                      <th className="w-24 px-2 py-1 text-right">Unit. (R$)</th>
-                      <th className="w-24 px-2 py-1 text-right">Subtotal</th>
-                      <th className="w-7"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeItem.insumosAvulsos.map((ins) => (
-                      <tr key={ins.id} className="border-b border-slate-100">
-                        <td className="px-1.5 py-1">
-                          <input
-                            type="text"
-                            value={ins.nome}
-                            onChange={(e) =>
-                              updateItem((it) => ({
-                                ...it,
-                                insumosAvulsos: it.insumosAvulsos.map((x) =>
-                                  x.id === ins.id ? { ...x, nome: e.target.value } : x,
-                                ),
-                              }))
-                            }
-                            className="h-6 w-full rounded border border-slate-200 px-1.5 text-xs outline-none focus:border-sky-700"
-                          />
-                        </td>
-                        <td className="px-1.5 py-1">
-                          <input
-                            type="number"
-                            min={0}
-                            value={ins.quantidade}
-                            onChange={(e) =>
-                              updateItem((it) => ({
-                                ...it,
-                                insumosAvulsos: it.insumosAvulsos.map((x) =>
-                                  x.id === ins.id
-                                    ? { ...x, quantidade: Math.max(0, parseFloat(e.target.value) || 0) }
-                                    : x,
-                                ),
-                              }))
-                            }
-                            className="h-6 w-full rounded border border-slate-200 px-1 text-right font-mono text-xs outline-none focus:border-sky-700"
-                          />
-                        </td>
-                        <td className="px-1.5 py-1">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min={0}
-                            value={ins.custoUnitario}
-                            onChange={(e) =>
-                              updateItem((it) => ({
-                                ...it,
-                                insumosAvulsos: it.insumosAvulsos.map((x) =>
-                                  x.id === ins.id
-                                    ? {
-                                        ...x,
-                                        custoUnitario: Math.max(0, parseFloat(e.target.value) || 0),
-                                      }
-                                    : x,
-                                ),
-                              }))
-                            }
-                            className="h-6 w-full rounded border border-slate-200 px-1 text-right font-mono text-xs outline-none focus:border-sky-700"
-                          />
-                        </td>
-                        <td className="px-2 py-1 text-right font-mono font-semibold text-slate-900">
-                          {formatBRL(ins.quantidade * ins.custoUnitario)}
-                        </td>
-                        <td className="text-center">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateItem((it) => ({
-                                ...it,
-                                insumosAvulsos: it.insumosAvulsos.filter((x) => x.id !== ins.id),
-                              }))
-                            }
-                            className="font-bold text-slate-400 hover:text-red-600"
-                          >
-                            ×
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateItem((it) => ({
-                      ...it,
-                      insumosAvulsos: [
-                        ...it.insumosAvulsos,
-                        {
-                          id: `ins-${Date.now()}`,
-                          nome: "Insumo / Terceirizado",
-                          quantidade: 1,
-                          unidade: "un",
-                          custoUnitario: 0,
-                        },
-                      ],
-                    }))
-                  }
-                  className="mt-2 inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Adicionar material / terceirizado
-                </button>
-              </div>
-            )}
-
-            {/* ABA OBS / ENTREGA */}
-            {rightTab === "obs" && (
-              <div className="min-h-[168px] space-y-2.5 p-2.5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    Observações para a Proposta / WhatsApp
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={draft.observacoesComerciais ?? ""}
-                    onChange={(e) =>
-                      onChangeDraft({ ...draft, observacoesComerciais: e.target.value })
-                    }
-                    className="w-full rounded-[3px] border border-slate-300 bg-white p-2 text-xs text-slate-900 outline-none focus:border-sky-700"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    Observações Internas da Ordem de Serviço (O.S.)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={draft.instrucoesTecnicasInternas ?? ""}
-                    onChange={(e) =>
-                      onChangeDraft({ ...draft, instrucoesTecnicasInternas: e.target.value })
-                    }
-                    className="w-full rounded-[3px] border border-slate-300 bg-white p-2 text-xs text-slate-900 outline-none focus:border-sky-700"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* ABA MEMÓRIA COMPLETA */}
-            {rightTab === "mem" && (
-              <div className="min-h-[168px] p-2.5">
-                {podeVerCustos ? (
-                  <>
-                    <table className="w-full border-collapse border border-slate-200 text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
-                          <th className="px-2 py-1 text-left">
-                            Memória de Cálculo (Motor ContCorte / RKW)
-                          </th>
-                          <th className="w-28 px-2 py-1 text-right">Valor</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeItemCalc?.rkwRows.map((row, i) => (
-                          <tr key={i} className="border-b border-slate-100">
-                            <td className="px-2 py-1 text-slate-800">
-                              <span className="font-semibold">{row.componente}:</span>{" "}
-                              <span className="text-slate-500">{row.detalhe}</span>
-                            </td>
-                            <td className="px-2 py-1 text-right font-mono font-semibold text-slate-900">
-                              {formatBRL(row.custo)}
-                            </td>
-                          </tr>
-                        ))}
-                        <tr className="border-b border-slate-200 bg-slate-50 font-bold">
-                          <td className="px-2 py-1">Custo Total de Produção</td>
-                          <td className="px-2 py-1 text-right font-mono">
-                            {formatBRL(calc.custoTotal)}
-                          </td>
-                        </tr>
-                        <tr className="border-b border-slate-100">
-                          <td className="px-2 py-1 text-slate-700">
-                            Imposto ({formatNumberBR(calc.impostosAplicadosPct, 1)}%) + Comissão (
-                            {formatNumberBR(calc.comissaoAplicadaPct, 1)}%) + Financeiro (
-                            {formatNumberBR(calc.taxaPagamentoPct, 2)}%)
-                          </td>
-                          <td className="px-2 py-1 text-right font-mono text-slate-900">
-                            {formatBRL(
-                              (calc.valorFinalComTaxas *
-                                (calc.impostosAplicadosPct +
-                                  calc.comissaoAplicadaPct +
-                                  calc.taxaPagamentoPct)) /
-                                100,
-                            )}
-                          </td>
-                        </tr>
-                        <tr className="bg-sky-50 font-bold text-sky-800">
-                          <td className="px-2 py-1">
-                            Lucro Líquido Real (M.REAL {formatNumberBR(calc.margemRealSobreVendaPct, 2)}
-                            %)
-                          </td>
-                          <td className="px-2 py-1 text-right font-mono">
-                            {formatBRL(calc.lucroLiquidoReal)}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                    <div className="mt-2 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={onOpenMemoria}
-                        className="text-[11px] font-semibold text-sky-700 underline"
-                      >
-                        Abrir relatório completo da memória
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-slate-500">
-                    Seu perfil não tem permissão para visualizar custos internos.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* ABA CV / METALON */}
-            {rightTab === "cv" && (() => {
-              const metalonCfg = activePlano.metalonConfig ?? {
-                enabled: false,
-                perfilLarguraMm: 20,
-                perfilAlturaMm: 20,
-                profundidadeCm: 0,
-                espacamentoVerticalMaxCm: 100,
-                montantesOverride: null,
-                custoPorBarra: 54,
-                pesoPorMetroKg: 1.03,
-                recuoPerimetralCm: 0,
-              };
-              const metalonRes = computarEstruturaMetalon(
-                activePlano.larguraCm,
-                activePlano.alturaCm,
-                activeItem.quantidade,
-                metalonCfg,
-              );
-              return (
-                <div className="min-h-[168px] p-2.5">
-                  <PainelEstruturaMetalon
-                    larguraCm={activePlano.larguraCm}
-                    alturaCm={activePlano.alturaCm}
-                    quantidade={activeItem.quantidade}
-                    config={metalonCfg}
-                    resultado={metalonRes}
-                    podeVerCustos={podeVerCustos}
-                    onChangeConfig={(patch) =>
-                      updatePlano(safePlanoIdx, (p) => ({
-                        ...p,
-                        metalonConfig: { ...metalonCfg, ...patch },
-                      }))
-                    }
-                  />
-                </div>
-              );
-            })()}
-
-            {/* RODAPÉ DIREITO: NESTING 2D + COMPARADOR DE MÁQUINAS */}
-            <div className="grid grid-cols-1 items-start gap-2.5 border-t border-slate-300 bg-slate-50 p-2.5 lg:grid-cols-[225px_1fr]">
-              <div className="relative rounded-[3px] border border-slate-300 bg-white p-1.5 text-center">
-                <button
-                  type="button"
-                  onClick={() => setNestingExpanded(true)}
-                  title="Ampliar visualizador de aproveitamento"
-                  className="absolute right-1.5 top-1.5 rounded border border-slate-200 bg-white p-0.5 text-slate-500 hover:border-sky-600 hover:text-sky-700"
-                >
-                  <Maximize2 className="h-3 w-3" />
-                </button>
-                <MiniNestingSvg plano={activePlanoCalc} />
-              </div>
-
-              <div>
-                <div className="mb-1 text-[10.5px] font-bold uppercase text-slate-600">
-                  Comparador de Máquinas (clique para trocar IMPRES)
-                </div>
-                <table className="w-full border-collapse border border-slate-200 bg-white text-[11.5px]">
-                  <thead>
-                    <tr className="border-b border-slate-300 bg-slate-100 text-[10.5px] font-bold text-slate-700">
-                      <th className="w-20 px-1.5 py-1 text-left">CORTE</th>
-                      <th className="w-12 px-1.5 py-1 text-center">MONT</th>
-                      <th className="px-1.5 py-1 text-left">MÁQUINA (IMPRES)</th>
-                      <th className="w-20 px-1.5 py-1 text-right">CUSTO</th>
-                      <th className="w-20 px-1.5 py-1 text-right">DIF.</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(activePlanoCalc?.comparadorMaquinas ?? []).map((row) => {
-                      const dif = row.planCost - baseCompCusto;
-                      const corteShort = row.formatLabel
-                        .replace(/^Formato \d+\s*\(/i, "")
-                        .replace(/\s*cm\)$/i, "")
-                        .replace(/\s*x\s*/i, "×");
-                      const montShort = row.nestingText.replace(/\s*pçs\/fl/i, "");
-                      return (
-                        <tr
-                          key={row.maquinaCodigo}
-                          onClick={() => handleChangeMachine(row.maquinaCodigo)}
-                          className={`cursor-pointer border-b border-slate-100 ${
-                            row.selected
-                              ? "bg-sky-50 font-bold text-slate-900"
-                              : "hover:bg-slate-50"
-                          }`}
-                        >
-                          <td className="px-1.5 py-1 font-mono text-[11px]">{corteShort}</td>
-                          <td className="px-1.5 py-1 text-center font-mono text-[11px]">
-                            {montShort}
-                          </td>
-                          <td className="px-1.5 py-1">{row.machineName}</td>
-                          <td className="px-1.5 py-1 text-right font-mono">
-                            {podeVerCustos ? formatBRL(row.planCost) : "—"}
-                          </td>
-                          <td
-                            className={`px-1.5 py-1 text-right font-mono text-[11px] ${
-                              row.selected
-                                ? "text-slate-400"
-                                : dif < 0
-                                  ? "text-emerald-700"
-                                  : "text-red-700"
-                            }`}
-                          >
-                            {row.selected || !podeVerCustos
-                              ? "—"
-                              : `${dif < 0 ? "-" : "+"}${formatBRL(Math.abs(dif))}`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+          {/* COLUNA DIREITA: F7-AC/MO | F8-O.Mat | F9-OA/Obs | F5-Cálculos | F2-Gravar + SVG + Comparador */}
+          <Ge4PainelDireito
+            rightTab={rightTab}
+            onChangeRightTab={setRightTab}
+            draft={draft}
+            activeItem={activeItem}
+            activePlano={activePlano}
+            activeItemCalc={activeItemCalc}
+            activePlanoCalc={activePlanoCalc}
+            activeTipo={activeTipo}
+            catalog={catalog}
+            podeVerCustos={podeVerCustos}
+            saving={saving}
+            onSave={onSave}
+            onUpdateItem={updateItem}
+            onUpdatePlano={(updater) => updatePlano(safePlanoIdx, updater)}
+            onUpdateDraft={onChangeDraft}
+            onOpenAcabPanel={() => setAcabPanelOpen(true)}
+            onExpandNesting={() => setNestingExpanded(true)}
+            onSelectComparatorRow={handleSelectComparatorRow}
+            onOpenMemoria={onOpenMemoria}
+          />
         </div>
       </div>
 
-      {/* MODAL: PAINEL COMPLETO DE ACABAMENTOS */}
+      {/* MODAL: PAINEL COMPLETO DE ACABAMENTOS (156 ACABAMENTOS) */}
       <PainelAcabamentosModal
         open={acabPanelOpen}
         onClose={() => setAcabPanelOpen(false)}
         finishes={catalog.finishes}
         machines={catalog.machines}
         planos={activeItem.planos}
-        initialSearch={acabQuickSearch}
+        initialSearch=""
         activePlanoId={activePlano.id}
         onInclude={(novoAcab) => {
           updateItem((it) => ({
             ...it,
             acabamentos: [...it.acabamentos, novoAcab],
           }));
-          setAcabQuickSearch("");
         }}
       />
 

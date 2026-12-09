@@ -556,11 +556,14 @@ export function buildOrdemServicoFromOrcamento(params: {
     const velHora = finishCat?.velocidade_hora ?? acDraft?.velocidadeHoraAuto ?? 0;
     const setupMin = finishCat?.tempo_setup_min ?? acDraft?.tempoSetupMinAuto ?? 0;
     const estRunMin = velHora > 0 ? ((usesSheet ? baseFl : itemDraft.quantidade) / velHora) * 60 : 0;
-    const estTempoMin = Math.max(5, Math.round(setupMin + estRunMin));
+    const estTempoMin =
+      acCalc.tempoMin !== undefined && acCalc.tempoMin > 0
+        ? Math.max(1, Math.round(acCalc.tempoMin))
+        : Math.max(5, Math.round(setupMin + estRunMin));
 
     roteiro.push({
       id: `rot-acab-${acCalc.id}`,
-      etapa: "Acabamento",
+      etapa: acCalc.tipoF5 === "3os" ? "Serviço Terceirizado" : "Acabamento",
       planoNome: itemDraft.planos.length > 1 ? "Todos os planos" : (planos[0]?.nome ?? "Plano #1"),
       equipamentoProcesso: acCalc.nome,
       tiragemText: `${(usesSheet ? baseFl : itemDraft.quantidade).toLocaleString("pt-BR")} ${usesSheet ? "fls" : itemDraft.unidadeComercial}`,
@@ -698,11 +701,20 @@ export function buildOrdemServicoFromOrcamento(params: {
     snapshotProducao: {
       planos,
       roteiro,
-      insumosExtras: itemDraft.insumosAvulsos.map((m) => ({
-        nome: m.nome,
-        quantidade: m.quantidade,
-        unidade: m.unidade,
-      })),
+      insumosExtras: [
+        ...itemDraft.insumosAvulsos.map((m) => ({
+          nome: m.nome,
+          quantidade: m.quantidade,
+          unidade: m.unidade,
+        })),
+        ...(calcItem.f5Linhas ?? [])
+          .filter((ln) => ln.tipo === "MP" && ln.planoNumero === null && ln.quantidade > 0)
+          .map((ln) => ({
+            nome: ln.descricao,
+            quantidade: ln.quantidade,
+            unidade: ln.unidade,
+          })),
+      ],
     },
     pagamentos,
     documentosFiscais: [],

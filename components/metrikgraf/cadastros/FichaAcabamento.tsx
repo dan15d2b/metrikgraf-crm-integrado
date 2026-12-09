@@ -307,6 +307,53 @@ export function FichaAcabamento({
           />
         </div>
 
+        <FieldGroupLabel
+          label={t("Programação & Tabela VTB[] (Motor GE4)")}
+          badge={typeof params.ge4_script === "string" && params.ge4_script.trim() ? "Script Ativo" : undefined}
+        />
+        <div className="space-y-3">
+          {Array.isArray(params.ge4_tbvals) && (params.ge4_tbvals as number[]).length > 0 && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(params.ge4_tbvals as number[]).map((val, idx) => {
+                const refs = Array.isArray(params.ge4_tbrefs) ? (params.ge4_tbrefs as string[]) : [];
+                const refLabel = refs[idx] ? `VTB[${idx + 1}] ${refs[idx]}` : `VTB[${idx + 1}]`;
+                return (
+                  <NumericField
+                    key={idx}
+                    label={refLabel}
+                    value={Number(val) || 0}
+                    step={0.01}
+                    onValueChange={(nextVal) => {
+                      const nextArr = [...(params.ge4_tbvals as number[])];
+                      nextArr[idx] = nextVal;
+                      setParam("ge4_tbvals", nextArr);
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
+          <div>
+            <label
+              className="mb-1 block text-[11px] font-semibold"
+              style={{ color: "var(--crm-text-subtle)" }}
+            >
+              {t("Script de Cálculo Programável (NHR / NM2FC / VTB[] / PAR1..4)")}
+            </label>
+            <textarea
+              rows={5}
+              value={getStr(params, "ge4_script", "")}
+              onChange={(e) => setParam("ge4_script", e.target.value)}
+              placeholder="Ex.: NHR = VTB[1]/60 + (NM2FC*PAR1)/VTB[2]"
+              className="w-full rounded-lg border px-2.5 py-2 font-mono text-xs outline-hidden"
+              style={{
+                backgroundColor: "var(--crm-surface)",
+                borderColor: "var(--crm-border-strong)",
+              }}
+            />
+          </div>
+        </div>
+
         {(finish.categoria === "corte_dobra_vinco" || finish.categoria === "embalagem_montagem") && (
           <>
             <FieldGroupLabel label={t("Parâmetros de Faca & Matriz")} />

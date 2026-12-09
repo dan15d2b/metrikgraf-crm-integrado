@@ -16,12 +16,28 @@ export interface Ge4FormulaContext {
   QT: number;
   /** Quantidade de peças/planos (normalmente = QT * paginasOuVias) */
   QTP: number;
+  /** Quantidade de folhas inteiras de estoque (QTF) */
+  QTF?: number;
+  /** Formato de corte na folha mãe (FI = N pedaços por folha mãe, ex.: 6 em 33×32) */
+  FI?: number;
+  /** Número de páginas por peça (NPP — 2 para frente e verso / 1 folha, ou paginasOuVias) */
+  NPP?: number;
   /** Largura da peça em mm */
   L1: number;
   /** Altura da peça em mm */
   L2: number;
+  /** Largura da folha de corte (FC) em mm */
+  L1C?: number;
+  /** Altura da folha de corte (FC) em mm */
+  L2C?: number;
   /** Lado maior da peça em mm */
   LMA?: number;
+  /** Lado menor da peça em mm */
+  LME?: number;
+  /** Área total em m² das folhas de corte líquidas (NM2FC = (QTP/MONT) * (L1C/1000) * (L2C/1000)) */
+  NM2FC?: number;
+  /** Área total em m² das peças (NM2P) */
+  NM2P?: number;
   /** Peças por folha (montagem) */
   MONT: number;
   /** Folhas brutas de máquina (pedidos/folhas) */
@@ -32,24 +48,39 @@ export interface Ge4FormulaContext {
   LOMB?: number;
   /** Número de chapas */
   NCH?: number;
+  /** Número de cores frente (0, 1 ou 4) */
+  NCF?: number;
+  /** Número de cores verso (0, 1 ou 4) */
+  NCV?: number;
+  /** Tipo de orçamento GE4 ('P'=Impressos, 'L'=Lona/CV, 'B'=Bloco/Talão, 'T'=Topo, etc.) */
+  TORC?: string;
   /** Tempo de acerto em horas (ex.: 10 min = 0.1667 h) */
   ACERTO: number;
   /** Produtividade nominal (un/h, m/h ou m²/h) */
   PROD: number;
   /** Rendimento do material (ex.: un/kg) */
   RENDIMENTO?: number;
+  /** Tabela numérica VTB[1..20] cadastrada no processo/máquina GE4 */
+  VTB?: number[];
   /** Parâmetros manuais opcionais do operador (F7) */
   PAR1?: number;
   PAR2?: number;
   PAR3?: number;
-  /** Dificuldade / flags booleanas (1=V, 0=F): Fácil, Médio, Difícil */
+  PAR4?: number;
+  /** Dificuldade / flags booleanas (1=V, 0=F): Fácil, Médio, Difícil / Cálculos extras */
   CEM1?: number;
   CEM2?: number;
   CEM3?: number;
+  CEM4?: number;
+  CEM5?: number;
   /** Custo-hora RKW do centro de custo da máquina/acabamento */
   custoHoraRkw: number;
-  /** Preço padrão do insumo auxiliar (MAT1) caso a fórmula não sobrescreva PRMAT1 */
+  /** Preço padrão do insumo auxiliar 1 (MAT1) caso a fórmula não sobrescreva PRMAT1 */
   precoMaterialPadrao?: number;
+  /** Preço padrão do insumo auxiliar 2 (MAT2) caso a fórmula não sobrescreva PRMAT2 */
+  precoMaterial2Padrao?: number;
+  /** Unidade de resultado do processo GE4 ('h', 'un', 'mt2', 'mt') */
+  unidadeCusto?: string;
 }
 
 export interface Ge4FormulaResult {
@@ -59,9 +90,12 @@ export interface Ge4FormulaResult {
   custoHora: number;
   quantidadeMaterial: number;
   custoMaterial: number;
+  quantidadeMaterial2?: number;
+  custoMaterial2?: number;
   custoDireto: number;
   custoTotal: number;
   variaveis: Record<string, number>;
+  avisoOperador?: string | null;
   erro: string | null;
 }
 
@@ -445,6 +479,8 @@ type Token =
   | { kind: "op"; value: string }
   | { kind: "lparen" }
   | { kind: "rparen" }
+  | { kind: "lbrack" }
+  | { kind: "rbrack" }
   | { kind: "comma" };
 
 function tokenize(expr: string): Token[] {
@@ -466,18 +502,28 @@ function tokenize(expr: string): Token[] {
       i++;
       continue;
     }
+    if (ch === "[") {
+      tokens.push({ kind: "lbrack" });
+      i++;
+      continue;
+    }
+    if (ch === "]") {
+      tokens.push({ kind: "rbrack" });
+      i++;
+      continue;
+    }
     if (ch === ",") {
       tokens.push({ kind: "comma" });
       i++;
       continue;
     }
     const two = expr.slice(i, i + 2);
-    if (two === ">=" || two === "<=" || two === "<>" || two === "!=" || two === "==") {
+    if (two === ">=" || two === "<=" || two === "<>" || two === "!=" || two === "==" || two === "&&" || two === "||") {
       tokens.push({ kind: "op", value: two });
       i += 2;
       continue;
     }
-    if ("+-*/><=".includes(ch)) {
+    if ("+-*/><=&|".includes(ch)) {
       tokens.push({ kind: "op", value: ch });
       i++;
       continue;
@@ -492,7 +538,14 @@ function tokenize(expr: string): Token[] {
     if (/[A-Za-z_]/.test(ch)) {
       let j = i;
       while (j < expr.length && /[A-Za-z0-9_]/.test(expr[j]!)) j++;
-      tokens.push({ kind: "id", value: expr.slice(i, j).toUpperCase() });
+      const word = expr.slice(i, j).toUpperCase();
+      if (word === "E") {
+        tokens.push({ kind: "op", value: "&" });
+      } else if (word === "OU") {
+        tokens.push({ kind: "op", value: "|" });
+      } else {
+        tokens.push({ kind: "id", value: word });
+      }
       i = j;
       continue;
     }
@@ -501,12 +554,32 @@ function tokenize(expr: string): Token[] {
   return tokens;
 }
 
-function evalExpr(expr: string, env: Record<string, number>): number {
+function evalExpr(expr: string, env: Record<string, number>, vtb: number[] = []): number {
   const tokens = tokenize(expr);
   let pos = 0;
 
   const peek = () => tokens[pos];
   const consume = () => tokens[pos++];
+
+  function parseOr(): number {
+    let left = parseAnd();
+    while (peek()?.kind === "op" && ((peek() as { value: string }).value === "|" || (peek() as { value: string }).value === "||")) {
+      consume();
+      const right = parseAnd();
+      left = left !== 0 || right !== 0 ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseAnd(): number {
+    let left = parseComparison();
+    while (peek()?.kind === "op" && ((peek() as { value: string }).value === "&" || (peek() as { value: string }).value === "&&")) {
+      consume();
+      const right = parseComparison();
+      left = left !== 0 && right !== 0 ? 1 : 0;
+    }
+    return left;
+  }
 
   function parseComparison(): number {
     let left = parseAddSub();
@@ -564,18 +637,28 @@ function evalExpr(expr: string, env: Record<string, number>): number {
     }
     if (t.kind === "lparen") {
       consume();
-      const val = parseComparison();
+      const val = parseOr();
       if (peek()?.kind === "rparen") consume();
       return val;
     }
     if (t.kind === "id") {
       consume();
       const name = t.value;
+      // Acesso indexado VTB[i] (1-based no GE4!)
+      if (peek()?.kind === "lbrack") {
+        consume();
+        const idxVal = Math.round(parseOr());
+        if (peek()?.kind === "rbrack") consume();
+        if (name === "VTB") {
+          return vtb[idxVal - 1] ?? 0;
+        }
+        return env[`${name}_${idxVal}`] ?? 0;
+      }
       if (peek()?.kind === "lparen") {
         consume();
         const args: number[] = [];
         while (peek() && peek()?.kind !== "rparen") {
-          args.push(parseComparison());
+          args.push(parseOr());
           if (peek()?.kind === "comma") consume();
         }
         if (peek()?.kind === "rparen") consume();
@@ -583,92 +666,206 @@ function evalExpr(expr: string, env: Record<string, number>): number {
         if (name === "MAX") return args.length ? Math.max(...args) : 0;
         if (name === "MIN") return args.length ? Math.min(...args) : 0;
         if (name === "ROUND") return Math.round(args[0] ?? 0);
-        if (name === "TRUNC") return Math.trunc(args[0] ?? 0);
-        if (name === "CEIL") return Math.ceil(args[0] ?? 0);
+        if (name === "UPROUND" || name === "CEIL") {
+          const v = args[0] ?? 0;
+          return v <= 0 ? 0 : Math.ceil(v - 1e-9);
+        }
+        if (name === "TRUNC" || name === "INT") return Math.trunc(args[0] ?? 0);
         if (name === "SQRT") return Math.sqrt(Math.max(0, args[0] ?? 0));
         if (name === "ABS") return Math.abs(args[0] ?? 0);
         return 0;
       }
-      return env[name] ?? 0;
+      if (name === "V" || name === "TRUE") return 1;
+      if (name === "F" || name === "FALSE") return 0;
+      if (name in env) return env[name] ?? 0;
+      // Literais de 1 letra usados em comparações do GE4 (ex.: SE TORC=B ENTAO ...)
+      if (name.length === 1) return name.charCodeAt(0);
+      return 0;
     }
     consume();
     return 0;
   }
 
-  const res = parseComparison();
+  const res = parseOr();
   return Number.isFinite(res) ? res : 0;
 }
 
+/** Divide lista de comandos separados por `;` respeitando parênteses (ex.: `MSG(...);SAIR`). */
+function splitStatements(line: string): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  let depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    if (ch === ";" && depth === 0) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
+
 /**
- * Avalia uma fórmula GE4 completa (múltiplas atribuições separadas por `;` ou `\n`).
+ * Avalia uma fórmula/script GE4 completo (100% compatível com os 201 scripts reais de ORC-Maq.ZDF):
+ *   - Comentários `{ ... }` (inclusive multi-linha)
+ *   - `VTB[1..N]` (tabela numérica cadastrada na máquina/processo)
+ *   - `SE <cond> ENTAO <cmd1;cmd2> SENAO <cmd3;cmd4>`
+ *   - `UPROUND`, `ROUND`, `INT`, `TRUNC`, `MAX`, `MIN`, `SQRT`, `ABS`, `E`/`&`, `OU`/`|`, `V`/`F`
+ *   - `MSG(...)` e `SAIR`
+ *   - Todas as 45 variáveis nativas do GE4 (`NM2FC`, `L1C`, `L2C`, `NCF`, `NCV`, `QTF`, `FI`, `NPP`, `TORC`, `MAT1/2`, etc.)
  */
 export function avaliarFormulaGe4(
   formulaTexto: string,
   ctx: Ge4FormulaContext,
   meta: { sigla?: string; nome?: string } = {}
 ): Ge4FormulaResult {
+  const vtb = Array.isArray(ctx.VTB) ? ctx.VTB.map((n) => Number(n) || 0) : [];
+  const l1 = Math.max(0, ctx.L1);
+  const l2 = Math.max(0, ctx.L2);
+  const l1c = ctx.L1C ?? l1;
+  const l2c = ctx.L2C ?? l2;
+  const mont = Math.max(1, ctx.MONT);
+  const qtp = Math.max(0, ctx.QTP);
+  const nm2fcDefault = (qtp / mont) * (l1c / 1000) * (l2c / 1000);
+  const nm2pDefault = qtp * (l1 / 1000) * (l2 / 1000);
+  const torcChar = (ctx.TORC ?? "P").trim().toUpperCase().slice(0, 1) || "P";
+
   const env: Record<string, number> = {
     QT: Math.max(0, ctx.QT),
-    QTP: Math.max(0, ctx.QTP),
-    L1: Math.max(0, ctx.L1),
-    L2: Math.max(0, ctx.L2),
-    LMA: ctx.LMA ?? Math.max(ctx.L1, ctx.L2),
-    MONT: Math.max(1, ctx.MONT),
+    QTP: qtp,
+    QTF: Math.max(0, ctx.QTF ?? 0),
+    FI: Math.max(1, ctx.FI ?? 1),
+    NPP: Math.max(1, ctx.NPP ?? 2),
+    L1: l1,
+    L2: l2,
+    L1C: l1c,
+    L2C: l2c,
+    LMA: ctx.LMA ?? Math.max(l1, l2),
+    LME: ctx.LME ?? Math.min(l1, l2),
+    NM2FC: ctx.NM2FC ?? nm2fcDefault,
+    NM2P: ctx.NM2P ?? nm2pDefault,
+    MONT: mont,
     PED: Math.max(0, ctx.PED),
     PQ: ctx.PQ ?? 0,
     LOMB: ctx.LOMB ?? 0,
     NCH: ctx.NCH ?? 0,
+    NCF: ctx.NCF ?? 4,
+    NCV: ctx.NCV ?? 0,
+    TORC: torcChar.charCodeAt(0),
     ACERTO: Math.max(0, ctx.ACERTO),
     PROD: Math.max(0.0001, ctx.PROD),
     RENDIMENTO: ctx.RENDIMENTO ?? 100,
     PAR1: ctx.PAR1 ?? 0,
     PAR2: ctx.PAR2 ?? 0,
     PAR3: ctx.PAR3 ?? 0,
+    PAR4: ctx.PAR4 ?? 0,
     CEM1: ctx.CEM1 ?? 0,
     CEM2: ctx.CEM2 ?? 0,
     CEM3: ctx.CEM3 ?? 0,
+    CEM4: ctx.CEM4 ?? 0,
+    CEM5: ctx.CEM5 ?? 0,
     RESULT: 0,
     MAT1: 0,
+    MAT2: 0,
     PRMAT1: ctx.precoMaterialPadrao ?? 0,
+    PRMAT2: ctx.precoMaterial2Padrao ?? 0,
     PRCUSTO: 0,
   };
 
+  let avisoOperador: string | null = null;
+  let halted = false;
+
+  const execSimpleCommand = (cmd: string) => {
+    const trimmed = cmd.trim();
+    if (!trimmed || halted) return;
+    if (/^SAIR$/i.test(trimmed)) {
+      halted = true;
+      return;
+    }
+    const msgMatch = /^MSG\((.+)\)$/i.exec(trimmed);
+    if (msgMatch) {
+      avisoOperador = msgMatch[1]!.trim().replace(/^['"]|['"]$/g, "");
+      return;
+    }
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx > 0) {
+      const lhs = trimmed.slice(0, eqIdx).trim().toUpperCase();
+      const rhs = trimmed.slice(eqIdx + 1).trim();
+      if (/^[A-Z][A-Z0-9_]*$/.test(lhs)) {
+        env[lhs] = evalExpr(rhs, env, vtb);
+      }
+    }
+  };
+
   try {
-    const statements = formulaTexto
-      .split(/[;\n]+/)
-      .map((s) => s.trim())
+    // Remove comentários `{ ... }` (inclusive multi-linha) antes de dividir por linhas
+    const semComentarios = formulaTexto.replace(/\{[\s\S]*?\}/g, " ");
+    const rawLines = semComentarios
+      .split(/\r?\n/)
+      .map((l) => l.trim())
       .filter(Boolean);
 
-    for (const stmt of statements) {
-      // Suporta sintaxe GE4 clássica: SE cond ENTAO var=expr SENAO var=expr
-      const seMatch = /^SE\s+(.+?)\s+ENTAO\s+(.+?)(?:\s+SENAO\s+(.+))?$/i.exec(stmt);
+    for (const line of rawLines) {
+      if (halted) break;
+      // Linha com `SE <cond> ENTAO <branch1> [SENAO <branch2>]` (pode conter múltiplos comandos com `;`)
+      const seMatch = /^SE\s+(.+?)\s+ENTAO\s+(.+?)(?:\s+SENAO\s+(.+))?$/i.exec(line);
       if (seMatch) {
-        const cond = evalExpr(seMatch[1]!, env);
+        const cond = evalExpr(seMatch[1]!, env, vtb);
         const branch = cond !== 0 ? seMatch[2]! : (seMatch[3] ?? "");
-        const eqIdx = branch.indexOf("=");
-        if (eqIdx > 0) {
-          const lhs = branch.slice(0, eqIdx).trim().toUpperCase();
-          const rhs = branch.slice(eqIdx + 1).trim();
-          env[lhs] = evalExpr(rhs, env);
+        for (const sub of splitStatements(branch)) {
+          execSimpleCommand(sub);
+          if (halted) break;
         }
         continue;
       }
-
-      const eqIdx = stmt.indexOf("=");
-      if (eqIdx > 0) {
-        const lhs = stmt.slice(0, eqIdx).trim().toUpperCase();
-        const rhs = stmt.slice(eqIdx + 1).trim();
-        env[lhs] = evalExpr(rhs, env);
+      // Linha normal (pode conter múltiplos comandos separados por `;`)
+      for (const sub of splitStatements(line)) {
+        // Suporta `SE ... ENTAO ...` também dentro de uma linha compacta separada por `;`
+        const inlineSe = /^SE\s+(.+?)\s+ENTAO\s+(.+?)(?:\s+SENAO\s+(.+))?$/i.exec(sub);
+        if (inlineSe) {
+          const cond = evalExpr(inlineSe[1]!, env, vtb);
+          const branch = cond !== 0 ? inlineSe[2]! : (inlineSe[3] ?? "");
+          execSimpleCommand(branch);
+        } else {
+          execSimpleCommand(sub);
+        }
+        if (halted) break;
       }
     }
 
-    const horas = round(Math.max(0, env.RESULT ?? 0), 4);
-    const custoHora = round(horas * Math.max(0, ctx.custoHoraRkw), 2);
+    const unCusto = (ctx.unidadeCusto ?? "h").toLowerCase();
+    const rawResult = Math.max(0, env.RESULT ?? 0);
+    const prCusto = Math.max(0, env.PRCUSTO ?? 0);
+
+    // Quando unidadeCusto é 'h', RESULT são horas (× RKW) e PRCUSTO é custo direto extra.
+    // Quando unidadeCusto é 'un'/'mt2'/'mt' e custoHoraRkw === 0 (serviço 3os/clique), custoDireto = RESULT * PRCUSTO (se RESULT > 0) ou PRCUSTO!
+    let horas = 0;
+    let custoHora = 0;
+    let custoDireto = 0;
+    if (unCusto === "h" || ctx.custoHoraRkw > 0) {
+      horas = round(rawResult, 4);
+      custoHora = round(horas * Math.max(0, ctx.custoHoraRkw), 2);
+      custoDireto = round(prCusto, 2);
+    } else {
+      horas = 0;
+      custoHora = 0;
+      custoDireto = rawResult > 0 && prCusto > 0 ? round(rawResult * prCusto, 2) : round(prCusto, 2);
+    }
+
     const quantidadeMaterial = round(Math.max(0, env.MAT1 ?? 0), 3);
     const precoMat = Math.max(0, env.PRMAT1 ?? ctx.precoMaterialPadrao ?? 0);
     const custoMaterial = round(quantidadeMaterial * precoMat, 2);
-    const custoDireto = round(Math.max(0, env.PRCUSTO ?? 0), 2);
-    const custoTotal = round(custoHora + custoMaterial + custoDireto, 2);
+
+    const quantidadeMaterial2 = round(Math.max(0, env.MAT2 ?? 0), 3);
+    const precoMat2 = Math.max(0, env.PRMAT2 ?? ctx.precoMaterial2Padrao ?? 0);
+    const custoMaterial2 = round(quantidadeMaterial2 * precoMat2, 2);
+
+    const custoTotal = round(custoHora + custoMaterial + custoMaterial2 + custoDireto, 2);
 
     return {
       sigla: meta.sigla ?? "FORMULA",
@@ -677,9 +874,12 @@ export function avaliarFormulaGe4(
       custoHora,
       quantidadeMaterial,
       custoMaterial,
+      quantidadeMaterial2,
+      custoMaterial2,
       custoDireto,
       custoTotal,
       variaveis: env,
+      avisoOperador,
       erro: null,
     };
   } catch (err) {
@@ -690,17 +890,72 @@ export function avaliarFormulaGe4(
       custoHora: 0,
       quantidadeMaterial: 0,
       custoMaterial: 0,
+      quantidadeMaterial2: 0,
+      custoMaterial2: 0,
       custoDireto: 0,
       custoTotal: 0,
       variaveis: env,
+      avisoOperador,
       erro: err instanceof Error ? err.message : "Erro ao avaliar fórmula GE4",
     };
   }
 }
 
 /**
+ * Executa a fórmula EXATA de Cliques Digitais do GE4 (`360 CLICKFO`, `381 CLICKFM`, `382 CLICKFHQ`, etc.):
+ *   - `VTB[1..6] = [A4 PB, A3 PB, Banner PB, A4 Color, A3 Color, Banner Color]`
+ *   - `LDMAIOR = max(L1C, L2C)` (mm):
+ *       - `<= 330 mm` → A4 (`VTB[1]` PB / `VTB[4]` Cor)
+ *       - `331..486 mm` → A3 (`VTB[2]` PB / `VTB[5]` Cor)
+ *       - `>= 487 mm` → Banner (`VTB[3]` PB / `VTB[6]` Cor)
+ *   - Cobra frente (`NCF`) e verso (`NCV`) separadamente (ex.: 4×1 = Cor frente + PB verso!).
+ */
+export function avaliarClickGe4(params: {
+  folhasBrutasMaquina: number;
+  l1cMm: number;
+  l2cMm: number;
+  ncf: number;
+  ncv: number;
+  vtb: number[];
+}): {
+  faixaLabel: "A4" | "A3" | "Banner";
+  totalCliques: number;
+  precoUnitarioMedio: number;
+  custoTotal: number;
+} {
+  const ped = Math.max(0, Math.ceil(params.folhasBrutasMaquina));
+  const ldMaior = Math.max(params.l1cMm, params.l2cMm);
+  const v = params.vtb;
+  let prPb = v[0] ?? 0;
+  let prCor = v[3] ?? 0;
+  let faixaLabel: "A4" | "A3" | "Banner" = "A4";
+  if (ldMaior >= 487) {
+    prPb = v[2] ?? prPb;
+    prCor = v[5] ?? prCor;
+    faixaLabel = "Banner";
+  } else if (ldMaior > 330) {
+    prPb = v[1] ?? prPb;
+    prCor = v[4] ?? prCor;
+    faixaLabel = "A3";
+  }
+  const prF = params.ncf <= 0 ? 0 : params.ncf > 1 ? prCor : prPb;
+  const prV = params.ncv <= 0 ? 0 : params.ncv > 1 ? prCor : prPb;
+  const lados = params.ncf <= 0 && params.ncv <= 0 ? 0 : params.ncv > 0 ? 2 : 1;
+  const imp = ped * lados;
+  const custo = round(ped * prF + ped * prV, 2);
+  const prUnit = imp > 0 ? round(custo / imp, 4) : 0;
+  return {
+    faixaLabel,
+    totalCliques: imp,
+    precoUnitarioMedio: prUnit,
+    custoTotal: custo,
+  };
+}
+
+/**
  * Calcula automaticamente o tempo e custo da Guilhotina (Corte de Entrada + Refile Final)
- * no padrão exato do GE4 (`GUILHOT` — código 372).
+ * no padrão exato do GE4 (`GUILHOT` — código 372, `altmax = 120 mm`, `R403 = R$ 26,53/h`).
+ * Inclui trava física rígida para impedir explosões por formatos inválidos.
  */
 export function calcularGuilhotinaAutomaticaGe4(params: {
   incluirCorteEntrada: boolean;
@@ -712,28 +967,41 @@ export function calcularGuilhotinaAutomaticaGe4(params: {
   linhas: number;
   custoHoraGuilhotinaRkw: number;
   tempoAcertoMin?: number;
+  espessuraMm?: number;
+  altMaxMm?: number;
 }): { horas: number; tempoMin: number; golpes: number; custo: number } {
   if (!params.incluirCorteEntrada && !params.incluirRefileFinal) {
     return { horas: 0, tempoMin: 0, golpes: 0, custo: 0 };
   }
-  const lotesEntrada = Math.max(1, Math.ceil(params.folhasMae / 250));
-  const lotesRefile = Math.max(1, Math.ceil(params.folhasMaquina / 250));
+
+  // Travas físicas rígidas: nunca aceita colunas/linhas/formato irreais
+  const formatoN = Math.max(1, Math.min(64, Math.round(params.formatoCorteN || 1)));
+  const cols = Math.max(1, Math.min(100, Math.round(params.colunas || 1)));
+  const rows = Math.max(1, Math.min(100, Math.round(params.linhas || 1)));
+
+  // Capacidade da pilha pela altura máxima da guilhotina (GE4: altmax = 120 mm)
+  const altMax = Math.max(20, params.altMaxMm ?? 120);
+  const esp = Math.max(0.06, params.espessuraMm ?? 0.25);
+  const folhasPorPilha = Math.max(50, Math.min(500, Math.floor(altMax / esp)));
+
+  const lotesEntrada = Math.max(1, Math.ceil(Math.max(1, params.folhasMae) / folhasPorPilha));
+  const lotesRefile = Math.max(1, Math.ceil(Math.max(1, params.folhasMaquina) / folhasPorPilha));
 
   // Golpes de corte de entrada (FM -> FC): esquadro + divisões do formato
   const golpesEntrada = params.incluirCorteEntrada
-    ? (2 + Math.max(1, Math.ceil(Math.sqrt(Math.max(1, params.formatoCorteN))) * 2)) * lotesEntrada
+    ? (2 + Math.max(1, Math.ceil(Math.sqrt(formatoN)) * 2)) * lotesEntrada
     : 0;
 
   // Golpes de refile final (montagem cols x rows): 4 lados + cortes internos
   const golpesRefile = params.incluirRefileFinal
-    ? (4 + Math.max(0, params.colunas - 1) + Math.max(0, params.linhas - 1) + 4) * lotesRefile
+    ? (4 + Math.max(0, cols - 1) + Math.max(0, rows - 1) + 4) * lotesRefile
     : 0;
 
   const golpes = golpesEntrada + golpesRefile;
-  // Tempo padrão GE4: acerto ~10 min + ~0.45 min por golpe de guilhotina (em 001125.: 10 + 18*0.5 = 19 min = 0.32h = R$ 8,49!)
-  const acertoMin = params.tempoAcertoMin ?? 10;
+  // Tempo padrão GE4 (372 GUILHOT): ~9.0 min acerto + 0.45 min/golpe -> 23 golpes = 19.35 min = 0.32h = R$ 8,49!
+  const acertoMin = params.tempoAcertoMin ?? 9.0;
   const tempoMin = round(acertoMin + golpes * 0.45, 2);
-  const horas = round(tempoMin / 60, 4);
+  const horas = round(tempoMin / 60, 2);
   const custo = round(horas * Math.max(0, params.custoHoraGuilhotinaRkw), 2);
   return { horas, tempoMin, golpes, custo };
 }

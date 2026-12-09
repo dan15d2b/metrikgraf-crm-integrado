@@ -23,6 +23,12 @@ export const MachineDensityModeSchema = z.object({
   custo_unitario: nonNegNum,
   unidade: z.string().trim().min(1).max(20).default("clq"),
   velocidade_nominal: posNum.optional(),
+  /** Tabela GE4 VTB[1..6] de cliques digitais: [A4 PB, A3 PB, Banner PB, A4 Cor, A3 Cor, Banner Cor]. */
+  vtb: z.array(nonNegNum).optional(),
+  ge4_maq_num: z.string().trim().max(20).optional(),
+  ge4_sigla: z.string().trim().max(40).optional(),
+  ge4_click_num: z.string().trim().max(20).optional(),
+  rendimento_m2_l: posNum.optional(),
 });
 export type MachineDensityMode = z.infer<typeof MachineDensityModeSchema>;
 

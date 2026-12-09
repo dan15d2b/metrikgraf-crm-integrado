@@ -12,11 +12,22 @@ export interface ClienteRecord extends ClientePayload {
   isNew?: boolean;
 }
 
+export interface Ge4AcChecklistItem {
+  sigla: string;
+  codigo: string;
+  auto: boolean;
+}
+
 export interface ProdutoTemplateRecord extends ProdutoTemplatePayload {
   id: string;
   criado_em?: string;
   atualizado_em?: string;
   isNew?: boolean;
+  ge4_codigo?: string | null;
+  ge4_sigla?: string | null;
+  ge4_sangr?: string | null;
+  ge4_ac_checklist?: Ge4AcChecklistItem[];
+  ge4_cmlst?: string[];
 }
 
 export interface ConfigFinanceiraResumo {

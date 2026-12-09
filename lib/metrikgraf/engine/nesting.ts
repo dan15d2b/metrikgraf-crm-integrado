@@ -78,6 +78,8 @@ export interface PecaGeometriaInput {
   calhaEntrePecasMm: number;
   /** Quando true (ex.: capa/folder/embalagem com vinco), bloqueia rotação de 90°. */
   travaFibra: boolean;
+  /** Quando false (padrão GE4 para grades ortogonais / Tiro-Retiro), desativa grade mista 0°+90°. */
+  permitirMisto?: boolean;
 }
 
 function fmtCm(mm: number): string {
@@ -415,21 +417,23 @@ export function calcularOpcoesNesting(
         resultados.push(opt90);
       }
 
-      const optMisto = montarGradeMista(
-        corte,
-        maquina,
-        manchaW,
-        manchaH,
-        wPecaBruta,
-        hPecaBruta,
-        calhaEfetiva
-      );
-      if (
-        optMisto &&
-        optMisto.pecasPorFace > (opt0?.pecasPorFace ?? 0) &&
-        optMisto.pecasPorFace > (opt90?.pecasPorFace ?? 0)
-      ) {
-        resultados.push(optMisto);
+      if (peca.permitirMisto !== false) {
+        const optMisto = montarGradeMista(
+          corte,
+          maquina,
+          manchaW,
+          manchaH,
+          wPecaBruta,
+          hPecaBruta,
+          calhaEfetiva
+        );
+        if (
+          optMisto &&
+          optMisto.pecasPorFace > (opt0?.pecasPorFace ?? 0) &&
+          optMisto.pecasPorFace > (opt90?.pecasPorFace ?? 0)
+        ) {
+          resultados.push(optMisto);
+        }
       }
     }
   }

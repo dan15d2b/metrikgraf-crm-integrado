@@ -420,6 +420,32 @@ export function FichaSubstrato({
             step={0.1}
             onValueChange={(v) => onChange({ ...substrate, custo_unitario: v })}
           />
+          {substrate.formato_tipo === "folha" && (
+            <CurrencyField
+              label={t("Preço por kg (R$/kg — GE4)")}
+              hint={
+                areaChapaM2 > 0 && substrate.gramatura_g > 0
+                  ? `${t("Auto R$/fl:")} ${formatBRL(
+                      getNum(regras, "preco_por_kg", 0) * areaChapaM2 * (substrate.gramatura_g / 1000),
+                    )}`
+                  : undefined
+              }
+              value={getNum(regras, "preco_por_kg", 0)}
+              step={0.1}
+              onValueChange={(precoKg) => {
+                const pesoFolhaKg = areaChapaM2 * (substrate.gramatura_g / 1000);
+                const nextCustoFl =
+                  precoKg > 0 && pesoFolhaKg > 0
+                    ? Math.round(precoKg * pesoFolhaKg * 100) / 100
+                    : substrate.custo_unitario;
+                onChange({
+                  ...substrate,
+                  custo_unitario: nextCustoFl,
+                  regras_calculo_json: { ...regras, preco_por_kg: precoKg },
+                });
+              }}
+            />
+          )}
           <PercentField
             label={t("Perda Técnica")}
             step={0.5}

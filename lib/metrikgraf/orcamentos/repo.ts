@@ -413,11 +413,27 @@ export function mapCatalogProductRowToTemplate(
           };
         });
 
+  const rawGe4Checklist = Array.isArray(cfg.ge4_ac_checklist)
+    ? (cfg.ge4_ac_checklist as Array<Record<string, unknown>>)
+        .filter((x) => x && typeof x.sigla === "string")
+        .map((x) => ({
+          sigla: String(x.sigla),
+          codigo: String(x.codigo ?? x.sigla),
+          auto: Boolean(x.auto),
+        }))
+    : undefined;
+
+  const sangriaPadraoResolved =
+    typeof cfg.sangria_padrao_mm === "number"
+      ? cfg.sangria_padrao_mm
+      : cfg.ge4_sangr === "N"
+        ? 0
+        : 3;
+
   return {
     id: String(row.id),
     nome: String(row.nome),
-    sangria_padrao_mm:
-      typeof cfg.sangria_padrao_mm === "number" ? cfg.sangria_padrao_mm : 3,
+    sangria_padrao_mm: sangriaPadraoResolved,
     exige_paginas: Boolean(cfg.exige_paginas),
     exige_vias: Boolean(cfg.exige_vias),
     trava_fibra: Boolean(cfg.trava_fibra),
@@ -427,6 +443,11 @@ export function mapCatalogProductRowToTemplate(
       typeof cfg.impostos_padrao_pct === "number" ? cfg.impostos_padrao_pct : null,
     planos_padrao_json: planos,
     acabamentos_comuns_json: acabamentos,
+    ge4_codigo: cfg.ge4_codigo ? String(cfg.ge4_codigo) : null,
+    ge4_sigla: cfg.ge4_sigla ? String(cfg.ge4_sigla) : null,
+    ge4_sangr: cfg.ge4_sangr ? String(cfg.ge4_sangr) : null,
+    ge4_ac_checklist: rawGe4Checklist,
+    ge4_cmlst: Array.isArray(cfg.ge4_cmlst) ? (cfg.ge4_cmlst as unknown[]).map(String) : undefined,
     ncm_padrao: cfg.ncm_padrao ? String(cfg.ncm_padrao) : undefined,
     cfop_padrao: cfg.cfop_padrao ? String(cfg.cfop_padrao) : undefined,
     csosn_cst_padrao: cfg.csosn_cst_padrao ? String(cfg.csosn_cst_padrao) : undefined,

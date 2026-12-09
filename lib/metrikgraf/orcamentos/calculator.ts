@@ -9,6 +9,7 @@ import {
   calcularPlanoConsumo,
   calcularPrecoFinal,
   GE4_FORMULAS_CATALOGO,
+  parseCoresFrenteVerso,
   round,
   type ConfigFinanceiraHierarquia,
   type DensidadeCor,
@@ -21,6 +22,10 @@ import {
   type SubstratoGeometriaInput,
   type TipoServicoChapa,
 } from "@/lib/metrikgraf/engine";
+import {
+  formatGe4HoursLabel,
+  getGe4FinishSpec,
+} from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
 import {
@@ -101,6 +106,40 @@ export interface PlanoComparadorMaquinaRow {
   selected: boolean;
   badge?: "Menor Custo" | "Mais Rápida";
   incompativelMotivo?: string;
+  /** Colunas extras estilo GE4: FF | MO | FI | Máquina | Material | Dif.custo */
+  ff?: number;
+  mo?: string;
+  fi?: number;
+  corteWCm?: number;
+  corteHCm?: number;
+  formatoCorteN?: number;
+  montagem?: number;
+  materialLabel?: string;
+  difCusto?: number;
+  melhorDaMaquina?: boolean;
+}
+
+export interface F5CalculoLinha {
+  ordem: number;
+  planoNumero: number | null;
+  descricao: string;
+  quantidade: number;
+  unidade: string;
+  precoUnitario: number;
+  custoTotal: number;
+  tipo: "Prod" | "3os" | "MP";
+}
+
+export interface F5CalculoResumo {
+  materiaPrima: number;
+  servicos3os: number;
+  producao: number;
+  custoTotal: number;
+  comissoes: number;
+  contribuicaoMarginalValor: number;
+  contribuicaoMarginalPct: number;
+  cfAtingidoPct: number;
+  cfAtingidoValor: number;
 }
 
 export interface CalculatedPlanoResult {
@@ -133,6 +172,18 @@ export interface CalculatedPlanoResult {
   densidadeModoLabel?: string | null;
   densidadeCustoUnitario?: number;
   densidadeUnidade?: string;
+  /** Campos técnicos GE4 exibidos na Ficha do Plano e F5-Cálculos */
+  impressoesLiquidas?: number;
+  quebraConsolidadaPct?: number;
+  horasAcertoMaquina?: number;
+  horasImpressaoMaquina?: number;
+  cliquesTotal?: number;
+  clickPrecoUnitario?: number;
+  clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
+  tiroRetiro?: boolean;
+  montagemTexto?: string;
+  pecasPorFolhaMae?: number;
+  precoKgSubstrato?: number;
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
   tempoMinCalculado: number;
@@ -185,6 +236,16 @@ export interface CalculatedAcabamentoResult {
   custoMaterial?: number;
   custoMaoDeObra?: number;
   custoMaquina?: number;
+  /** Detalhamento para F5-Cálculos (GE4) */
+  horasAplicadas?: number;
+  custoHoraRkwAplicado?: number;
+  quantidadeMaterial?: number;
+  precoMaterialUnitario?: number;
+  materialNome?: string | null;
+  materialUnidade?: string | null;
+  custoDireto?: number;
+  tipoF5?: "Prod" | "3os" | "MP";
+  avisoOperador?: string | null;
 }
 
 export interface RkwComposicaoRow {
@@ -213,6 +274,8 @@ export interface CalculatedItemResult {
   custoMatrizesTotal: number;
   custoTotalItem: number;
   rkwRows: RkwComposicaoRow[];
+  f5Linhas?: F5CalculoLinha[];
+  f5Resumo?: F5CalculoResumo;
   areaTotalM2: number;
   perimetroTotalM: number;
   folhasBrutasTotal: number;
@@ -540,6 +603,11 @@ export function getMachineDensityModes(machine: MachineRecord): MachineDensityMo
         custo_unitario: Number(m.custo_unitario) || 0,
         unidade: String(m.unidade || "clq"),
         velocidade_nominal: m.velocidade_nominal ? Number(m.velocidade_nominal) : undefined,
+        vtb: Array.isArray(m.vtb) ? m.vtb.map((x) => Number(x) || 0) : undefined,
+        ge4_maq_num: m.ge4_maq_num ? String(m.ge4_maq_num) : undefined,
+        ge4_sigla: m.ge4_sigla ? String(m.ge4_sigla) : undefined,
+        ge4_click_num: m.ge4_click_num ? String(m.ge4_click_num) : undefined,
+        rendimento_m2_l: m.rendimento_m2_l ? Number(m.rendimento_m2_l) : undefined,
       });
     }
   }
@@ -820,6 +888,8 @@ function evaluateSingleMachineOnPlano(params: {
   custoHoraRkw: number;
   custoHoraHomemPadrao?: number;
   allowManualHoursAndCut: boolean;
+  finishesCatalog?: FinishRecord[];
+  forcedCutOption?: ResultadoNesting | null;
 }): {
   custoSubstrato: number;
   custoImpressaoInsumos: number;
@@ -852,6 +922,17 @@ function evaluateSingleMachineOnPlano(params: {
   densidadeModoLabel: string | null;
   densidadeCustoUnitario: number;
   densidadeUnidade: string;
+  impressoesLiquidas?: number;
+  quebraConsolidadaPct?: number;
+  horasAcertoMaquina?: number;
+  horasImpressaoMaquina?: number;
+  cliquesTotal?: number;
+  clickPrecoUnitario?: number;
+  clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
+  tiroRetiro?: boolean;
+  montagemTexto?: string;
+  pecasPorFolhaMae?: number;
+  precoKgSubstrato?: number;
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
   tempoMinCalculado: number;
@@ -1253,44 +1334,56 @@ function evaluateSingleMachineOnPlano(params: {
     };
   }
 
+  const sangriaEfetivaMm = Math.max(0, plano.aberturaSangriaMm ?? item.sangriaMm ?? 0);
+  const calhaMm = sangriaEfetivaMm > 0 ? 2 : 0;
+
   const opcoes = calcularOpcoesNesting(subGeom, maqGeom, {
     larguraFinalMm: wMm,
     alturaFinalMm: hMm,
-    sangriaMm: item.sangriaMm,
-    calhaEntrePecasMm: 2,
+    sangriaMm: sangriaEfetivaMm,
+    calhaEntrePecasMm: calhaMm,
     travaFibra: item.travaFibra,
+    permitirMisto: false,
   });
 
-  let bestNesting: ResultadoNesting | undefined = opcoes[0];
+  let bestNesting: ResultadoNesting | undefined = params.forcedCutOption ?? opcoes[0];
 
-  if (params.allowManualHoursAndCut && plano.cutMode === "manual") {
-    const manualW = Math.max(50, plano.manualCutWCm * 10);
-    const manualH = Math.max(50, plano.manualCutHCm * 10);
-    const manualParts = Math.max(1, plano.manualCutParts);
-    const wBruta = wMm + 2 * item.sangriaMm;
-    const hBruta = hMm + 2 * item.sangriaMm;
-    const manchaW = Math.max(10, manualW - 2 * maqGeom.margemLateralMm);
+  if (!params.forcedCutOption && params.allowManualHoursAndCut && plano.cutMode === "manual") {
+    // Trava física rígida (GE4): o corte de entrada (FC) nunca pode exceder a Folha Mãe (FM) nem a máquina
+    const maxPhysMm = Math.min(
+      Math.max(subGeom.larguraMm, subGeom.alturaMm),
+      Math.max(maqGeom.formatoMaxWMm, maqGeom.formatoMaxHMm)
+    );
+    const minPhysMm = Math.min(subGeom.larguraMm, subGeom.alturaMm);
+    const manualW = Math.max(50, Math.min(maxPhysMm, plano.manualCutWCm * 10));
+    const manualH = Math.max(50, Math.min(maxPhysMm, plano.manualCutHCm * 10));
+    // Garante que o menor lado também não passe o menor lado da folha mãe quando ambos passam
+    const manualWClamped = manualW > minPhysMm && manualH > minPhysMm ? minPhysMm : manualW;
+    const manualParts = Math.max(1, Math.min(64, Math.round(plano.manualCutParts || 1)));
+    const wBruta = wMm + 2 * sangriaEfetivaMm;
+    const hBruta = hMm + 2 * sangriaEfetivaMm;
+    const manchaW = Math.max(10, manualWClamped - 2 * maqGeom.margemLateralMm);
     const manchaH = Math.max(10, manualH - (maqGeom.pincaMm + maqGeom.contrapincaMm));
-    const cols0 = Math.floor((manchaW + 2) / (wBruta + 2));
-    const rows0 = Math.floor((manchaH + 2) / (hBruta + 2));
-    const cols90 = item.travaFibra ? 0 : Math.floor((manchaW + 2) / (hBruta + 2));
-    const rows90 = item.travaFibra ? 0 : Math.floor((manchaH + 2) / (wBruta + 2));
+    const cols0 = Math.floor((manchaW + calhaMm) / (wBruta + calhaMm));
+    const rows0 = Math.floor((manchaH + calhaMm) / (hBruta + calhaMm));
+    const cols90 = item.travaFibra ? 0 : Math.floor((manchaW + calhaMm) / (hBruta + calhaMm));
+    const rows90 = item.travaFibra ? 0 : Math.floor((manchaH + calhaMm) / (wBruta + calhaMm));
     const use90 = cols90 * rows90 > cols0 * rows0;
-    const cols = Math.max(1, use90 ? cols90 : cols0);
-    const rows = Math.max(1, use90 ? rows90 : rows0);
+    const cols = Math.max(1, Math.min(100, use90 ? cols90 : cols0));
+    const rows = Math.max(1, Math.min(100, use90 ? rows90 : rows0));
     bestNesting = {
       corteMae: {
-        nomeFormato: `Manual ${manualParts}× (${plano.manualCutWCm}×${plano.manualCutHCm} cm)`,
+        nomeFormato: `Manual ${manualParts}× (${round(manualWClamped / 10, 1)}×${round(manualH / 10, 1)} cm)`,
         formatoN: manualParts,
         ehIrregular: false,
-        larguraMaquinaMm: manualW,
+        larguraMaquinaMm: manualWClamped,
         alturaMaquinaMm: manualH,
         aproveitamentoFolhaMaePct: 80,
         geraRetalhoUtil: false,
         retalhoLarguraMm: null,
         retalhoAlturaMm: null,
       },
-      papelLarguraMm: manualW,
+      papelLarguraMm: manualWClamped,
       papelAlturaMm: manualH,
       manchaUtilLarguraMm: manchaW,
       manchaUtilAlturaMm: manchaH,
@@ -1343,8 +1436,8 @@ function evaluateSingleMachineOnPlano(params: {
           indice: 1,
           xMm: maqGeom.margemLateralMm,
           yMm: maqGeom.pincaMm,
-          larguraMm: wMm + 2 * item.sangriaMm,
-          alturaMm: hMm + 2 * item.sangriaMm,
+          larguraMm: wMm + 2 * sangriaEfetivaMm,
+          alturaMm: hMm + 2 * sangriaEfetivaMm,
           rotacionada90: false,
         },
       ],
@@ -1355,21 +1448,45 @@ function evaluateSingleMachineOnPlano(params: {
     (machine.parametros_especificos_json as Record<string, unknown> | undefined)?.base_clique ??
       "folha_maquina"
   );
-  // Guilhotina (GE-372-GUILHOT / corte_guilhotina) não soma quebra extra de folhas impressas no GE4
-  const ativoAcabsComQuebra = item.acabamentos.filter((a) => {
-    if (!a.checked) return false;
+  const clickVtb =
+    consumables.modoAtivo?.vtb && consumables.modoAtivo.vtb.length >= 6
+      ? consumables.modoAtivo.vtb
+      : null;
+
+  // Calcula acréscimo real de folhas (flsac) e quebra % (pacrpap) dos acabamentos ativos conforme ORC-Maq.ZDF
+  let acertoFixoAcabamentosFolhas = 0;
+  let quebraAcabamentosCascataPct = 0;
+  for (const a of item.acabamentos) {
+    if (!a.checked) continue;
     const cod = (a.acabamentoCodigo ?? "").toUpperCase();
     const nom = a.nome.toLowerCase();
     if (cod.includes("GUILHOT") || a.categoria === "corte_guilhotina" || nom.startsWith("guilhotina")) {
-      return false;
+      continue;
     }
-    return true;
-  });
+    const refAc = params.finishesCatalog?.find(
+      (f) => f.preset_origem_codigo === a.acabamentoCodigo || f.id === a.acabamentoCodigo
+    );
+    const pJson = (refAc?.parametros_json ?? {}) as Record<string, unknown>;
+    const ge4Spec = getGe4FinishSpec(a.acabamentoCodigo ?? refAc?.preset_origem_codigo);
+    const hasGe4Meta =
+      pJson.ge4_flsac !== undefined || pJson.ge4_pacrpap !== undefined || ge4Spec !== null;
+    if (hasGe4Meta) {
+      acertoFixoAcabamentosFolhas += Math.max(0, Number(pJson.ge4_flsac ?? ge4Spec?.flsac ?? 0) || 0);
+      quebraAcabamentosCascataPct += Math.max(0, Number(pJson.ge4_pacrpap ?? ge4Spec?.pacrpap ?? 0) || 0);
+    } else {
+      acertoFixoAcabamentosFolhas += 2;
+      quebraAcabamentosCascataPct += refAc?.quebra_variavel_pct ?? 0;
+    }
+  }
 
-  // No modo automático com múltiplas opções de corte da folha mãe (ex.: Formato 4 vs Formato 16),
-  // escolhe o corte que gera o MENOR CUSTO TOTAL REAL (substrato + cliques/insumo + hora-máquina),
-  // exatamente como o GE4 faz (evitando escolher formatos minúsculos que multiplicam cliques).
-  if (!(params.allowManualHoursAndCut && plano.cutMode === "manual") && opcoes.length > 1) {
+  // No modo automático com múltiplas opções de corte da folha mãe (ex.: F6 33×32 A4 vs F4 33×48 A3 vs F3 32×66 Banner),
+  // escolhe o corte que gera o MENOR CUSTO TOTAL REAL (substrato + cliques reais VTB[] + hora-máquina),
+  // exatamente como o GE4 faz.
+  if (
+    !params.forcedCutOption &&
+    !(params.allowManualHoursAndCut && plano.cutMode === "manual") &&
+    opcoes.length > 1
+  ) {
     let menorCusto = Number.POSITIVE_INFINITY;
     let melhorOpt = opcoes[0]!;
     for (const cand of opcoes) {
@@ -1386,9 +1503,9 @@ function evaluateSingleMachineOnPlano(params: {
           unidadeCompraSubstrato: substrate.unidade_consumo || "folha",
           tempoAcertoMin: speedCfg.tempoAcertoMin,
           perdaAcertoFixa: machine.perda_acerto_fixa,
-          perdaVariavelMaquinaPct: machine.perda_variavel_pct,
-          quebraAcabamentosCascataPct: ativoAcabsComQuebra.length > 0 ? 1.5 : 0,
-          acertoFixoAcabamentosFolhas: ativoAcabsComQuebra.length * 3,
+          perdaVariavelMaquinaPct: machine.perda_variavel_pct + techRules.quebraExtraMaterialPct,
+          quebraAcabamentosCascataPct,
+          acertoFixoAcabamentosFolhas,
           velocidadeNominal: speedCfg.velocidadeNominal,
           unidadeVelocidade: machine.unidade_velocidade,
           fatorEficiencia: speedCfg.fatorEficiencia,
@@ -1397,6 +1514,7 @@ function evaluateSingleMachineOnPlano(params: {
           valorInsumoBase: consumables.base,
           valorInsumoExtra: consumables.extra,
           baseClique,
+          clickVtb,
         },
         cand,
         { montagemManualOverride: null, horasMaquinaOverride: null }
@@ -1427,8 +1545,8 @@ function evaluateSingleMachineOnPlano(params: {
       tempoAcertoMin: speedCfg.tempoAcertoMin,
       perdaAcertoFixa: machine.perda_acerto_fixa,
       perdaVariavelMaquinaPct: machine.perda_variavel_pct + techRules.quebraExtraMaterialPct,
-      quebraAcabamentosCascataPct: ativoAcabsComQuebra.length > 0 ? 1.5 : 0,
-      acertoFixoAcabamentosFolhas: ativoAcabsComQuebra.length * 3,
+      quebraAcabamentosCascataPct,
+      acertoFixoAcabamentosFolhas,
       velocidadeNominal: speedCfg.velocidadeNominal,
       unidadeVelocidade: machine.unidade_velocidade,
       fatorEficiencia: speedCfg.fatorEficiencia,
@@ -1437,6 +1555,7 @@ function evaluateSingleMachineOnPlano(params: {
       valorInsumoBase: consumables.base,
       valorInsumoExtra: consumables.extra,
       baseClique,
+      clickVtb,
     },
     bestNesting,
     {
@@ -1461,8 +1580,8 @@ function evaluateSingleMachineOnPlano(params: {
             tempoAcertoMin: speedCfg.tempoAcertoMin,
             perdaAcertoFixa: machine.perda_acerto_fixa,
             perdaVariavelMaquinaPct: machine.perda_variavel_pct,
-            quebraAcabamentosCascataPct: ativoAcabsComQuebra.length > 0 ? 1.5 : 0,
-            acertoFixoAcabamentosFolhas: ativoAcabsComQuebra.length * 3,
+            quebraAcabamentosCascataPct,
+            acertoFixoAcabamentosFolhas,
             velocidadeNominal: speedCfg.velocidadeNominal,
             unidadeVelocidade: machine.unidade_velocidade,
             fatorEficiencia: speedCfg.fatorEficiencia,
@@ -1471,6 +1590,7 @@ function evaluateSingleMachineOnPlano(params: {
             valorInsumoBase: consumables.base,
             valorInsumoExtra: consumables.extra,
             baseClique,
+            clickVtb,
           },
           bestNesting,
           { montagemManualOverride: plano.montagemManualOverride, horasMaquinaOverride: null }
@@ -1479,21 +1599,19 @@ function evaluateSingleMachineOnPlano(params: {
 
   const wMaqMm = bestNesting?.corteMae.larguraMaquinaMm ?? machine.formato_max_w_mm;
   const hMaqMm = bestNesting?.corteMae.alturaMaquinaMm ?? machine.formato_max_h_mm;
-  const numLados =
-    plano.cores.endsWith("4") ||
-    plano.cores.endsWith("1") ||
-    plano.cores.includes("x4") ||
-    plano.cores.includes("x1")
-      ? 2
-      : 1;
+  const { ncf, ncv } = parseCoresFrenteVerso(plano.cores);
+  const numLados = plano.cores === "sem_impressao" ? 0 : ncv > 0 ? 2 : 1;
   const fatorClique = calcularFatorCliqueDigital(wMaqMm, hMaqMm, baseClique);
   const insumoDetalhe =
     plano.cores === "sem_impressao"
       ? `Sem Impressão (Somente Corte) • ${machine.nome}`
       : consumables.tipoInsumo === "clique_digital"
         ? (() => {
+            if (clickVtb && resConsumo.cliquesTotal !== undefined) {
+              return `${resConsumo.cliquesTotal.toLocaleString("pt-BR")} un (${resConsumo.clickFaixaLabel ?? "A4"}) × R$ ${(resConsumo.clickPrecoUnitario ?? 0).toFixed(2).replace(".", ",")} • ${consumables.modoAtivo?.label ?? machine.nome}`;
+            }
             const totalCliques = Math.round(
-              resConsumo.folhasOuChapasBrutasMaquina * numLados * fatorClique
+              resConsumo.folhasOuChapasBrutasMaquina * Math.max(1, numLados) * fatorClique
             );
             const baseLabel =
               baseClique === "equivalente_a4"
@@ -1520,11 +1638,31 @@ function evaluateSingleMachineOnPlano(params: {
     resConsumo.folhasOuChapasInteirasEstoque * areaFolhaMaeM2 * ((substrate.gramatura_g || 115) / 1000),
     2
   );
+  const pecasPorFolhaMae = resConsumo.pecasOuPaginasPorFolhaMaquina * formatoCorteN;
   const areaUtilFolhaMae =
-    ((plano.larguraCm * plano.alturaCm * resConsumo.pecasOuPaginasPorFolhaMaquina * formatoCorteN) /
+    ((plano.larguraCm * plano.alturaCm * pecasPorFolhaMae) /
       Math.max(1, folhaMaeWCm * folhaMaeHCm)) *
     100;
-  const aparaPct = round(Math.max(0, 100 - Math.min(100, areaUtilFolhaMae)), 2);
+  const aparaPct = round(Math.max(0, 100 - Math.min(100, areaUtilFolhaMae)), 1);
+
+  const subRegras = (substrate.regras_calculo_json ?? {}) as Record<string, unknown>;
+  const precoKgRaw = Number(subRegras.preco_por_kg ?? 0);
+  const pesoUmaFolhaKg = areaFolhaMaeM2 * ((substrate.gramatura_g || 0) / 1000);
+  const precoKgSubstrato =
+    precoKgRaw > 0
+      ? round(precoKgRaw, 2)
+      : pesoUmaFolhaKg > 0
+        ? round(params.custoUnitarioSub / pesoUmaFolhaKg, 2)
+        : 0;
+
+  const isTiroRetiroAuto =
+    plano.tiroRetiro ??
+    (ncf > 0 && ncv > 0 && !plano.ehPaginado && resConsumo.pecasOuPaginasPorFolhaMaquina >= 2 && resConsumo.pecasOuPaginasPorFolhaMaquina % 2 === 0);
+  const montagemTexto =
+    plano.montagemTexto ||
+    (isTiroRetiroAuto
+      ? `${Math.max(1, Math.round(resConsumo.pecasOuPaginasPorFolhaMaquina / 2))}TR`
+      : String(resConsumo.pecasOuPaginasPorFolhaMaquina));
 
   return {
     custoSubstrato: resConsumo.custoSubstrato,
@@ -1567,6 +1705,17 @@ function evaluateSingleMachineOnPlano(params: {
     aparaPct,
     pesoEstimadoKg,
     ...densMeta,
+    impressoesLiquidas: resConsumo.impressoesLiquidas,
+    quebraConsolidadaPct: resConsumo.quebraConsolidadaPct,
+    horasAcertoMaquina: resConsumo.horasAcertoMaquina,
+    horasImpressaoMaquina: resConsumo.horasImpressaoMaquina,
+    cliquesTotal: resConsumo.cliquesTotal,
+    clickPrecoUnitario: resConsumo.clickPrecoUnitario,
+    clickFaixaLabel: resConsumo.clickFaixaLabel,
+    tiroRetiro: isTiroRetiroAuto,
+    montagemTexto,
+    pecasPorFolhaMae,
+    precoKgSubstrato,
     metrosLinearesBobina: resConsumo.metrosLinearesBobina,
     metrosQuadradosTotais: resConsumo.metrosQuadradosTotais,
     tempoMinCalculado: round(tempoCalc * 60, 1),
@@ -1651,6 +1800,15 @@ function calcularAcabamentoAutomatico(
   custoMaterial: number;
   custoMaoDeObra: number;
   custoMaquina: number;
+  horasAplicadas: number;
+  custoHoraRkwAplicado: number;
+  quantidadeMaterial: number;
+  precoMaterialUnitario: number;
+  materialNome: string | null;
+  materialUnidade: string | null;
+  custoDireto: number;
+  tipoF5: "Prod" | "3os" | "MP";
+  avisoOperador: string | null;
 } {
   const ref =
     (ac.acabamentoCodigo
@@ -1659,6 +1817,9 @@ function calcularAcabamentoAutomatico(
         )
       : undefined) ??
     finishesCatalog.find((f) => f.nome.toLowerCase() === ac.nome.toLowerCase());
+
+  const pJson = (ref?.parametros_json ?? {}) as Record<string, unknown>;
+  const ge4Real = getGe4FinishSpec(ac.acabamentoCodigo ?? ref?.preset_origem_codigo);
 
   const unidade = ref?.unidade_calculo ?? ac.unidadeCalculo;
   const insumoUnit = ref?.custo_insumo_unitario ?? ac.custoInsumoAuto;
@@ -1705,6 +1866,11 @@ function calcularAcabamentoAutomatico(
     let totalGolpes = 0;
     let totalCusto = 0;
     for (const { calc } of activePairs) {
+      const gram = calc.substrate?.gramatura_g || 170;
+      const espMm =
+        calc.substrate?.espessura_mm && calc.substrate.espessura_mm > 0
+          ? calc.substrate.espessura_mm
+          : (gram / 1000) * 0.85;
       const g = calcularGuilhotinaAutomaticaGe4({
         incluirCorteEntrada,
         incluirRefileFinal,
@@ -1714,7 +1880,9 @@ function calcularAcabamentoAutomatico(
         colunas: Math.max(1, calc.colunas ?? 3),
         linhas: Math.max(1, calc.linhas ?? 3),
         custoHoraGuilhotinaRkw: rkwGuil,
-        tempoAcertoMin: ac.tempoSetupMinOverride ?? 10,
+        tempoAcertoMin: ac.tempoSetupMinOverride ?? 9.0,
+        espessuraMm: espMm,
+        altMaxMm: Number(pJson.ge4_altmax ?? ge4Real?.altmax ?? 120) || 120,
       });
       totalHoras += g.horas;
       totalMin += g.tempoMin;
@@ -1725,83 +1893,187 @@ function calcularAcabamentoAutomatico(
     return {
       valor: custoFinal,
       detalhe: `${totalGolpes} golpes • ${totalHoras.toFixed(2).replace(".", ",")}h (${Math.round(totalMin)} min) × R$ ${rkwGuil.toFixed(2).replace(".", ",")}/h`,
-      tempoSetupMinAplicado: ac.tempoSetupMinOverride ?? 10,
+      tempoSetupMinAplicado: ac.tempoSetupMinOverride ?? 9.0,
       velocidadeHoraAplicada: 180,
       tempoMin: round(totalMin, 1),
       exigeOperador: false,
       custoMaterial: 0,
       custoMaoDeObra: 0,
       custoMaquina: custoFinal,
+      horasAplicadas: round(totalHoras, 2),
+      custoHoraRkwAplicado: rkwGuil,
+      quantidadeMaterial: 0,
+      precoMaterialUnitario: 0,
+      materialNome: null,
+      materialUnidade: null,
+      custoDireto: 0,
+      tipoF5: "Prod",
+      avisoOperador: null,
     };
   }
 
-  // 2) MOTOR DE FÓRMULAS PROGRAMÁVEIS GE4 (Top 25 processos reais + fórmula customizada)
+  // 2) MOTOR DE FÓRMULAS PROGRAMÁVEIS GE4 — Prioridade: override tela > script real ORC-Maq.ZDF (DB/catálogo) > preset legado
   const ge4Preset = GE4_FORMULAS_CATALOGO.find(
     (p) =>
       codUpper === `GE-${p.codigoGe}-${p.sigla}` ||
       codUpper === p.sigla ||
       codUpper === p.codigoGe
   );
-  const formulaStr = ac.formulaExpressao || ge4Preset?.formula || null;
+  const realScript =
+    (typeof pJson.ge4_script === "string" && pJson.ge4_script.trim() ? pJson.ge4_script.trim() : null) ??
+    (ge4Real?.script && ge4Real.script.trim() ? ge4Real.script.trim() : null);
+  const formulaStr = ac.formulaExpressao || realScript || ge4Preset?.formula || null;
+
   if (formulaStr) {
     const firstPair = activePairs[0];
     const l1Mm = (firstPair?.draft?.larguraCm ?? 10) * 10;
     const l2Mm = (firstPair?.draft?.alturaCm ?? 15) * 10;
+    const l1cMm = (firstPair?.calc.corteMaqWCm ?? firstPair?.draft?.larguraCm ?? 33) * 10;
+    const l2cMm = (firstPair?.calc.corteMaqHCm ?? firstPair?.draft?.alturaCm ?? 48) * 10;
     const paginasTotal = activePairs.reduce(
       (s, p) => s + Math.max(1, p.draft?.paginasOuVias ?? 1),
       0
     );
     const montTotal = Math.max(1, firstPair?.calc.pecasPorFolha ?? 1);
     const pedTotal = activePairs.reduce((s, p) => s + (p.calc.folhasBrutasMaquina || 0), 0);
+    const qtfTotal = activePairs.reduce((s, p) => s + (p.calc.folhasInteirasEstoque || 0), 0);
+    const fiVal = Math.max(1, firstPair?.calc.formatoCorteN ?? 1);
+    const pqVal = firstPair?.calc.quebraConsolidadaPct ?? 5;
+    const { ncf, ncv } = parseCoresFrenteVerso(firstPair?.draft?.cores ?? "4x0");
+
+    // Área das folhas de corte líquidas (NM2FC no GE4): (QTP / MONT) * (L1C/1000) * (L2C/1000)
+    const qtpTotal = params.qty * Math.max(1, paginasTotal);
+    const nm2fcTotal =
+      firstPair?.calc.substratoTipo === "bobina"
+        ? activePairs.reduce((s, p) => s + (p.calc.metrosQuadradosTotais || 0), 0)
+        : (qtpTotal / montTotal) * (l1cMm / 1000) * (l2cMm / 1000);
+
+    // Tabela VTB[1..N] real do ORC-Maq.ZDF
+    const vtbArr = Array.isArray(pJson.ge4_tbvals)
+      ? (pJson.ge4_tbvals as number[]).map((n) => Number(n) || 0)
+      : (ge4Real?.tbvals ?? []);
+
+    // Defaults dos parâmetros (PAR1..4) do ORC-Maq.ZDF
+    const parSpd = Array.isArray(pJson.ge4_parspd)
+      ? (pJson.ge4_parspd as string[])
+      : (ge4Real?.parspd ?? []);
+    const parseDefaultPar = (idx: number, fallback: number): number => {
+      const raw = parSpd[idx];
+      if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
+        const n = Number(String(raw).replace(",", "."));
+        if (Number.isFinite(n)) return n;
+      }
+      return fallback;
+    };
+
     const difPar1 =
       ac.dificuldade === "facil" ? 1 : ac.dificuldade === "dificil" ? 3 : ac.dificuldade === "media" ? 2 : null;
-    const par1 = ac.par1 ?? difPar1 ?? ge4Preset?.par1Default ?? 0;
-    const par2 = ac.par2 ?? ge4Preset?.par2Default ?? 0;
-    const par3 = ac.par3 ?? ge4Preset?.par3Default ?? 0;
-    const rkwEff = rkwMaqHora > 0 ? rkwMaqHora : ge4Preset?.centroCustoCodigo === "403" ? 26.53 : 52.41;
+    const par1 = ac.par1 ?? difPar1 ?? parseDefaultPar(0, ge4Preset?.par1Default ?? 0);
+    const par2 = ac.par2 ?? parseDefaultPar(1, ge4Preset?.par2Default ?? 0);
+    const par3 = ac.par3 ?? parseDefaultPar(2, ge4Preset?.par3Default ?? 0);
+    const par4 = ac.par4 ?? parseDefaultPar(3, 0);
+
+    // Materiais auxiliares vinculados (MAT1 / MAT2 do ORC-Maq.ZDF)
+    const matsCod = Array.isArray(pJson.ge4_matscod)
+      ? (pJson.ge4_matscod as string[])
+      : (ge4Real?.matscod ?? []);
+    const matsInfo = (pJson.ge4_mats_info ?? ge4Real?.matsInfo ?? {}) as Record<
+      string,
+      { nome?: string; un?: string; preco?: number }
+    >;
+    const mat1Meta = matsCod[0] ? matsInfo[matsCod[0]] : undefined;
+    const mat2Meta = matsCod[1] ? matsInfo[matsCod[1]] : undefined;
+    const precoMat1 =
+      insumoUnit > 0
+        ? insumoUnit
+        : (mat1Meta?.preco && mat1Meta.preco > 0
+            ? mat1Meta.preco
+            : (ge4Preset?.precoMaterialPadrao ?? 0));
+    const precoMat2 = mat2Meta?.preco && mat2Meta.preco > 0 ? mat2Meta.preco : 0;
+
+    const rkwEff =
+      rkwMaqHora > 0
+        ? rkwMaqHora
+        : (ge4Real?.custoHora ?? (ge4Preset?.centroCustoCodigo === "403" ? 26.53 : 67.48));
+    const unCusto = String(pJson.ge4_uncusto ?? ge4Real?.uncusto ?? "h");
+    const isTerc = Boolean(pJson.ge4_terc ?? ge4Real?.terc ?? false);
 
     const evalRes = avaliarFormulaGe4(
       formulaStr,
       {
         QT: params.qty,
-        QTP: params.qty * Math.max(1, paginasTotal),
+        QTP: qtpTotal,
+        QTF: qtfTotal,
+        FI: fiVal,
+        NPP: ncv > 0 ? 2 : 1,
         L1: l1Mm,
         L2: l2Mm,
+        L1C: l1cMm,
+        L2C: l2cMm,
+        NM2FC: nm2fcTotal,
         MONT: montTotal,
         PED: Math.max(1, pedTotal),
-        PQ: 5,
-        ACERTO: (setupMin > 0 ? setupMin : (ge4Preset?.acertoMinPadrao ?? 5)) / 60,
-        PROD: velHora > 0 ? velHora : (ge4Preset?.produtividadePadrao ?? 100),
+        PQ: pqVal,
+        LOMB: firstPair?.calc.lombadaMm ?? 0,
+        NCF: ncf,
+        NCV: ncv,
+        TORC: firstPair?.calc.substratoTipo === "bobina" ? "L" : "P",
+        VTB: vtbArr,
+        ACERTO: (setupMin > 0 ? setupMin : (vtbArr[0] ?? ge4Preset?.acertoMinPadrao ?? 5)) / 60,
+        PROD: velHora > 0 ? velHora : (vtbArr[1] ?? ge4Preset?.produtividadePadrao ?? 100),
         PAR1: par1,
         PAR2: par2,
         PAR3: par3,
-        CEM1: ac.dificuldade === "facil" ? 1 : 0,
-        CEM2: ac.dificuldade === "media" ? 1 : 0,
-        CEM3: ac.dificuldade === "dificil" ? 1 : 0,
-        custoHoraRkw: rkwEff,
-        precoMaterialPadrao: insumoUnit > 0 ? insumoUnit : (ge4Preset?.precoMaterialPadrao ?? 0),
+        PAR4: par4,
+        CEM1: (ac.cem1 ? 1 : 0) || (ac.dificuldade === "facil" ? 1 : 0),
+        CEM2: (ac.cem2 ? 1 : 0) || (ac.dificuldade === "media" ? 1 : 0),
+        CEM3: (ac.cem3 ? 1 : 0) || (ac.dificuldade === "dificil" ? 1 : 0),
+        custoHoraRkw: isTerc && rkwMaqHora === 0 ? 0 : rkwEff,
+        precoMaterialPadrao: precoMat1,
+        precoMaterial2Padrao: precoMat2,
+        unidadeCusto: unCusto,
       },
-      { sigla: ge4Preset?.sigla ?? codUpper, nome: ac.nome }
+      { sigla: ge4Real?.sigla ?? ge4Preset?.sigla ?? codUpper, nome: ac.nome }
     );
 
-    const tempoMin = round(evalRes.horas * 60, 1);
+    // Arredondamento GE4 de horas (2 casas) para bater F5-Cálculos (ex.: 0,60h * 67,48 = 40,49)
+    const horasArred = round(evalRes.horas, 2);
+    const custoHoraArred = evalRes.horas > 0 ? round(horasArred * (isTerc && rkwMaqHora === 0 ? 0 : rkwEff), 2) : 0;
+    const qtdMat1 = round(evalRes.quantidadeMaterial, 2);
+    const custoMatTotal = round(
+      (qtdMat1 > 0 ? qtdMat1 * precoMat1 : 0) + (evalRes.custoMaterial2 ?? 0),
+      2
+    );
+    const custoTotalFinal = round(custoHoraArred + custoMatTotal + evalRes.custoDireto, 2);
+    const tempoMin = round(horasArred * 60, 1);
+
     const partes = [
-      evalRes.horas > 0 ? `${evalRes.horas.toFixed(2).replace(".", ",")}h (${Math.round(tempoMin)} min)` : null,
-      evalRes.custoHora > 0 ? `RKW R$ ${evalRes.custoHora.toFixed(2).replace(".", ",")}` : null,
-      evalRes.custoMaterial > 0 ? `Mat. R$ ${evalRes.custoMaterial.toFixed(2).replace(".", ",")}` : null,
+      horasArred > 0 ? `${horasArred.toFixed(2).replace(".", ",")}h (${Math.round(tempoMin)} min)` : null,
+      custoHoraArred > 0 ? `RKW R$ ${custoHoraArred.toFixed(2).replace(".", ",")}` : null,
+      custoMatTotal > 0 ? `Mat. R$ ${custoMatTotal.toFixed(2).replace(".", ",")}` : null,
       evalRes.custoDireto > 0 ? `Direto R$ ${evalRes.custoDireto.toFixed(2).replace(".", ",")}` : null,
+      evalRes.avisoOperador ? `⚠ ${evalRes.avisoOperador}` : null,
     ].filter(Boolean);
 
     return {
-      valor: evalRes.custoTotal,
+      valor: custoTotalFinal,
       detalhe: partes.join(" • ") || `Fórmula ${evalRes.sigla}`,
       tempoSetupMinAplicado: setupMin,
       velocidadeHoraAplicada: velHora,
       tempoMin,
       exigeOperador: false,
-      custoMaterial: round(evalRes.custoMaterial + evalRes.custoDireto, 2),
+      custoMaterial: custoMatTotal,
       custoMaoDeObra: 0,
-      custoMaquina: evalRes.custoHora,
+      custoMaquina: custoHoraArred,
+      horasAplicadas: horasArred,
+      custoHoraRkwAplicado: isTerc && rkwMaqHora === 0 ? 0 : rkwEff,
+      quantidadeMaterial: qtdMat1,
+      precoMaterialUnitario: precoMat1,
+      materialNome: mat1Meta?.nome ?? (qtdMat1 > 0 ? `Insumo (${ac.nome})` : null),
+      materialUnidade: mat1Meta?.un ?? (qtdMat1 > 0 ? "mt2" : null),
+      custoDireto: evalRes.custoDireto,
+      tipoF5: isTerc || (custoHoraArred === 0 && evalRes.custoDireto > 0) ? "3os" : "Prod",
+      avisoOperador: evalRes.avisoOperador ?? null,
     };
   }
 
@@ -1816,7 +2088,7 @@ function calcularAcabamentoAutomatico(
   else if (unidade === "hora") mult = Math.max(1, ac.par1 ?? ac.velocidadeHoraOverride ?? (velHora > 0 ? velHora : 1));
 
   const horasProd = unidade === "hora" ? mult : velHora > 0 ? (unidade === "cento" || unidade === "milheiro" ? params.qty / velHora : mult / velHora) : 0;
-  const horas = setupMin / 60 + horasProd;
+  const horas = round(setupMin / 60 + horasProd, 2);
   const tempoMin = round(horas * 60, 1);
   const custoMaterial = round((unidade === "hora" ? 0 : mult) * insumoUnit, 2);
   const custoMaquina = round(horas * rkwMaqHora, 2);
@@ -1844,6 +2116,15 @@ function calcularAcabamentoAutomatico(
     custoMaterial,
     custoMaoDeObra,
     custoMaquina,
+    horasAplicadas: horas,
+    custoHoraRkwAplicado: rkwMaqHora,
+    quantidadeMaterial: unidade === "hora" ? 0 : round(mult, 2),
+    precoMaterialUnitario: insumoUnit,
+    materialNome: custoMaterial > 0 ? `Insumo (${ac.nome})` : null,
+    materialUnidade: unidade,
+    custoDireto: 0,
+    tipoF5: custoMaquina === 0 && custoMaterial > 0 ? "MP" : "Prod",
+    avisoOperador: null,
   };
 }
 
@@ -1859,6 +2140,7 @@ export function calcularComparadorMaquinasPlano(params: {
   plano: OrcamentoPlanoDraft;
   substrate: SubstrateRecord;
   machines: MachineRecord[];
+  finishes?: FinishRecord[];
   selectedMachineCode: string | null;
 }): PlanoComparadorMaquinaRow[] {
   const exigeImpressao = params.plano.cores !== "sem_impressao";
@@ -1866,7 +2148,6 @@ export function calcularComparadorMaquinasPlano(params: {
 
   const candidates = params.machines.filter((m) => {
     if (!isMachineCompatibleWithSubstrate(m, params.substrate)) return false;
-    // Não misturar equipamentos de acabamento/guilhotina na comparação de impressoras
     if (
       exigeImpressao &&
       (m.categoria === "acabamento_equip" ||
@@ -1875,7 +2156,6 @@ export function calcularComparadorMaquinasPlano(params: {
     ) {
       return false;
     }
-    // Não recomendar máquina somente P&B (ex.: Ricoh MP 6000) para serviço colorido (4x0 / 4x4)
     if (exigeCor) {
       const ins = (m.custo_insumo_json ?? {}) as Record<string, unknown>;
       const pm = (m.parametros_especificos_json ?? {}) as Record<string, unknown>;
@@ -1887,62 +2167,116 @@ export function calcularComparadorMaquinasPlano(params: {
   });
   const list = candidates.length > 0 ? candidates : [FALLBACK_MACHINE];
 
-  const rows = list.slice(0, 12).map((m) => {
+  const allRows: PlanoComparadorMaquinaRow[] = [];
+  const subGeom = toSubstrateGeom(params.substrate, params.plano);
+  const wMm = Math.max(10, params.plano.larguraCm * 10);
+  const hMm = Math.max(10, params.plano.alturaCm * 10);
+  const sangriaEfetivaMm = Math.max(0, params.plano.aberturaSangriaMm ?? params.item.sangriaMm ?? 0);
+  const calhaMm = sangriaEfetivaMm > 0 ? 2 : 0;
+  const subRegras = (params.substrate.regras_calculo_json ?? {}) as Record<string, unknown>;
+  const matShort = `${String(subRegras.ge4_cod ?? params.substrate.nome.slice(0, 14))}${params.substrate.gramatura_g ? ` ${params.substrate.gramatura_g}g` : ""}`;
+
+  for (const m of list.slice(0, 12)) {
     const code = m.preset_origem_codigo || m.id;
     const isSel = params.selectedMachineCode === code || params.selectedMachineCode === m.id;
     const tech = evaluatePlanoTechnicalRules(params.substrate, m, params.plano);
-    const res = evaluateSingleMachineOnPlano({
-      plano: params.plano,
-      item: params.item,
-      substrate: params.substrate,
-      machine: m,
-      custoUnitarioSub:
-        params.plano.custoUnitarioSubstratoOverride ?? params.substrate.custo_unitario,
-      custoHoraRkw: isSel && params.plano.custoHoraRkwOverride !== null
-        ? params.plano.custoHoraRkwOverride
-        : m.custo_hora_rkw_efetivo,
-      allowManualHoursAndCut: isSel,
-    });
-    return {
-      maquinaCodigo: code,
-      machineName: m.nome,
-      categoria: m.categoria,
-      formatLabel: res.formatoCorteLabel,
-      nestingText:
-        params.substrate.formato_tipo === "bobina"
-          ? `${res.pecasPorFolha} col • ${res.metrosQuadradosTotais.toFixed(2)} m²`
-          : `${res.pecasPorFolha} pçs/fl`,
-      tempoMin: res.tempoMinAplicado,
-      planCost: res.custoTotalPlano,
-      custoHoraRkw: m.custo_hora_rkw_efetivo,
-      selected: isSel,
-      incompativelMotivo: tech.incompativelMotivo,
-    };
-  });
+    const maqGeom = toMachineGeom(m);
+    const cutOptions =
+      params.substrate.formato_tipo === "folha"
+        ? calcularOpcoesNesting(subGeom, maqGeom, {
+            larguraFinalMm: wMm,
+            alturaFinalMm: hMm,
+            sangriaMm: sangriaEfetivaMm,
+            calhaEntrePecasMm: calhaMm,
+            travaFibra: params.item.travaFibra,
+            permitirMisto: false,
+          }).slice(0, 12)
+        : [];
 
-  rows.sort((a, b) => {
+    const evalTargets: Array<ResultadoNesting | null> = cutOptions.length > 0 ? cutOptions : [null];
+    const maqRows: PlanoComparadorMaquinaRow[] = [];
+
+    for (const opt of evalTargets) {
+      const res = evaluateSingleMachineOnPlano({
+        plano: params.plano,
+        item: params.item,
+        substrate: params.substrate,
+        machine: m,
+        custoUnitarioSub:
+          params.plano.custoUnitarioSubstratoOverride ?? params.substrate.custo_unitario,
+        custoHoraRkw:
+          isSel && params.plano.custoHoraRkwOverride !== null
+            ? params.plano.custoHoraRkwOverride
+            : m.custo_hora_rkw_efetivo,
+        allowManualHoursAndCut: isSel && opt === null,
+        finishesCatalog: params.finishes,
+        forcedCutOption: opt,
+      });
+      maqRows.push({
+        maquinaCodigo: code,
+        machineName: m.nome,
+        categoria: m.categoria,
+        formatLabel: res.formatoCorteLabel,
+        nestingText:
+          params.substrate.formato_tipo === "bobina"
+            ? `${res.pecasPorFolha} col • ${res.metrosQuadradosTotais.toFixed(2)} m²`
+            : `${res.colunas}×${res.linhas}=${res.pecasPorFolha}`,
+        tempoMin: res.tempoMinAplicado,
+        planCost: res.custoTotalPlano,
+        custoHoraRkw: m.custo_hora_rkw_efetivo,
+        selected:
+          isSel &&
+          (opt === null ||
+            (params.plano.cutMode === "auto"
+              ? false
+              : Math.abs(res.corteMaqWCm - params.plano.manualCutWCm) < 0.5 &&
+                Math.abs(res.corteMaqHCm - params.plano.manualCutHCm) < 0.5)),
+        incompativelMotivo: tech.incompativelMotivo,
+        ff: res.pecasPorFolhaMae ?? res.pecasPorFolha * res.formatoCorteN,
+        mo: res.montagemTexto ?? String(res.pecasPorFolha),
+        fi: res.formatoCorteN,
+        corteWCm: res.corteMaqWCm,
+        corteHCm: res.corteMaqHCm,
+        formatoCorteN: res.formatoCorteN,
+        montagem: res.pecasPorFolha,
+        materialLabel: matShort,
+        melhorDaMaquina: false,
+      });
+    }
+
+    // Marca a melhor opção desta máquina
+    maqRows.sort((a, b) => a.planCost - b.planCost);
+    if (maqRows[0]) {
+      maqRows[0].melhorDaMaquina = true;
+      if (isSel && !maqRows.some((r) => r.selected)) {
+        maqRows[0].selected = true;
+      }
+    }
+    allRows.push(...maqRows);
+  }
+
+  allRows.sort((a, b) => {
     const aInc = a.incompativelMotivo ? 1 : 0;
     const bInc = b.incompativelMotivo ? 1 : 0;
     if (aInc !== bInc) return aInc - bInc;
     return a.planCost - b.planCost;
   });
-  const compatRows = rows.filter((r) => !r.incompativelMotivo);
-  if (compatRows.length > 0) {
-    const minCostId = compatRows[0]!.maquinaCodigo;
-    const fastest = [...compatRows].sort((a, b) => a.tempoMin - b.tempoMin)[0];
-    return rows.map((r) => ({
-      ...r,
-      badge:
-        r.incompativelMotivo
-          ? undefined
-          : r.maquinaCodigo === minCostId
-            ? ("Menor Custo" as const)
-            : fastest && r.maquinaCodigo === fastest.maquinaCodigo
-              ? ("Mais Rápida" as const)
-              : undefined,
-    }));
-  }
-  return rows;
+
+  const compatRows = allRows.filter((r) => !r.incompativelMotivo);
+  const minCost = compatRows[0]?.planCost ?? 0;
+  const fastest = [...compatRows].sort((a, b) => a.tempoMin - b.tempoMin)[0];
+
+  return allRows.map((r, idx) => ({
+    ...r,
+    difCusto: round(r.planCost - minCost, 2),
+    badge: r.incompativelMotivo
+      ? undefined
+      : idx === 0
+        ? ("Menor Custo" as const)
+        : fastest && r.maquinaCodigo === fastest.maquinaCodigo && r.melhorDaMaquina
+          ? ("Mais Rápida" as const)
+          : undefined,
+  }));
 }
 
 export function calcularItemOrcamento(
@@ -2119,6 +2453,7 @@ export function calcularItemOrcamento(
       custoHoraRkw: custoHoraRkwAplicado,
       custoHoraHomemPadrao,
       allowManualHoursAndCut: true,
+      finishesCatalog: catalog.finishes,
     });
 
     const comparadorMaquinas = calcularComparadorMaquinasPlano({
@@ -2126,6 +2461,7 @@ export function calcularItemOrcamento(
       plano,
       substrate,
       machines: catalog.machines,
+      finishes: catalog.finishes,
       selectedMachineCode: selCode,
     });
 
@@ -2176,6 +2512,17 @@ export function calcularItemOrcamento(
       densidadeModoLabel: evaluated.densidadeModoLabel,
       densidadeCustoUnitario: evaluated.densidadeCustoUnitario,
       densidadeUnidade: evaluated.densidadeUnidade,
+      impressoesLiquidas: evaluated.impressoesLiquidas,
+      quebraConsolidadaPct: evaluated.quebraConsolidadaPct,
+      horasAcertoMaquina: evaluated.horasAcertoMaquina,
+      horasImpressaoMaquina: evaluated.horasImpressaoMaquina,
+      cliquesTotal: evaluated.cliquesTotal,
+      clickPrecoUnitario: evaluated.clickPrecoUnitario,
+      clickFaixaLabel: evaluated.clickFaixaLabel,
+      tiroRetiro: evaluated.tiroRetiro,
+      montagemTexto: evaluated.montagemTexto,
+      pecasPorFolhaMae: evaluated.pecasPorFolhaMae,
+      precoKgSubstrato: evaluated.precoKgSubstrato,
       metrosLinearesBobina: evaluated.metrosLinearesBobina,
       metrosQuadradosTotais: evaluated.metrosQuadradosTotais,
       tempoMinCalculado: evaluated.tempoMinCalculado,
@@ -2256,6 +2603,15 @@ export function calcularItemOrcamento(
       custoMaterial: auto.custoMaterial,
       custoMaoDeObra: auto.custoMaoDeObra,
       custoMaquina: auto.custoMaquina,
+      horasAplicadas: auto.horasAplicadas,
+      custoHoraRkwAplicado: auto.custoHoraRkwAplicado,
+      quantidadeMaterial: auto.quantidadeMaterial,
+      precoMaterialUnitario: auto.precoMaterialUnitario,
+      materialNome: auto.materialNome,
+      materialUnidade: auto.materialUnidade,
+      custoDireto: auto.custoDireto,
+      tipoF5: auto.tipoF5,
+      avisoOperador: auto.avisoOperador,
     };
   });
 
@@ -2425,6 +2781,183 @@ export function calcularItemOrcamento(
     });
   }
 
+  // Monta linhas exatas no formato F5-Cálculos do GE4 (Prod, 3os, MP)
+  const f5Linhas: F5CalculoLinha[] = [];
+  let f5Ord = 1;
+  planosCalc.forEach((p, idx) => {
+    const plNum = idx + 1;
+    // 1. Impressão (Hora-Máquina RKW) -> Prod
+    if (p.custoMaquinaRkw > 0 || p.tempoMinAplicado > 0) {
+      const h = round(p.tempoMinAplicado / 60, 2);
+      const nomeMaq = p.densidadeModoLabel
+        ? `${p.machine?.nome ?? "Impressão"} (${p.densidadeModoLabel})`
+        : (p.machine?.nome ?? "Impressão");
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: `Impressão: ${nomeMaq}`,
+        quantidade: h,
+        unidade: formatGe4HoursLabel(h),
+        precoUnitario: p.custoHoraRkwAplicado,
+        custoTotal: round(p.custoMaquinaRkw + (p.custoHoraHomem ?? 0), 2),
+        tipo: "Prod",
+      });
+    }
+    // 2. Cliques / Insumos de Impressão -> 3os (cliques) ou MP (tinta)
+    if (p.custoImpressaoInsumos > 0) {
+      const isClick = (p.cliquesTotal ?? 0) > 0;
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: plNum,
+        descricao: isClick
+          ? `Click ${p.machine?.nome ?? "Digital"}${p.clickFaixaLabel ? ` (${p.clickFaixaLabel})` : ""}`
+          : `Tinta / Insumo (${p.machine?.nome ?? "Impressão"})`,
+        quantidade: isClick ? (p.cliquesTotal ?? 0) : round(p.metrosQuadradosTotais, 2),
+        unidade: isClick ? "un" : "mt2",
+        precoUnitario: isClick
+          ? (p.clickPrecoUnitario ?? round(p.custoImpressaoInsumos / Math.max(1, p.cliquesTotal ?? 1), 4))
+          : round(p.custoImpressaoInsumos / Math.max(0.01, p.metrosQuadradosTotais), 4),
+        custoTotal: p.custoImpressaoInsumos,
+        tipo: isClick ? "3os" : "MP",
+      });
+    }
+  });
+
+  // 3. Acabamentos — parte Produção (Prod) ou Serviços Terceiros (3os)
+  for (const a of acabamentosCalc) {
+    if (!a.checked) continue;
+    if (a.hasManualOverride) {
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: a.nome,
+        quantidade: 1,
+        unidade: "un",
+        precoUnitario: a.custoAplicado,
+        custoTotal: a.custoAplicado,
+        tipo: a.tipoF5 ?? "Prod",
+      });
+      continue;
+    }
+    if ((a.custoMaquina ?? 0) > 0 || (a.horasAplicadas ?? 0) > 0) {
+      const h = round(a.horasAplicadas ?? (a.tempoMin ?? 0) / 60, 2);
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: a.nome,
+        quantidade: h,
+        unidade: formatGe4HoursLabel(h),
+        precoUnitario: a.custoHoraRkwAplicado ?? 0,
+        custoTotal: round((a.custoMaquina ?? 0) + (a.custoMaoDeObra ?? 0), 2),
+        tipo: "Prod",
+      });
+    }
+    if ((a.custoDireto ?? 0) > 0) {
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: a.nome,
+        quantidade: 1,
+        unidade: "un",
+        precoUnitario: a.custoDireto ?? 0,
+        custoTotal: a.custoDireto ?? 0,
+        tipo: "3os",
+      });
+    }
+  }
+
+  // 4. Substratos (MP)
+  planosCalc.forEach((p, idx) => {
+    if (p.custoSubstrato > 0) {
+      const isBob = p.substratoTipo === "bobina";
+      const qtdSub = isBob ? round(p.metrosQuadradosTotais, 2) : p.folhasInteirasEstoque;
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: idx + 1,
+        descricao: p.substrate?.nome ?? p.planoNome,
+        quantidade: qtdSub,
+        unidade: isBob ? "mt2" : p.substratoTipo === "chapa" ? "chp" : "fl",
+        precoUnitario: p.custoUnitarioSubstratoAplicado,
+        custoTotal: p.custoSubstrato,
+        tipo: "MP",
+      });
+    }
+  });
+
+  // 5. Materiais auxiliares dos acabamentos (MP — ex.: Bopp Fosco 13,11 mt2 × 0,60 = 7,87)
+  for (const a of acabamentosCalc) {
+    if (!a.checked || a.hasManualOverride) continue;
+    if ((a.custoMaterial ?? 0) > 0 && (a.quantidadeMaterial ?? 0) > 0) {
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: a.materialNome ?? `Insumo (${a.nome})`,
+        quantidade: round(a.quantidadeMaterial ?? 0, 2),
+        unidade: a.materialUnidade ?? "mt2",
+        precoUnitario: a.precoMaterialUnitario ?? 0,
+        custoTotal: a.custoMaterial ?? 0,
+        tipo: "MP",
+      });
+    }
+  }
+
+  // 6. Outros materiais avulsos (F8-O.Mat)
+  for (const ins of item.insumosAvulsos) {
+    const val = round(ins.quantidade * ins.custoUnitario, 2);
+    if (val > 0) {
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: null,
+        descricao: ins.nome,
+        quantidade: ins.quantidade,
+        unidade: ins.unidade || "un",
+        precoUnitario: ins.custoUnitario,
+        custoTotal: val,
+        tipo: "MP",
+      });
+    }
+  }
+
+  const f5MateriaPrima = round(
+    f5Linhas.filter((l) => l.tipo === "MP").reduce((s, l) => s + l.custoTotal, 0),
+    2
+  );
+  const f5Servicos3os = round(
+    f5Linhas.filter((l) => l.tipo === "3os").reduce((s, l) => s + l.custoTotal, 0),
+    2
+  );
+  const f5Producao = round(
+    f5Linhas.filter((l) => l.tipo === "Prod").reduce((s, l) => s + l.custoTotal, 0),
+    2
+  );
+  const f5ImpostosVal = round(
+    precoItem.valorVendaFinalComTaxas * (precoItem.impostosAplicadosPct / 100),
+    2
+  );
+  const f5ComissoesVal = round(
+    precoItem.valorVendaFinalComTaxas * (precoItem.comissaoAplicadaPct / 100),
+    2
+  );
+  const f5ContribMargVal = round(
+    precoItem.valorVendaFinalComTaxas - f5MateriaPrima - f5Servicos3os - f5ImpostosVal - f5ComissoesVal,
+    2
+  );
+  const f5ContribMargPct =
+    precoItem.valorVendaFinalComTaxas > 0
+      ? round((f5ContribMargVal / precoItem.valorVendaFinalComTaxas) * 100, 1)
+      : 0;
+  const f5Resumo: F5CalculoResumo = {
+    materiaPrima: f5MateriaPrima,
+    servicos3os: f5Servicos3os,
+    producao: f5Producao,
+    custoTotal: custoTotalItem,
+    comissoes: f5ComissoesVal,
+    contribuicaoMarginalValor: f5ContribMargVal,
+    contribuicaoMarginalPct: f5ContribMargPct,
+    cfAtingidoPct: 0,
+    cfAtingidoValor: 0,
+  };
+
   return {
     itemId: item.id,
     tituloServico: item.tituloServico,
@@ -2443,6 +2976,8 @@ export function calcularItemOrcamento(
     custoMatrizesTotal,
     custoTotalItem,
     rkwRows,
+    f5Linhas,
+    f5Resumo,
     areaTotalM2,
     perimetroTotalM,
     folhasBrutasTotal,
@@ -2465,10 +3000,55 @@ export function calcularOrcamentoCompleto(
     entradaPct?: number;
     comissaoOverridePct?: number | null;
     taxaFinOverridePct?: number | null;
+    cvPct?: number | null;
+    caPct?: number | null;
+    cePct?: number | null;
+    ciPct?: number | null;
+    ovPct?: number | null;
+    issPct?: number | null;
+    icmPct?: number | null;
+    ipiPct?: number | null;
+    isvPct?: number | null;
+    freteValor?: number | null;
+    arredondarPrecoGe4?: boolean;
   },
   catalog: CatalogoCalculo,
   configFin: ConfigFinanceiraCompleta
 ): CalculatedOrcamentoResult {
+  // Soma impostos detalhados GE4 (ISS + ICM + IPI + ISV) se informados; senão usa impostosOverridePct
+  const hasImpostoDetalhado =
+    (orcamento.issPct ?? 0) > 0 ||
+    (orcamento.icmPct ?? 0) > 0 ||
+    (orcamento.ipiPct ?? 0) > 0 ||
+    (orcamento.isvPct ?? 0) > 0;
+  const impostosTelaEfetivo = hasImpostoDetalhado
+    ? round(
+        (orcamento.issPct ?? 0) +
+          (orcamento.icmPct ?? 0) +
+          (orcamento.ipiPct ?? 0) +
+          (orcamento.isvPct ?? 0),
+        2
+      )
+    : orcamento.impostosOverridePct;
+
+  // Soma comissões detalhadas GE4 (CV + CA + CE + CI + OV) se informadas; senão usa comissaoOverridePct
+  const hasComissaoDetalhada =
+    (orcamento.cvPct ?? 0) > 0 ||
+    (orcamento.caPct ?? 0) > 0 ||
+    (orcamento.cePct ?? 0) > 0 ||
+    (orcamento.ciPct ?? 0) > 0 ||
+    (orcamento.ovPct ?? 0) > 0;
+  const comissaoTelaEfetiva = hasComissaoDetalhada
+    ? round(
+        (orcamento.cvPct ?? 0) +
+          (orcamento.caPct ?? 0) +
+          (orcamento.cePct ?? 0) +
+          (orcamento.ciPct ?? 0) +
+          (orcamento.ovPct ?? 0),
+        2
+      )
+    : (orcamento.comissaoOverridePct ?? null);
+
   const hierarquiaBase: ConfigFinanceiraHierarquia = {
     margemGlobalPct: configFin.margem_lucro_padrao_pct,
     margemMinimaAlertaPct: configFin.margem_minima_alerta_pct,
@@ -2479,8 +3059,8 @@ export function calcularOrcamentoCompleto(
     taxaDebitoPct: configFin.taxa_debito_pct,
     taxasCreditoParcelasPct: configFin.taxas_credito_parcelas_json,
     margemTelaOverridePct: orcamento.margemOverridePct,
-    impostosTelaOverridePct: orcamento.impostosOverridePct,
-    comissaoTelaOverridePct: orcamento.comissaoOverridePct ?? null,
+    impostosTelaOverridePct: impostosTelaEfetivo,
+    comissaoTelaOverridePct: comissaoTelaEfetiva,
     taxaFinTelaOverridePct: orcamento.taxaFinOverridePct ?? null,
   };
 
@@ -2548,9 +3128,13 @@ export function calcularOrcamentoCompleto(
     parcelasCredito: orcamento.parcelasCredito,
   });
 
+  const freteExtra = Math.max(0, Number(orcamento.freteValor ?? 0) || 0);
   const hasTotalManualOverride =
     orcamento.totalManualOverride !== null && orcamento.totalManualOverride !== undefined;
-  const valorCalculadoComTaxas = consolidado.valorVendaFinalComTaxas;
+  const valorBrutoCalc = round(consolidado.valorVendaFinalComTaxas + freteExtra, 2);
+  const valorCalculadoComTaxas = orcamento.arredondarPrecoGe4
+    ? Math.round(valorBrutoCalc)
+    : valorBrutoCalc;
   const valorFinalComTaxas = hasTotalManualOverride
     ? round(orcamento.totalManualOverride!, 2)
     : valorCalculadoComTaxas;
@@ -2591,14 +3175,30 @@ export function calcularOrcamentoCompleto(
 
   const sumRawItems = itensCalc.reduce((s, it) => s + it.valorVendaItemComTaxas, 0);
   const scaleFactor =
-    hasTotalManualOverride && sumRawItems > 0 ? valorFinalComTaxas / sumRawItems : 1;
+    (hasTotalManualOverride || orcamento.arredondarPrecoGe4 || freteExtra > 0) && sumRawItems > 0
+      ? valorFinalComTaxas / sumRawItems
+      : 1;
 
   const itensAjustados: CalculatedItemResult[] = itensCalc.map((it) => {
     const val = round(it.valorVendaItemComTaxas * scaleFactor, 2);
+    const f5Imp = round(val * (consolidado.impostosAplicadosPct / 100), 2);
+    const f5Com = round(val * (consolidado.comissaoAplicadaPct / 100), 2);
+    const f5CmVal = it.f5Resumo
+      ? round(val - it.f5Resumo.materiaPrima - it.f5Resumo.servicos3os - f5Imp - f5Com, 2)
+      : 0;
+    const f5CmPct = val > 0 ? round((f5CmVal / val) * 100, 1) : 0;
     return {
       ...it,
       valorVendaItemComTaxas: val,
       valorUnitarioFinal: round(val / Math.max(1, it.quantidade), 4),
+      f5Resumo: it.f5Resumo
+        ? {
+            ...it.f5Resumo,
+            comissoes: f5Com,
+            contribuicaoMarginalValor: f5CmVal,
+            contribuicaoMarginalPct: f5CmPct,
+          }
+        : undefined,
     };
   });
 

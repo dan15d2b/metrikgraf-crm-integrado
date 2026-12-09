@@ -1,0 +1,1498 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Box,
+  Calculator,
+  ClipboardList,
+  Maximize2,
+  Plus,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  Wrench,
+} from "lucide-react";
+import {
+  PainelEstruturaMetalon,
+  computarEstruturaMetalon,
+  type EstruturaMetalonUiConfig,
+} from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
+import type { FinishRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import type { Ge4AcChecklistItem, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
+import { formatNumberBR } from "@/lib/metrikgraf/format";
+import {
+  getGe4FinishSpec,
+  getGe4QuoteTypeSpec,
+} from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
+import type {
+  CalculatedAcabamentoResult,
+  CalculatedItemResult,
+  CalculatedPlanoResult,
+  CatalogoCalculo,
+  PlanoComparadorMaquinaRow,
+} from "@/lib/metrikgraf/orcamentos/calculator";
+import {
+  createFinishDraftFromCadastro,
+  type OrcamentoRecord,
+} from "@/lib/metrikgraf/orcamentos/defaults";
+import type {
+  OrcamentoAcabamentoDraft,
+  OrcamentoItemDraft,
+  OrcamentoPlanoDraft,
+} from "@/lib/metrikgraf/validators/orcamentos";
+
+export type Ge4RightTabId = "acab" | "out" | "obs" | "mem" | "cv";
+
+const DEFAULT_GE4_CHECKLIST: Ge4AcChecklistItem[] = [
+  { sigla: "GUILHOT", codigo: "GE-372-GUILHOT", auto: true },
+  { sigla: "REFILAR", codigo: "GE-385-REFILAR", auto: false },
+  { sigla: "MEIOCORT", codigo: "GE-376-MEIOCORT", auto: false },
+  { sigla: "RELEVO", codigo: "GE-365-RELEVO", auto: false },
+  { sigla: "HOTST3OS", codigo: "GE-367-HOTST3OS", auto: false },
+  { sigla: "CVINT", codigo: "GE-368-CVINT", auto: false },
+  { sigla: "BOPPBRIN", codigo: "GE-391-BOPPBRIN", auto: false },
+  { sigla: "BOPPFOIN", codigo: "GE-392-BOPPFOIN", auto: false },
+];
+
+function extractFinishSigla(codeOrName: string | null | undefined): string {
+  if (!codeOrName) return "";
+  const up = codeOrName.trim().toUpperCase();
+  const m = /^GE-\d+-([A-Z0-9_]+)$/.exec(up);
+  if (m) return m[1]!;
+  return up;
+}
+
+function isGuilhotinaCode(ac: OrcamentoAcabamentoDraft): boolean {
+  const sig = extractFinishSigla(ac.acabamentoCodigo);
+  return sig === "GUILHOT" || ac.nome.toLowerCase().startsWith("guilhotina");
+}
+
+function parseLocaleNum(raw: string): number | null {
+  const s = raw.trim().replace(/\s+/g, "");
+  if (!s) return null;
+  const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Input seguro para parâmetros de acabamento (Parâmetros / Valor). */
+function SafeParamInput({
+  value,
+  onCommit,
+  placeholder,
+}: {
+  value: string;
+  onCommit: (raw: string) => void;
+  placeholder?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  const commit = () => {
+    setEditing(false);
+    if (draft !== value) onCommit(draft);
+  };
+
+  return (
+    <input
+      type="text"
+      value={editing ? draft : value}
+      placeholder={placeholder}
+      onFocus={() => {
+        setDraft(value);
+        setEditing(true);
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          setDraft(value);
+          setEditing(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className="h-5 w-full bg-transparent px-1.5 font-mono text-[11px] text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-sky-500"
+    />
+  );
+}
+
+/** Desenho SVG da Folha Mãe + Folha de Corte + Grade + Pinça Verde + TR (1:1 GE4). */
+function Ge4SheetDiagramSvg({
+  plano,
+  planoCalc,
+  onExpand,
+}: {
+  plano: OrcamentoPlanoDraft | undefined;
+  planoCalc: CalculatedPlanoResult | undefined;
+  onExpand: () => void;
+}) {
+  const isBobina = planoCalc?.substratoTipo === "bobina";
+  const fmW = Math.max(10, planoCalc?.folhaMaeWCm ?? 66);
+  const fmH = Math.max(10, planoCalc?.folhaMaeHCm ?? 96);
+  const fcW = Math.max(5, planoCalc?.corteMaqWCm ?? 33);
+  const fcH = Math.max(5, planoCalc?.corteMaqHCm ?? 32);
+  const n = Math.max(1, planoCalc?.formatoCorteN ?? 6);
+  const cols = Math.max(1, planoCalc?.colunas ?? 3);
+  const rows = Math.max(1, planoCalc?.linhas ?? 6);
+  const mont = Math.max(1, planoCalc?.pecasPorFolha ?? cols * rows);
+  const isTr = Boolean(plano?.tiroRetiro || planoCalc?.tiroRetiro);
+
+  // Orienta visualmente como no GE4: maior lado na horizontal (ex.: 96cm topo, 66cm direita)
+  const outerLong = Math.max(fmW, fmH);
+  const outerShort = Math.min(fmW, fmH);
+
+  // Calcula quantos cortes cabem em X e Y da folha mãe
+  let cutCols = 1;
+  let cutRows = 1;
+  if (!isBobina) {
+    const aCols = Math.max(1, Math.floor((outerLong + 0.01) / fcH));
+    const aRows = Math.max(1, Math.floor((outerShort + 0.01) / fcW));
+    const bCols = Math.max(1, Math.floor((outerLong + 0.01) / fcW));
+    const bRows = Math.max(1, Math.floor((outerShort + 0.01) / fcH));
+    if (aCols * aRows === n) {
+      cutCols = aCols;
+      cutRows = aRows;
+    } else if (bCols * bRows === n) {
+      cutCols = bCols;
+      cutRows = bRows;
+    } else if (aCols * aRows >= bCols * bRows) {
+      cutCols = aCols;
+      cutRows = aRows;
+    } else {
+      cutCols = bCols;
+      cutRows = bRows;
+    }
+  }
+
+  const sheetX = 8;
+  const sheetY = 8;
+  const sheetW = 216;
+  const sheetH = 138;
+  const activeW = sheetW / Math.max(1, cutCols);
+  const activeH = sheetH / Math.max(1, cutRows);
+
+  const cellW = Math.max(3, activeW / cols);
+  const cellH = Math.max(3, activeH / rows);
+
+  const cells: Array<{ x: number; y: number; w: number; h: number }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (cells.length >= mont) break;
+      cells.push({
+        x: sheetX + c * cellW,
+        y: sheetY + r * cellH,
+        w: cellW,
+        h: cellH,
+      });
+    }
+  }
+
+  const gripperX = sheetX + activeW + 6;
+  const gripperYTop = sheetY;
+  const gripperYBot = sheetY + activeH;
+  const arrowMidY = sheetY + activeH * 0.5;
+
+  return (
+    <div className="relative flex h-full flex-col justify-between rounded border border-slate-300 bg-white p-1.5">
+      <button
+        type="button"
+        onClick={onExpand}
+        title="Expandir esquema de corte interativo"
+        className="absolute right-1.5 top-1.5 z-10 rounded border border-slate-200 bg-white/90 p-1 text-slate-600 shadow-2xs hover:bg-slate-100 hover:text-slate-900"
+      >
+        <Maximize2 className="h-3 w-3" />
+      </button>
+
+      <svg viewBox="0 0 246 156" className="block h-[152px] w-full">
+        {/* Folha mãe inteira */}
+        <rect
+          x={sheetX}
+          y={sheetY}
+          width={sheetW}
+          height={sheetH}
+          fill="#ffffff"
+          stroke="#cbd5e1"
+          strokeWidth="1"
+        />
+
+        {/* Linhas tracejadas de corte (FC na Folha Mãe) */}
+        {Array.from({ length: Math.max(0, cutCols - 1) }).map((_, i) => (
+          <line
+            key={`vc-${i}`}
+            x1={sheetX + activeW * (i + 1)}
+            y1={sheetY}
+            x2={sheetX + activeW * (i + 1)}
+            y2={sheetY + sheetH}
+            stroke="#94a3b8"
+            strokeWidth="1"
+            strokeDasharray="6,4"
+          />
+        ))}
+        {Array.from({ length: Math.max(0, cutRows - 1) }).map((_, i) => (
+          <line
+            key={`hr-${i}`}
+            x1={sheetX}
+            y1={sheetY + activeH * (i + 1)}
+            x2={sheetX + sheetW}
+            y2={sheetY + activeH * (i + 1)}
+            stroke="#94a3b8"
+            strokeWidth="1"
+            strokeDasharray="6,4"
+          />
+        ))}
+
+        {/* Folha de corte ativa com grade exata */}
+        <rect
+          x={sheetX}
+          y={sheetY}
+          width={activeW}
+          height={activeH}
+          fill="#ffffff"
+          stroke="#0f172a"
+          strokeWidth="1.2"
+        />
+        <g stroke="#0f172a" strokeWidth="0.7" fill="#ffffff">
+          {cells.map((rc, i) => (
+            <rect
+              key={i}
+              x={rc.x}
+              y={rc.y}
+              width={rc.w}
+              height={rc.h}
+              fill={i === 0 && isTr ? "#e0f2fe" : "#ffffff"}
+            />
+          ))}
+        </g>
+
+        {/* Badge TR quando Tiro-Retiro */}
+        {isTr && cells[0] && (
+          <text
+            x={cells[0].x + Math.min(cells[0].w / 2, 11)}
+            y={cells[0].y + Math.min(cells[0].h * 0.72, 10)}
+            fontSize="8.5"
+            fontWeight="700"
+            fontFamily="Consolas, monospace"
+            fill="#0f172a"
+            textAnchor="middle"
+          >
+            TR
+          </text>
+        )}
+
+        {/* Linha verde de pinça + seta de alimentação (igual GE4) */}
+        {!isBobina && (
+          <g>
+            <line
+              x1={gripperX}
+              y1={gripperYTop}
+              x2={gripperX}
+              y2={gripperYBot}
+              stroke="#22c55e"
+              strokeWidth="2.5"
+            />
+            <polygon
+              points={`${gripperX + 4},${arrowMidY - 2.5} ${gripperX + 9},${arrowMidY - 2.5} ${gripperX + 9},${arrowMidY - 5} ${gripperX + 14},${arrowMidY} ${gripperX + 9},${arrowMidY + 5} ${gripperX + 9},${arrowMidY + 2.5} ${gripperX + 4},${arrowMidY + 2.5}`}
+              fill="#ffffff"
+              stroke="#334155"
+              strokeWidth="0.9"
+            />
+          </g>
+        )}
+
+        {/* Cota horizontal (ex.: 96cm) */}
+        <text
+          x={sheetX + sheetW * 0.56}
+          y={sheetY + 14}
+          fontSize="11"
+          fontFamily="Segoe UI, sans-serif"
+          fill="#1e293b"
+          textAnchor="middle"
+        >
+          {isBobina ? `Bobina ${formatNumberBR(fmW, 0)}cm` : `${formatNumberBR(outerLong, 0)}cm`}
+        </text>
+
+        {/* Cota vertical direita (ex.: 66cm) */}
+        <text
+          x={sheetX + sheetW + 13}
+          y={sheetY + sheetH * 0.55}
+          fontSize="11"
+          fontFamily="Segoe UI, sans-serif"
+          fill="#1e293b"
+          textAnchor="middle"
+          transform={`rotate(-90 ${sheetX + sheetW + 13} ${sheetY + sheetH * 0.55})`}
+        >
+          {isBobina ? `${formatNumberBR(fmH / 100, 1)}m` : `${formatNumberBR(outerShort, 0)}cm`}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+export interface Ge4PainelDireitoProps {
+  rightTab: Ge4RightTabId;
+  onChangeRightTab: (tab: Ge4RightTabId) => void;
+  draft: OrcamentoRecord;
+  activeItem: OrcamentoItemDraft;
+  activePlano: OrcamentoPlanoDraft | undefined;
+  activeItemCalc: CalculatedItemResult | undefined;
+  activePlanoCalc: CalculatedPlanoResult | undefined;
+  activeTipo: ProdutoTemplateRecord | undefined;
+  catalog: CatalogoCalculo;
+  podeVerCustos: boolean;
+  saving: boolean;
+  onSave: (asNewRevision?: boolean) => void;
+  onUpdateItem: (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => void;
+  onUpdatePlano: (updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft) => void;
+  onUpdateDraft: (next: OrcamentoRecord) => void;
+  onOpenAcabPanel: () => void;
+  onExpandNesting: () => void;
+  onSelectComparatorRow: (row: PlanoComparadorMaquinaRow) => void;
+  onOpenMemoria: () => void;
+}
+
+export function Ge4PainelDireito({
+  rightTab,
+  onChangeRightTab,
+  draft,
+  activeItem,
+  activePlano,
+  activeItemCalc,
+  activePlanoCalc,
+  activeTipo,
+  catalog,
+  podeVerCustos,
+  saving,
+  onSave,
+  onUpdateItem,
+  onUpdatePlano,
+  onUpdateDraft,
+  onOpenAcabPanel,
+  onExpandNesting,
+  onSelectComparatorRow,
+  onOpenMemoria,
+}: Ge4PainelDireitoProps) {
+  const [selectedAcabId, setSelectedAcabId] = useState<string | null>(
+    activeItem.acabamentos[0]?.id ?? null,
+  );
+  const [onlyBestPerMachine, setOnlyBestPerMachine] = useState(false);
+
+  // Mantém seleção sincronizada quando acabamentos mudam
+  const selectedAcab: OrcamentoAcabamentoDraft | null = useMemo(() => {
+    if (!activeItem.acabamentos.length) return null;
+    return (
+      activeItem.acabamentos.find((a) => a.id === selectedAcabId) ??
+      activeItem.acabamentos[0] ??
+      null
+    );
+  }, [activeItem.acabamentos, selectedAcabId]);
+
+  const selectedAcabCalc: CalculatedAcabamentoResult | undefined = useMemo(() => {
+    if (!selectedAcab) return undefined;
+    return activeItemCalc?.acabamentos.find((a) => a.id === selectedAcab.id);
+  }, [activeItemCalc?.acabamentos, selectedAcab]);
+
+  const selectedFinishRecord: FinishRecord | undefined = useMemo(() => {
+    if (!selectedAcab) return undefined;
+    return catalog.finishes.find(
+      (f) =>
+        (selectedAcab.acabamentoCodigo &&
+          (f.preset_origem_codigo === selectedAcab.acabamentoCodigo ||
+            f.id === selectedAcab.acabamentoCodigo)) ||
+        f.nome.toLowerCase() === selectedAcab.nome.toLowerCase(),
+    );
+  }, [catalog.finishes, selectedAcab]);
+
+  const selectedGe4Spec = useMemo(() => {
+    if (!selectedAcab) return null;
+    return (
+      getGe4FinishSpec(selectedAcab.acabamentoCodigo) ??
+      getGe4FinishSpec(selectedFinishRecord?.preset_origem_codigo)
+    );
+  }, [selectedAcab, selectedFinishRecord?.preset_origem_codigo]);
+
+  // Checklist rápido à direita (igual GE4: GUILHOT, REFILAR, MEIOCORT, ..., BOPPFOIN, Mais...)
+  const checklistItems: Ge4AcChecklistItem[] = useMemo(() => {
+    if (activeTipo?.ge4_ac_checklist && activeTipo.ge4_ac_checklist.length > 0) {
+      return activeTipo.ge4_ac_checklist;
+    }
+    const spec =
+      getGe4QuoteTypeSpec(activeTipo?.ge4_sigla) ??
+      getGe4QuoteTypeSpec(activeTipo?.ge4_codigo) ??
+      (activeTipo?.nome?.toLowerCase().includes("cartão de visita") ||
+      activeTipo?.nome?.toLowerCase().includes("cartao de visita")
+        ? getGe4QuoteTypeSpec("CARTAOVISI")
+        : null);
+    if (spec && spec.acpdmaq.length > 0) {
+      return spec.acpdmaq.map((sigla, idx) => {
+        const fSpec = getGe4FinishSpec(sigla);
+        return {
+          sigla,
+          codigo: fSpec ? `GE-${fSpec.num}-${fSpec.sigla}` : sigla,
+          auto: Boolean(spec.acpdaut[idx]),
+        };
+      });
+    }
+    return DEFAULT_GE4_CHECKLIST;
+  }, [activeTipo]);
+
+  const findAddedFinishByChecklist = (item: Ge4AcChecklistItem) => {
+    const targetSig = item.sigla.toUpperCase();
+    return activeItem.acabamentos.find((ac) => {
+      const sig = extractFinishSigla(ac.acabamentoCodigo);
+      return sig === targetSig || (ac.acabamentoCodigo ?? "").toUpperCase() === item.codigo.toUpperCase();
+    });
+  };
+
+  const handleToggleChecklistFinish = (item: Ge4AcChecklistItem) => {
+    const existing = findAddedFinishByChecklist(item);
+    if (existing) {
+      onUpdateItem((it) => ({
+        ...it,
+        acabamentos: it.acabamentos.filter((a) => a.id !== existing.id),
+      }));
+      if (selectedAcabId === existing.id) {
+        const remaining = activeItem.acabamentos.filter((a) => a.id !== existing.id);
+        setSelectedAcabId(remaining[0]?.id ?? null);
+      }
+      return;
+    }
+
+    const targetSig = item.sigla.toUpperCase();
+    const finishRec = catalog.finishes.find((f) => {
+      const code = (f.preset_origem_codigo || f.id).toUpperCase();
+      return code === item.codigo.toUpperCase() || extractFinishSigla(code) === targetSig;
+    });
+
+    const novo: OrcamentoAcabamentoDraft = finishRec
+      ? createFinishDraftFromCadastro(finishRec, catalog.machines)
+      : (() => {
+          const fSpec = getGe4FinishSpec(item.codigo) ?? getGe4FinishSpec(item.sigla);
+          const parsePar = (idx: number): number | undefined => {
+            const raw = fSpec?.parspd?.[idx];
+            if (!raw) return undefined;
+            const n = Number(String(raw).replace(",", "."));
+            return Number.isFinite(n) ? n : undefined;
+          };
+          return {
+            id: `acb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            acabamentoCodigo: item.codigo,
+            nome: fSpec?.nome ?? item.sigla,
+            categoria: fSpec?.terc ? "terceirizado" : "acabamento",
+            unidadeCalculo: fSpec?.uncusto === "mt2" ? "m2" : "unidade",
+            checked: true,
+            custoInsumoAuto: 0,
+            custoHoraRkwAuto: fSpec?.custoHora ?? 0,
+            tempoSetupMinAuto: 0,
+            velocidadeHoraAuto: 100,
+            exigeOperador: true,
+            tempoSetupMinOverride: null,
+            velocidadeHoraOverride: null,
+            custoManualOverride: null,
+            fornecedorObs: "",
+            par1: parsePar(0),
+            par2: parsePar(1),
+            par3: parsePar(2),
+            par4: parsePar(3),
+            incluirCorteEntrada: targetSig === "GUILHOT" ? true : undefined,
+            incluirRefileFinal: targetSig === "GUILHOT" ? true : undefined,
+          };
+        })();
+
+    onUpdateItem((it) => ({
+      ...it,
+      acabamentos: [...it.acabamentos, novo],
+    }));
+    setSelectedAcabId(novo.id);
+  };
+
+  const updateSelectedAcab = (updater: (ac: OrcamentoAcabamentoDraft) => OrcamentoAcabamentoDraft) => {
+    if (!selectedAcab) return;
+    onUpdateItem((it) => ({
+      ...it,
+      acabamentos: it.acabamentos.map((a) => (a.id === selectedAcab.id ? updater(a) : a)),
+    }));
+  };
+
+  // Parâmetros dinâmicos (Parâmetros / Valor) do acabamento selecionado
+  const paramDefs: Array<{ label: string; key: "par1" | "par2" | "par3" | "par4"; defaultVal: string }> =
+    useMemo(() => {
+      if (!selectedAcab) return [];
+      const pj = (selectedFinishRecord?.parametros_json ?? {}) as Record<string, unknown>;
+      const descs = Array.isArray(pj.ge4_parsdesc)
+        ? (pj.ge4_parsdesc as unknown[]).map(String).filter((s) => s.trim().length > 0)
+        : (selectedGe4Spec?.parsdesc ?? []).filter((s) => s.trim().length > 0);
+      const defs = Array.isArray(pj.ge4_parspd)
+        ? (pj.ge4_parspd as unknown[]).map(String)
+        : (selectedGe4Spec?.parspd ?? []);
+      const keys: Array<"par1" | "par2" | "par3" | "par4"> = ["par1", "par2", "par3", "par4"];
+      return descs.slice(0, 4).map((label, idx) => ({
+        label,
+        key: keys[idx]!,
+        defaultVal: defs[idx] ?? "",
+      }));
+    }, [selectedAcab, selectedFinishRecord?.parametros_json, selectedGe4Spec]);
+
+  // Cálculos extras dinâmicos (Corte / Refile para GUILHOT, ou ge4_calcdesc)
+  const calcExtrasDefs: Array<{
+    label: string;
+    checked: boolean;
+    onToggle: (next: boolean) => void;
+  }> = useMemo(() => {
+    if (!selectedAcab) return [];
+    if (isGuilhotinaCode(selectedAcab)) {
+      return [
+        {
+          label: "Corte",
+          checked: selectedAcab.incluirCorteEntrada ?? true,
+          onToggle: (next) => updateSelectedAcab((a) => ({ ...a, incluirCorteEntrada: next })),
+        },
+        {
+          label: "Refile",
+          checked: selectedAcab.incluirRefileFinal ?? true,
+          onToggle: (next) => updateSelectedAcab((a) => ({ ...a, incluirRefileFinal: next })),
+        },
+      ];
+    }
+    const pj = (selectedFinishRecord?.parametros_json ?? {}) as Record<string, unknown>;
+    const calcs = Array.isArray(pj.ge4_calcdesc)
+      ? (pj.ge4_calcdesc as unknown[]).map(String).filter((s) => s.trim().length > 0)
+      : (selectedGe4Spec?.calcdesc ?? []).filter((s) => s.trim().length > 0);
+    const cemKeys: Array<"cem1" | "cem2" | "cem3"> = ["cem1", "cem2", "cem3"];
+    return calcs.slice(0, 3).map((label, idx) => {
+      const k = cemKeys[idx]!;
+      return {
+        label,
+        checked: Boolean(selectedAcab[k]),
+        onToggle: (next) => updateSelectedAcab((a) => ({ ...a, [k]: next })),
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedAcab, selectedFinishRecord?.parametros_json, selectedGe4Spec]);
+
+  // Comparador filtrado (Apenas o melhor de cada máquina)
+  const comparatorRows = useMemo(() => {
+    const all = activePlanoCalc?.comparadorMaquinas ?? [];
+    if (!onlyBestPerMachine) return all;
+    return all.filter((r) => r.melhorDaMaquina);
+  }, [activePlanoCalc?.comparadorMaquinas, onlyBestPerMachine]);
+
+  const f5Linhas = activeItemCalc?.f5Linhas ?? [];
+  const f5Resumo = activeItemCalc?.f5Resumo;
+
+  const tabBtnCls = (active: boolean) =>
+    `flex items-center gap-1 rounded-t border border-b-0 px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+      active
+        ? "border-orange-500 bg-[#e85d22] text-white shadow-2xs"
+        : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-white hover:text-slate-950"
+    }`;
+
+  return (
+    <div className="flex h-full flex-col gap-1.5">
+      {/* Barra de Abas estilo GE4: F7-AC/MO | F8-O.Mat | F9-OA/Obs | F5-Cálculos | F2-Gravar */}
+      <div className="flex flex-wrap items-end justify-between gap-1 border-b border-slate-300">
+        <div className="flex flex-wrap items-end gap-0.5">
+          <button
+            type="button"
+            onClick={() => onChangeRightTab("acab")}
+            className={tabBtnCls(rightTab === "acab")}
+            title="Acabamentos e Mão de Obra (Atalho: F7)"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>F7-AC/MO</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeRightTab("out")}
+            className={tabBtnCls(rightTab === "out")}
+            title="Outros Materiais / Insumos / Facas (Atalho: F8)"
+          >
+            <Box className="h-3.5 w-3.5" />
+            <span>F8-O.Mat</span>
+            {activeItem.insumosAvulsos.length > 0 && (
+              <span className="ml-0.5 rounded bg-slate-900/15 px-1 text-[9.5px]">
+                {activeItem.insumosAvulsos.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeRightTab("obs")}
+            className={tabBtnCls(rightTab === "obs")}
+            title="Observações / O.S. / Instalação (Atalho: F9)"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span>F9-OA/Obs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeRightTab("mem")}
+            className={tabBtnCls(rightTab === "mem")}
+            title="Planilha de Cálculos Completa (Atalho: F5)"
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            <span>F5-Cálculos</span>
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSave(false)}
+            className="flex items-center gap-1 rounded-t border border-b-0 border-emerald-400 bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+            title="Gravar Orçamento (Atalho: F2)"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>{saving ? "Gravando..." : "F2-Gravar"}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onChangeRightTab("cv")}
+          className={`flex items-center gap-1 rounded-t border border-b-0 px-2 py-1 text-[10.5px] font-medium ${
+            rightTab === "cv"
+              ? "border-sky-600 bg-sky-700 text-white"
+              : "border-slate-300 bg-slate-50 text-slate-600 hover:bg-white"
+          }`}
+          title="Comunicação Visual / Estrutura Metalon"
+        >
+          <Wrench className="h-3 w-3" />
+          <span>CV/Metalon</span>
+        </button>
+      </div>
+
+      {/* CONTEÚDO DA ABA ATIVA */}
+      {rightTab === "acab" && (
+        <div className="grid min-h-[222px] grid-cols-1 gap-1.5 lg:grid-cols-[1.25fr_0.95fr_118px]">
+          {/* 1. Tabela AC=Acabamentos | Plano(s) | Custo */}
+          <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+            <div className="grid grid-cols-[24px_1fr_44px_58px_18px] border-b border-slate-300 bg-[#dce6f2] px-1 py-0.5 text-[10.5px] font-semibold text-slate-800">
+              <span>#</span>
+              <span>AC=Acabamentos</span>
+              <span className="text-center">Pl.</span>
+              <span className="text-right">Custo</span>
+              <span />
+            </div>
+            <div className="max-h-[205px] flex-1 overflow-y-auto divide-y divide-slate-200">
+              {Array.from({ length: Math.max(10, activeItem.acabamentos.length) }).map((_, idx) => {
+                const ac = activeItem.acabamentos[idx];
+                const acCalc = ac
+                  ? activeItemCalc?.acabamentos.find((r) => r.id === ac.id)
+                  : undefined;
+                const isSelected = Boolean(ac && selectedAcab?.id === ac.id);
+                const sig = ac ? extractFinishSigla(ac.acabamentoCodigo) : "";
+                const label = ac ? (sig ? `${ac.nome}(${sig})` : ac.nome) : "";
+
+                return (
+                  <div
+                    key={ac?.id ?? `empty-ac-${idx}`}
+                    onClick={() => ac && setSelectedAcabId(ac.id)}
+                    className={`grid h-[20px] grid-cols-[24px_1fr_44px_58px_18px] items-center px-1 text-[11px] ${
+                      ac ? "cursor-pointer" : ""
+                    } ${
+                      isSelected
+                        ? "bg-gradient-to-b from-slate-200 to-slate-300 font-semibold text-slate-950"
+                        : ac
+                          ? "bg-white text-slate-900 hover:bg-sky-50"
+                          : "bg-white text-slate-300"
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="truncate pr-1" title={label}>
+                      {label}
+                    </span>
+                    <span className="text-center font-mono text-[10px] text-slate-500">
+                      {ac ? "" : ""}
+                    </span>
+                    <span className="text-right font-mono text-[10.5px] text-slate-800">
+                      {ac && podeVerCustos && acCalc
+                        ? formatNumberBR(acCalc.custoAplicado, 2)
+                        : ""}
+                    </span>
+                    <span className="flex justify-center">
+                      {ac && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateItem((it) => ({
+                              ...it,
+                              acabamentos: it.acabamentos.filter((a) => a.id !== ac.id),
+                            }));
+                          }}
+                          className="text-slate-400 hover:text-rose-600"
+                          title="Remover acabamento"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Coluna do meio: Parâmetros / Valor + Cálculos extras */}
+          <div className="flex flex-col gap-1.5">
+            {/* Parâmetros | Valor */}
+            <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+              <div className="grid grid-cols-[1fr_68px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                <span>Parâmetros</span>
+                <span className="border-l border-slate-300 pl-1.5">Valor</span>
+              </div>
+              <div className="divide-y divide-slate-200">
+                {selectedAcab ? (
+                  <>
+                    {paramDefs.map((p) => {
+                      const curVal = selectedAcab[p.key];
+                      const displayVal =
+                        curVal !== undefined && curVal !== null ? String(curVal) : p.defaultVal;
+                      return (
+                        <div
+                          key={p.key}
+                          className="grid h-[21px] grid-cols-[1fr_68px] items-center bg-white text-[11px]"
+                        >
+                          <span
+                            className="truncate bg-slate-100 px-1.5 py-0.5 font-medium text-slate-800"
+                            title={p.label}
+                          >
+                            {p.label}
+                          </span>
+                          <div className="border-l border-slate-200">
+                            <SafeParamInput
+                              value={displayVal}
+                              placeholder={p.defaultVal || "0"}
+                              onCommit={(raw) => {
+                                const n = parseLocaleNum(raw);
+                                updateSelectedAcab((a) => ({
+                                  ...a,
+                                  [p.key]: n ?? undefined,
+                                }));
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {/* Linha extra de override manual de custo */}
+                    <div className="grid h-[21px] grid-cols-[1fr_68px] items-center bg-white text-[10.5px]">
+                      <span className="truncate px-1.5 text-slate-500">Custo manual (R$)</span>
+                      <div className="border-l border-slate-200">
+                        <SafeParamInput
+                          value={
+                            selectedAcab.custoManualOverride !== null &&
+                            selectedAcab.custoManualOverride !== undefined
+                              ? formatNumberBR(selectedAcab.custoManualOverride, 2)
+                              : ""
+                          }
+                          placeholder="Auto"
+                          onCommit={(raw) => {
+                            const n = parseLocaleNum(raw);
+                            updateSelectedAcab((a) => ({
+                              ...a,
+                              custoManualOverride: n !== null && n >= 0 ? n : null,
+                            }));
+                          }}
+                        />
+                      </div>
+                    </div>
+                    {Array.from({ length: Math.max(0, 3 - paramDefs.length) }).map((_, i) => (
+                      <div key={`ep-${i}`} className="h-[20px] bg-white" />
+                    ))}
+                  </>
+                ) : (
+                  <div className="px-2 py-3 text-center text-[10.5px] text-slate-400">
+                    Selecione um acabamento à esquerda
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Cálculos extras */}
+            <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+              <div className="border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                Cálculos extras
+              </div>
+              <div className="flex-1 divide-y divide-slate-200">
+                {calcExtrasDefs.length > 0 ? (
+                  calcExtrasDefs.map((ce) => (
+                    <label
+                      key={ce.label}
+                      className="flex h-[21px] cursor-pointer items-center justify-between px-1.5 text-[11px] text-slate-800 hover:bg-sky-50"
+                    >
+                      <span className="truncate font-medium">{ce.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={ce.checked}
+                        onChange={(e) => ce.onToggle(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-orange-600"
+                      />
+                    </label>
+                  ))
+                ) : (
+                  <div className="px-2 py-2 text-[10px] text-slate-400">
+                    {selectedAcabCalc?.detalhe ? (
+                      <span className="font-mono text-[10px] text-slate-600">
+                        {selectedAcabCalc.detalhe}
+                      </span>
+                    ) : (
+                      "Sem opções extras para este processo"
+                    )}
+                  </div>
+                )}
+              </div>
+              {selectedAcabCalc?.avisoOperador && (
+                <div className="flex items-start gap-1 border-t border-amber-300 bg-amber-50 px-1.5 py-1 text-[10px] font-medium text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
+                  <span>{selectedAcabCalc.avisoOperador}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3. Checklist rápido à direita (GUILHOT, REFILAR, ..., BOPPFOIN, Mais...) */}
+          <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+            <div className="flex-1 overflow-y-auto py-0.5">
+              {checklistItems.map((item) => {
+                const active = Boolean(findAddedFinishByChecklist(item));
+                const isSelected = Boolean(
+                  selectedAcab &&
+                    extractFinishSigla(selectedAcab.acabamentoCodigo) === item.sigla.toUpperCase(),
+                );
+                return (
+                  <label
+                    key={item.codigo}
+                    className={`flex cursor-pointer items-center gap-1.5 px-1.5 py-[2px] text-[10.5px] font-medium ${
+                      isSelected
+                        ? "bg-[#e85d22] text-white"
+                        : active
+                          ? "bg-orange-50 text-slate-900 hover:bg-orange-100"
+                          : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      onChange={() => handleToggleChecklistFinish(item)}
+                      className="h-3 w-3 shrink-0 accent-[#e85d22]"
+                    />
+                    <span className="truncate font-mono text-[10.5px]">{item.sigla}</span>
+                  </label>
+                );
+              })}
+              <button
+                type="button"
+                onClick={onOpenAcabPanel}
+                className="flex w-full items-center gap-1.5 px-1.5 py-1 text-left text-[10.5px] font-semibold text-sky-700 hover:bg-sky-50"
+              >
+                <Plus className="h-3 w-3 shrink-0" />
+                <span>Mais... ({catalog.finishes.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ABA F5-CÁLCULOS (1:1 com print #4 do GE4) */}
+      {rightTab === "mem" && (
+        <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+          <div className="max-h-[260px] overflow-auto">
+            <table className="w-full border-collapse text-[11px]">
+              <thead className="sticky top-0 z-10 bg-[#dce6f2] text-slate-800">
+                <tr>
+                  <th className="w-7 border-b border-r border-slate-300 px-1 py-1 text-left font-semibold">
+                    #
+                  </th>
+                  <th className="w-7 border-b border-r border-slate-300 px-1 py-1 text-center font-semibold">
+                    Pl
+                  </th>
+                  <th className="border-b border-r border-slate-300 px-1.5 py-1 text-left font-semibold">
+                    Processos calculados
+                  </th>
+                  <th className="w-16 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold">
+                    Quantidade
+                  </th>
+                  <th className="w-14 border-b border-r border-slate-300 px-1 py-1 text-left font-semibold">
+                    Unid
+                  </th>
+                  <th className="w-16 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold">
+                    Pr.Unit.
+                  </th>
+                  <th className="w-20 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold">
+                    Custo+CM
+                  </th>
+                  <th className="w-12 border-b border-slate-300 px-1 py-1 text-center font-semibold">
+                    Tipo
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                {podeVerCustos ? (
+                  Array.from({ length: Math.max(10, f5Linhas.length) }).map((_, idx) => {
+                    const row = f5Linhas[idx];
+                    const prDecimals =
+                      row && row.precoUnitario > 0 && row.precoUnitario < 1 ? 4 : 2;
+                    return (
+                      <tr
+                        key={idx}
+                        className={
+                          row
+                            ? idx === 0
+                              ? "bg-sky-50/70 text-slate-900"
+                              : "bg-white text-slate-900 hover:bg-slate-50"
+                            : "bg-white text-slate-300"
+                        }
+                      >
+                        <td className="border-r border-slate-200 px-1 py-0.5 text-[10px] text-slate-500">
+                          {String(idx + 1).padStart(2, "0")}
+                        </td>
+                        <td className="border-r border-slate-200 px-1 py-0.5 text-center">
+                          {row?.planoNumero ?? ""}
+                        </td>
+                        <td className="border-r border-slate-200 px-1.5 py-0.5 font-sans">
+                          {row?.descricao ?? ""}
+                        </td>
+                        <td className="border-r border-slate-200 px-1.5 py-0.5 text-right">
+                          {row ? formatNumberBR(row.quantidade, 2) : ""}
+                        </td>
+                        <td className="border-r border-slate-200 px-1 py-0.5 text-slate-700">
+                          {row?.unidade ?? ""}
+                        </td>
+                        <td className="border-r border-slate-200 px-1.5 py-0.5 text-right">
+                          {row ? formatNumberBR(row.precoUnitario, prDecimals) : ""}
+                        </td>
+                        <td className="border-r border-slate-200 px-1.5 py-0.5 text-right font-semibold">
+                          {row ? formatNumberBR(row.custoTotal, 2) : ""}
+                        </td>
+                        <td className="px-1 py-0.5 text-center font-sans text-[10px]">
+                          {row ? (
+                            <span
+                              className={`inline-block rounded px-1 py-[1px] font-semibold ${
+                                row.tipo === "Prod"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : row.tipo === "3os"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {row.tipo}
+                            </span>
+                          ) : (
+                            ""
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={8} className="px-3 py-6 text-center font-sans text-slate-500">
+                      Perfil comercial sem permissão para visualização de custos internos.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 7 Caixas de Rodapé 1:1 com GE4 F5-Cálculos */}
+          {podeVerCustos && f5Resumo && (
+            <div className="grid grid-cols-2 gap-1.5 border-t border-slate-300 bg-[#edf2f8] p-1.5 sm:grid-cols-4 lg:grid-cols-7">
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">Matéria prima</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                  {formatNumberBR(f5Resumo.materiaPrima, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">Serviços 3os</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                  {formatNumberBR(f5Resumo.servicos3os, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">Produção</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                  {formatNumberBR(f5Resumo.producao, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">Custo total</span>
+                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11px] font-bold text-slate-950">
+                  {formatNumberBR(f5Resumo.custoTotal, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">Comissões</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] text-slate-800">
+                  {formatNumberBR(f5Resumo.comissoes, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[10px] font-medium text-slate-600">
+                  C.Marginal {formatNumberBR(f5Resumo.contribuicaoMarginalPct, 1)}%
+                </span>
+                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-emerald-900">
+                  {formatNumberBR(f5Resumo.contribuicaoMarginalValor, 2)}
+                </div>
+              </div>
+              <div className="flex flex-col">
+                <span className="flex items-center justify-between text-[10px] font-medium text-slate-600">
+                  <span>CF ating. {formatNumberBR(f5Resumo.cfAtingidoPct, 1)}%</span>
+                  <button
+                    type="button"
+                    onClick={onOpenMemoria}
+                    className="text-[9.5px] font-semibold text-sky-700 underline hover:text-sky-900"
+                  >
+                    Detalhar
+                  </button>
+                </span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] text-slate-800">
+                  {formatNumberBR(f5Resumo.cfAtingidoValor, 2)}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ABA F8-O.Mat (Outros Materiais / Insumos / Faca Especial) */}
+      {rightTab === "out" && (
+        <div className="flex flex-col gap-2 rounded border border-slate-300 bg-white p-2 text-[11px]">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+            <span className="font-semibold text-slate-800">
+              Outros Materiais / Insumos Avulsos
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateItem((it) => ({
+                  ...it,
+                  insumosAvulsos: [
+                    ...it.insumosAvulsos,
+                    {
+                      id: `ins-${Date.now()}`,
+                      nome: "Insumo / Material Auxiliar",
+                      unidade: "un",
+                      quantidade: 1,
+                      custoUnitario: 0,
+                    },
+                  ],
+                }))
+              }
+              className="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              <Plus className="h-3 w-3" /> Adicionar material
+            </button>
+          </div>
+          {activeItem.insumosAvulsos.length === 0 ? (
+            <p className="py-2 text-center text-slate-400">
+              Nenhum material avulso adicionado (envelopes, ilhós avulsos, embalagem, etc.).
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {activeItem.insumosAvulsos.map((ins) => (
+                <div
+                  key={ins.id}
+                  className="grid grid-cols-[1fr_54px_48px_72px_22px] items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={ins.nome}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        insumosAvulsos: it.insumosAvulsos.map((x) =>
+                          x.id === ins.id ? { ...x, nome: e.target.value } : x,
+                        ),
+                      }))
+                    }
+                    className="h-6 rounded border border-slate-300 px-1.5 text-[11px]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={ins.quantidade}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        insumosAvulsos: it.insumosAvulsos.map((x) =>
+                          x.id === ins.id
+                            ? { ...x, quantidade: Math.max(0, Number(e.target.value) || 0) }
+                            : x,
+                        ),
+                      }))
+                    }
+                    className="h-6 rounded border border-slate-300 px-1 text-right font-mono text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    value={ins.unidade}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        insumosAvulsos: it.insumosAvulsos.map((x) =>
+                          x.id === ins.id ? { ...x, unidade: e.target.value } : x,
+                        ),
+                      }))
+                    }
+                    className="h-6 rounded border border-slate-300 px-1 text-center text-[10.5px]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={ins.custoUnitario}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        insumosAvulsos: it.insumosAvulsos.map((x) =>
+                          x.id === ins.id
+                            ? { ...x, custoUnitario: Math.max(0, Number(e.target.value) || 0) }
+                            : x,
+                        ),
+                      }))
+                    }
+                    className="h-6 rounded border border-slate-300 px-1 text-right font-mono text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        insumosAvulsos: it.insumosAvulsos.filter((x) => x.id !== ins.id),
+                      }))
+                    }
+                    className="flex h-6 w-5 items-center justify-center text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Faca Especial / Matriz */}
+          <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-2">
+            <label className="flex items-center gap-2 font-semibold text-slate-800">
+              <input
+                type="checkbox"
+                checked={activeItem.matriz.ativo}
+                onChange={(e) =>
+                  onUpdateItem((it) => ({
+                    ...it,
+                    matriz: { ...it.matriz, ativo: e.target.checked },
+                  }))
+                }
+                className="accent-orange-600"
+              />
+              <span>Incluir Faca Especial / Clichê / Matriz</span>
+            </label>
+            {activeItem.matriz.ativo && (
+              <div className="mt-1.5 grid grid-cols-[1fr_110px] gap-1.5">
+                <input
+                  type="text"
+                  value={activeItem.matriz.descricao}
+                  onChange={(e) =>
+                    onUpdateItem((it) => ({
+                      ...it,
+                      matriz: { ...it.matriz, descricao: e.target.value },
+                    }))
+                  }
+                  className="h-6 rounded border border-slate-300 bg-white px-1.5 text-[11px]"
+                  placeholder="Descrição da faca / clichê"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={activeItem.matriz.custoConfeccao}
+                  onChange={(e) =>
+                    onUpdateItem((it) => ({
+                      ...it,
+                      matriz: {
+                        ...it.matriz,
+                        custoConfeccao: Math.max(0, Number(e.target.value) || 0),
+                      },
+                    }))
+                  }
+                  className="h-6 rounded border border-slate-300 bg-white px-1.5 text-right font-mono text-[11px]"
+                  placeholder="R$ Custo"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ABA F9-OA/Obs (Observações Comerciais / O.S. / Instalação) */}
+      {rightTab === "obs" && (
+        <div className="grid grid-cols-1 gap-2 rounded border border-slate-300 bg-white p-2 text-[11px] sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <label className="font-semibold text-slate-700">
+              Observações Comerciais (vai na Proposta PDF)
+            </label>
+            <textarea
+              rows={4}
+              value={draft.observacoesComerciais}
+              onChange={(e) =>
+                onUpdateDraft({ ...draft, observacoesComerciais: e.target.value })
+              }
+              className="rounded border border-slate-300 p-1.5 text-[11px] outline-none focus:border-sky-500"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="font-semibold text-slate-700">
+              Instruções Técnicas Internas (vai na O.S.)
+            </label>
+            <textarea
+              rows={4}
+              value={activeItem.instrucoesTecnicasInternas}
+              onChange={(e) =>
+                onUpdateItem((it) => ({
+                  ...it,
+                  instrucoesTecnicasInternas: e.target.value,
+                }))
+              }
+              className="rounded border border-slate-300 p-1.5 text-[11px] outline-none focus:border-sky-500"
+            />
+          </div>
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
+            <label className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <input
+                type="checkbox"
+                checked={activeItem.instalacao.ativo}
+                onChange={(e) =>
+                  onUpdateItem((it) => ({
+                    ...it,
+                    instalacao: { ...it.instalacao, ativo: e.target.checked },
+                  }))
+                }
+                className="accent-orange-600"
+              />
+              <span>Instalação em Campo</span>
+            </label>
+            {activeItem.instalacao.ativo && (
+              <>
+                <label className="flex items-center gap-1">
+                  <span>Horas:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={activeItem.instalacao.horasCampo}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        instalacao: {
+                          ...it.instalacao,
+                          horasCampo: Math.max(0, Number(e.target.value) || 0),
+                        },
+                      }))
+                    }
+                    className="h-6 w-14 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  <span>R$/h:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={activeItem.instalacao.valorHoraEquipe}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        instalacao: {
+                          ...it.instalacao,
+                          valorHoraEquipe: Math.max(0, Number(e.target.value) || 0),
+                        },
+                      }))
+                    }
+                    className="h-6 w-16 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  <span>KM:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={activeItem.instalacao.deslocamentoKm}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        instalacao: {
+                          ...it.instalacao,
+                          deslocamentoKm: Math.max(0, Number(e.target.value) || 0),
+                        },
+                      }))
+                    }
+                    className="h-6 w-14 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                  />
+                </label>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ABA CV / Metalon */}
+      {rightTab === "cv" && activePlano && (() => {
+        const defaultMetalon: EstruturaMetalonUiConfig = {
+          enabled: false,
+          perfilLarguraMm: 25,
+          perfilAlturaMm: 25,
+          profundidadeCm: 0,
+          espacamentoVerticalMaxCm: 100,
+          montantesOverride: null,
+          custoPorBarra: 64,
+          pesoPorMetroKg: 1.32,
+          recuoPerimetralCm: 0,
+        };
+        const mCfg: EstruturaMetalonUiConfig = {
+          ...defaultMetalon,
+          ...(activePlano.metalonConfig ?? {}),
+        };
+        const mRes = computarEstruturaMetalon(
+          activePlano.larguraCm,
+          activePlano.alturaCm,
+          activeItem.quantidade,
+          mCfg,
+        );
+        return (
+          <div className="max-h-[240px] overflow-y-auto rounded border border-slate-300 bg-white p-2">
+            <PainelEstruturaMetalon
+              larguraCm={activePlano.larguraCm}
+              alturaCm={activePlano.alturaCm}
+              quantidade={activeItem.quantidade}
+              config={mCfg}
+              resultado={mRes}
+              podeVerCustos={podeVerCustos}
+              onChangeConfig={(patch) =>
+                onUpdatePlano((pl) => ({
+                  ...pl,
+                  metalonConfig: { ...mCfg, ...patch },
+                }))
+              }
+            />
+          </div>
+        );
+      })()}
+
+      {/* BLOCO INFERIOR DIREITO: Folha Mãe SVG + Comparador GE4 (sempre visível na aba F7-AC/MO) */}
+      {rightTab !== "mem" && (
+        <div className="grid flex-1 grid-cols-1 gap-1.5 md:grid-cols-[246px_1fr]">
+          {/* Esquerda: Folha Mãe SVG 96cm x 66cm + TR + Pinça Verde */}
+          <Ge4SheetDiagramSvg
+            plano={activePlano}
+            planoCalc={activePlanoCalc}
+            onExpand={onExpandNesting}
+          />
+
+          {/* Direita: Comparador FF | MO | FI | Máquina | Material | Dif.custo */}
+          <div className="flex flex-col justify-between overflow-hidden rounded border border-slate-300 bg-white">
+            <div className="max-h-[134px] flex-1 overflow-auto">
+              <table className="w-full border-collapse text-[10.5px]">
+                <thead className="sticky top-0 bg-[#dce6f2] text-slate-800">
+                  <tr>
+                    <th className="w-9 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
+                      FF
+                    </th>
+                    <th className="w-11 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
+                      MO
+                    </th>
+                    <th className="w-9 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
+                      FI
+                    </th>
+                    <th className="border-b border-r border-slate-300 px-1 py-0.5 text-left font-semibold">
+                      Máquina
+                    </th>
+                    <th className="border-b border-r border-slate-300 px-1 py-0.5 text-left font-semibold">
+                      Material
+                    </th>
+                    <th className="w-16 border-b border-slate-300 px-1 py-0.5 text-right font-semibold">
+                      Dif.custo
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 font-mono text-[10.5px]">
+                  {comparatorRows.length > 0 ? (
+                    comparatorRows.map((row, idx) => {
+                      const dif = row.difCusto ?? 0;
+                      return (
+                        <tr
+                          key={`${row.maquinaCodigo}-${row.formatLabel}-${idx}`}
+                          onClick={() => onSelectComparatorRow(row)}
+                          className={`cursor-pointer ${
+                            row.selected
+                              ? "bg-sky-100 font-semibold text-sky-950"
+                              : "bg-white text-slate-800 hover:bg-amber-50"
+                          }`}
+                          title={`Clique para aplicar ${row.machineName} (${row.formatLabel})`}
+                        >
+                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
+                            {row.ff ?? ""}
+                          </td>
+                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
+                            {row.mo ?? row.montagem ?? ""}
+                          </td>
+                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
+                            {row.fi ?? row.formatoCorteN ?? ""}
+                          </td>
+                          <td className="max-w-[115px] truncate border-r border-slate-200 px-1 py-0.5 font-sans">
+                            {row.machineName}
+                          </td>
+                          <td className="max-w-[95px] truncate border-r border-slate-200 px-1 py-0.5 font-sans text-slate-600">
+                            {row.materialLabel || row.formatLabel}
+                          </td>
+                          <td
+                            className={`px-1 py-0.5 text-right font-semibold ${
+                              dif <= 0.01 ? "text-emerald-700" : "text-slate-700"
+                            }`}
+                          >
+                            {podeVerCustos
+                              ? dif <= 0.01
+                                ? "0,00"
+                                : `+${formatNumberBR(dif, 2)}`
+                              : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-2 py-6 text-center font-sans text-[10.5px] text-slate-400"
+                      >
+                        Nenhuma alternativa de máquina disponível
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] text-slate-700">
+              <label className="flex cursor-pointer items-center gap-1.5 select-none">
+                <input
+                  type="checkbox"
+                  checked={onlyBestPerMachine}
+                  onChange={(e) => setOnlyBestPerMachine(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-orange-600"
+                />
+                <span>Apenas o melhor de cada máquina</span>
+              </label>
+              <span className="font-mono text-[10px] text-slate-500">
+                {comparatorRows.length} opç.
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

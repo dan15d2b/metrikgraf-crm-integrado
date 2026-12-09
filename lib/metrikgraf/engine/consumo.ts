@@ -1,5 +1,6 @@
 import { round } from "./math";
 import type { ResultadoNesting } from "./nesting";
+import { avaliarClickGe4 } from "./ge4Formulas";
 
 /** Níveis de cobertura/densidade de tinta ou toner. */
 export type DensidadeCor = "Traco" | "Media" | "Pesada" | "Chapado";
@@ -38,7 +39,20 @@ export interface PlanoCalculoInput {
     | string;
   valorInsumoBase: number;
   valorInsumoExtra: number;
-  baseClique?: "folha_maquina" | "equivalente_a4" | "duplo_banner" | string;
+  baseClique?: "ge4_a4_a3_banner" | "folha_maquina" | "equivalente_a4" | "duplo_banner" | string;
+  /** Tabela GE4 VTB[1..6] de cliques digitais: [A4 PB, A3 PB, Banner PB, A4 Cor, A3 Cor, Banner Cor]. */
+  clickVtb?: number[] | null;
+}
+
+/** Extrai (ncf, ncv) de strings de cor como '4x4', '4x0', '4x1', '1x1', '1x0', 'sem_impressao'. */
+export function parseCoresFrenteVerso(cores: string): { ncf: number; ncv: number } {
+  const c = (cores || "").toLowerCase().trim();
+  if (!c || c === "sem_impressao" || c === "0x0") return { ncf: 0, ncv: 0 };
+  const m = /^(\d+)\s*[x×]\s*(\d+)$/.exec(c);
+  if (m) return { ncf: Number(m[1]) || 0, ncv: Number(m[2]) || 0 };
+  if (c === "4") return { ncf: 4, ncv: 0 };
+  if (c === "1") return { ncf: 1, ncv: 0 };
+  return { ncf: 4, ncv: 0 };
 }
 
 /** Calcula o multiplicador de cliques conforme contrato digital (folha inteira vs equivalente A4 vs banner). */
@@ -84,6 +98,14 @@ export interface ResultadoPlanoCalculo {
   custoTotalPlano: number;
   creepTotalMm: number;
   alertaCreep: boolean;
+  /** Campos técnicos extras no padrão GE4 (N°_Impr., Acerto, T.Impr., Cliques 3os, QU%). */
+  impressoesLiquidas?: number;
+  quebraConsolidadaPct?: number;
+  horasAcertoMaquina?: number;
+  horasImpressaoMaquina?: number;
+  cliquesTotal?: number;
+  clickPrecoUnitario?: number;
+  clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
 }
 
 const FATOR_DENSIDADE: Record<DensidadeCor, number> = {
@@ -187,26 +209,54 @@ export function calcularPlanoConsumo(
     input.perdaAcertoFixa + input.acertoFixoAcabamentosFolhas + folhasLiquidasMaq * pctQuebraTotal
   );
   const folhasBrutasMaq = folhasLiquidasMaq + folhasPerda;
-  const folhasInteirasEstoque = Math.ceil(folhasBrutasMaq / Math.max(1, nesting.corteMae.formatoN));
+  const formatoN = Math.max(1, nesting.corteMae.formatoN);
+  const folhasInteirasEstoque = Math.ceil(folhasBrutasMaq / formatoN);
+  const folhasLiquidasBaseMae = Math.max(
+    folhasLiquidasMaq,
+    Math.ceil(folhasLiquidasMaq / formatoN) * formatoN
+  );
+  const quebraConsolidadaPct =
+    folhasLiquidasBaseMae > 0 ? round((folhasPerda / folhasLiquidasBaseMae) * 100, 2) : 0;
+
+  const { ncf, ncv } = parseCoresFrenteVerso(input.cores);
+  const numLados = semImpressao ? 0 : ncv > 0 ? 2 : 1;
+  const impressoesLiquidas = folhasLiquidasMaq * Math.max(1, numLados);
 
   const m2FolhaMaquina = (nesting.papelLarguraMm / 1000) * (nesting.papelAlturaMm / 1000);
   const m2TotaisFolhas = round(folhasBrutasMaq * m2FolhaMaquina, 3);
   const custoSubstratoFolha = round(folhasInteirasEstoque * input.custoUnitarioSubstrato, 2);
 
+  const hasGe4ClickVtb =
+    input.tipoInsumoMaquina === "clique_digital" &&
+    Array.isArray(input.clickVtb) &&
+    input.clickVtb.length >= 6;
+
+  let horasAcerto = round(input.tempoAcertoMin / 60, 4);
+  let horasImpr = 0;
   let horasCalculadas: number;
   if (input.unidadeVelocidade === "mm/min") {
     const p = nesting.pecasSvg[0];
     const perimetroPecaMm = p ? 2 * (p.larguraMm + p.alturaMm) : 1000;
     const perimetroTotalMm = demandaTotalUnidades * perimetroPecaMm;
     const velMmMin = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
-    horasCalculadas = round(input.tempoAcertoMin / 60 + perimetroTotalMm / velMmMin / 60, 4);
+    horasImpr = round(perimetroTotalMm / velMmMin / 60, 4);
+    horasCalculadas = round(horasAcerto + horasImpr, 4);
+  } else if (hasGe4ClickVtb) {
+    // Padrão GE4 Copiadora (383/380/356): N°_Impr. = folhasLiquidas * lados; Total = round(acerto + impr, 2)
+    const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
+    const acertoRaw = input.tempoAcertoMin / 60;
+    const imprRaw = impressoesLiquidas / velFlsHora;
+    horasAcerto = round(acertoRaw, 2);
+    horasImpr = round(imprRaw, 2);
+    horasCalculadas = round(acertoRaw + imprRaw, 2);
   } else {
     const passadasMaquina =
       ehFrenteVerso && input.tipoInsumoMaquina === "offset_chapa_tinta"
         ? folhasBrutasMaq * 2
         : folhasBrutasMaq;
     const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
-    horasCalculadas = round(input.tempoAcertoMin / 60 + passadasMaquina / velFlsHora, 4);
+    horasImpr = round(passadasMaquina / velFlsHora, 4);
+    horasCalculadas = round(horasAcerto + horasImpr, 4);
   }
 
   const horasMaq =
@@ -217,15 +267,35 @@ export function calcularPlanoConsumo(
   const custoRkwFolha = round(horasMaq * input.custoHoraRkwEfetivo, 2);
 
   let custoInsumosFolha = 0;
+  let cliquesTotal = 0;
+  let clickPrecoUnitario = 0;
+  let clickFaixaLabel: "A4" | "A3" | "Banner" | null = null;
   if (!semImpressao) {
     if (input.tipoInsumoMaquina === "clique_digital") {
-      const fatorClique = calcularFatorCliqueDigital(
-        nesting.papelLarguraMm,
-        nesting.papelAlturaMm,
-        input.baseClique
-      );
-      const cliques = folhasBrutasMaq * (ehFrenteVerso ? 2 : 1) * fatorClique;
-      custoInsumosFolha = round(cliques * input.valorInsumoBase, 2);
+      if (hasGe4ClickVtb) {
+        const resClick = avaliarClickGe4({
+          folhasBrutasMaquina: folhasBrutasMaq,
+          l1cMm: nesting.papelLarguraMm,
+          l2cMm: nesting.papelAlturaMm,
+          ncf,
+          ncv,
+          vtb: input.clickVtb!,
+        });
+        cliquesTotal = resClick.totalCliques;
+        clickPrecoUnitario = resClick.precoUnitarioMedio;
+        clickFaixaLabel = resClick.faixaLabel;
+        custoInsumosFolha = resClick.custoTotal;
+      } else {
+        const fatorClique = calcularFatorCliqueDigital(
+          nesting.papelLarguraMm,
+          nesting.papelAlturaMm,
+          input.baseClique
+        );
+        const cliques = folhasBrutasMaq * (ehFrenteVerso ? 2 : 1) * fatorClique;
+        cliquesTotal = cliques;
+        clickPrecoUnitario = input.valorInsumoBase;
+        custoInsumosFolha = round(cliques * input.valorInsumoBase, 2);
+      }
     } else if (input.tipoInsumoMaquina === "offset_chapa_tinta") {
       const numCores = input.cores.startsWith("4") ? 4 : input.cores.startsWith("2") ? 2 : 1;
       const totalChapas = regime === "FrenteVersoSep" ? numCores * 2 : numCores;
@@ -269,5 +339,12 @@ export function calcularPlanoConsumo(
     custoTotalPlano: round(custoSubstratoFolha + custoInsumosFolha + custoRkwFolha, 2),
     creepTotalMm: creepMm,
     alertaCreep: creepMm > 1.0,
+    impressoesLiquidas,
+    quebraConsolidadaPct,
+    horasAcertoMaquina: horasAcerto,
+    horasImpressaoMaquina: horasImpr,
+    cliquesTotal,
+    clickPrecoUnitario,
+    clickFaixaLabel,
   };
 }

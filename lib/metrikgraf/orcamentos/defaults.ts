@@ -11,6 +11,7 @@ import {
 } from "@/lib/metrikgraf/catalog/substrateVariations";
 import type { ClienteRecord, ConfigFinanceiraResumo, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import type { SemaforoMargem } from "@/lib/metrikgraf/engine";
+import { getGe4FinishSpec } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import { calcularOrcamentoCompleto } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   filtrarMaquinasCompativeis,
@@ -243,9 +244,26 @@ export function createFinishDraftFromCadastro(
   machines: MachineRecord[]
 ): OrcamentoAcabamentoDraft {
   const linked = finish.maquina_id ? machines.find((m) => m.id === finish.maquina_id) : undefined;
+  const code = finish.preset_origem_codigo || finish.id;
+  const ge4Spec = getGe4FinishSpec(code);
+  const paramsJson = (finish.parametros_json ?? {}) as Record<string, unknown>;
+  const parspd = Array.isArray(paramsJson.ge4_parspd)
+    ? (paramsJson.ge4_parspd as unknown[]).map(String)
+    : (ge4Spec?.parspd ?? []);
+  const parsePar = (idx: number): number | undefined => {
+    const raw = parspd[idx];
+    if (raw === undefined || raw === "") return undefined;
+    const n = Number(String(raw).replace(",", "."));
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const isGuilhot =
+    code.toUpperCase() === "GE-372-GUILHOT" ||
+    code.toUpperCase() === "GUILHOT" ||
+    finish.nome.toLowerCase().startsWith("guilhotina");
+
   return {
     id: `acb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    acabamentoCodigo: finish.preset_origem_codigo || finish.id,
+    acabamentoCodigo: code,
     nome: finish.nome,
     categoria: finish.categoria,
     unidadeCalculo: finish.unidade_calculo,
@@ -259,6 +277,15 @@ export function createFinishDraftFromCadastro(
     velocidadeHoraOverride: null,
     custoManualOverride: null,
     fornecedorObs: "",
+    par1: parsePar(0),
+    par2: parsePar(1),
+    par3: parsePar(2),
+    par4: parsePar(3),
+    cem1: ge4Spec?.calcauto?.[0] ?? (isGuilhot ? true : undefined),
+    cem2: ge4Spec?.calcauto?.[1] ?? (isGuilhot ? true : undefined),
+    cem3: ge4Spec?.calcauto?.[2] ?? undefined,
+    incluirCorteEntrada: isGuilhot ? true : undefined,
+    incluirRefileFinal: isGuilhot ? true : undefined,
   };
 }
 
@@ -340,16 +367,31 @@ export function createOrcamentoItemFromProduto(
     tituloServico: planoTpl?.nome ?? null,
   });
 
+  const isCartaoVisita = Boolean(
+    produto?.ge4_sigla?.toUpperCase() === "CARTAOVISI" ||
+      produto?.nome?.toLowerCase().includes("cartão de visita") ||
+      produto?.nome?.toLowerCase().includes("cartao de visita"),
+  );
+
   const substratosCompativeis = filtrarSubstratosCompativeis(catalog.substrates, regraMotor);
   const subMatchDireto = planoTpl?.substrato_codigo
     ? catalog.substrates.find(
         (s) => s.preset_origem_codigo === planoTpl.substrato_codigo || s.id === planoTpl.substrato_codigo
       )
     : undefined;
+  const subCartaoDefault = isCartaoVisita
+    ? substratosCompativeis.find(
+        (s) =>
+          s.nome.toLowerCase().includes("couch") &&
+          s.nome.toLowerCase().includes("brilho") &&
+          Math.round(s.gramatura_g ?? 0) === 300,
+      ) ??
+      substratosCompativeis.find((s) => Math.round(s.gramatura_g ?? 0) === 300)
+    : undefined;
   const subMatch =
     subMatchDireto && regraMotor.formatosSubstrato.includes(subMatchDireto.formato_tipo as "folha" | "bobina" | "chapa" | "barra")
       ? subMatchDireto
-      : substratosCompativeis[0] ?? subMatchDireto;
+      : subCartaoDefault ?? substratosCompativeis[0] ?? subMatchDireto;
 
   const subGroups = buildSubstrateProfileGroups(catalog.substrates);
   const subCodeResolved = subMatch ? subMatch.preset_origem_codigo || subMatch.id : (planoTpl?.substrato_codigo ?? null);
@@ -365,10 +407,13 @@ export function createOrcamentoItemFromProduto(
         (m) => m.preset_origem_codigo === planoTpl.maquina_codigo || m.id === planoTpl.maquina_codigo
       )
     : undefined;
+  const maqVersantDefault = isCartaoVisita
+    ? maquinasCompativeis.find((m) => m.nome.toLowerCase().includes("versant"))
+    : undefined;
   const maqMatch =
     maqMatchDireto && maquinasCompativeis.some((m) => m.id === maqMatchDireto.id)
       ? maqMatchDireto
-      : maquinasCompativeis[0] ?? maqMatchDireto;
+      : maqVersantDefault ?? maquinasCompativeis[0] ?? maqMatchDireto;
 
   const isChapa = subMatch?.formato_tipo === "chapa";
   const isAcm =
@@ -407,27 +452,31 @@ export function createOrcamentoItemFromProduto(
 
   const defaultLargura = planoTpl
     ? Math.max(1, Math.round((planoTpl.largura_mm / 10) * 100) / 100)
-    : isBanner
-      ? 80
-      : isLonaIlhos
-        ? 200
-        : isAdesivo
-          ? 100
-          : isEditorial
-            ? 14.8
-            : 21;
+    : isCartaoVisita
+      ? 9
+      : isBanner
+        ? 80
+        : isLonaIlhos
+          ? 200
+          : isAdesivo
+            ? 100
+            : isEditorial
+              ? 14.8
+              : 21;
 
   const defaultAltura = planoTpl
     ? Math.max(1, Math.round((planoTpl.altura_mm / 10) * 100) / 100)
-    : isBanner
-      ? 120
-      : isLonaIlhos
-        ? 100
-        : isAdesivo
+    : isCartaoVisita
+      ? 5
+      : isBanner
+        ? 120
+        : isLonaIlhos
           ? 100
-          : isEditorial
-            ? 21
-            : 29.7;
+          : isAdesivo
+            ? 100
+            : isEditorial
+              ? 21
+              : 29.7;
 
   const plano = createBlankPlanoOrcamento({
     nome: planoTpl?.nome || `Plano #${ordem}`,
@@ -548,7 +597,7 @@ export function createOrcamentoItemFromProduto(
     catalog.finishes.map((f) => [f.nome.toLowerCase(), f])
   );
 
-  const acabamentos: OrcamentoAcabamentoDraft[] = (produto?.acabamentos_comuns_json ?? []).map(
+  const acabamentosBase: OrcamentoAcabamentoDraft[] = (produto?.acabamentos_comuns_json ?? []).map(
     (ac, idx) => {
       const ref =
         (ac.acabamento_codigo ? finishesMapByCode.get(ac.acabamento_codigo) : undefined) ??
@@ -575,6 +624,24 @@ export function createOrcamentoItemFromProduto(
       };
     }
   );
+
+  // Se o tipo de orçamento GE4 define checklist com itens automáticos (acpdaut=true) e ainda não estiverem presentes, adiciona
+  const acabamentos: OrcamentoAcabamentoDraft[] = [...acabamentosBase];
+  if (acabamentos.length === 0 && Array.isArray(produto?.ge4_ac_checklist)) {
+    for (const item of produto.ge4_ac_checklist) {
+      if (!item.auto) continue;
+      const ref =
+        finishesMapByCode.get(item.codigo) ??
+        catalog.finishes.find(
+          (f) =>
+            (f.preset_origem_codigo ?? "").toUpperCase().endsWith(`-${item.sigla.toUpperCase()}`) ||
+            (f.preset_origem_codigo ?? "").toUpperCase() === item.sigla.toUpperCase(),
+        );
+      if (ref) {
+        acabamentos.push(createFinishDraftFromCadastro(ref, catalog.machines));
+      }
+    }
+  }
 
   const hasInstFinish = acabamentos.some((a) => a.categoria === "instalacao_cv");
 
@@ -620,7 +687,10 @@ export function createOrcamentoItemFromProduto(
     unidadeComercial:
       produto?.unidade_padrao || (planoTpl?.aplicacao === "fachada" ? "Conj" : "Un"),
     prazoDiasUteis: planoTpl?.aplicacao === "fachada" ? 10 : 4,
-    sangriaMm: produto?.sangria_padrao_mm ?? 3,
+    sangriaMm:
+      produto?.ge4_sangr === "N"
+        ? 0
+        : (produto?.sangria_padrao_mm ?? (isCartaoVisita ? 0 : 3)),
     travaFibra: produto?.trava_fibra ?? false,
     margemTipoPct: produto?.margem_padrao_pct ?? null,
     impostosTipoPct: produto?.impostos_padrao_pct ?? null,
@@ -703,6 +773,9 @@ export function createBlankOrcamento(params: {
     margemOverridePct: null,
     impostosOverridePct: null,
     totalManualOverride: null,
+    orcamentoPara: "Cliente",
+    arredondarPrecoGe4: true,
+    tipoMapaRkw: "Padrao",
     observacoesComerciais:
       "Início da produção condicionado à aprovação final da arte.",
     instrucoesTecnicasInternas: "",
