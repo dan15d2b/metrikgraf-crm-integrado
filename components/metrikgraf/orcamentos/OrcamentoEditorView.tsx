@@ -673,7 +673,9 @@ export function OrcamentoEditorView({
   };
 
   const handleLookupCnpj = async () => {
-    const digits = (draft.cliente.cpfCnpj || draft.cliente.nomeRazao || "").replace(/\D/g, "");
+    const fromNome = (draft.cliente.nomeRazao || "").replace(/\D/g, "");
+    const fromDoc = (draft.cliente.cpfCnpj || "").replace(/\D/g, "");
+    const digits = fromNome.length === 14 ? fromNome : fromDoc;
     if (digits.length !== 14) {
       toast.info("Digite um CNPJ com 14 números no campo Cliente para consultar.");
       return;
@@ -682,11 +684,13 @@ export function OrcamentoEditorView({
     try {
       const { data } = await apiClient.get<{
         data?: {
+          cnpj?: string;
           razao_social?: string;
-          nome_fantasia?: string;
-          telefone?: string;
-          email?: string;
-          endereco_completo?: string;
+          nome_fantasia?: string | null;
+          telefone?: string | null;
+          email?: string | null;
+          inscricao_estadual?: string | null;
+          endereco_completo?: string | null;
         };
       }>(`/api/v1/mg/clientes/cnpj/${digits}`);
       if (data) {
@@ -695,18 +699,22 @@ export function OrcamentoEditorView({
           cliente: {
             ...draft.cliente,
             tipoPessoa: "PJ",
-            cpfCnpj: digits,
-            nomeRazao: data.nome_fantasia || data.razao_social || draft.cliente.nomeRazao,
+            cpfCnpj: data.cnpj || digits,
+            nomeRazao: data.razao_social || data.nome_fantasia || draft.cliente.nomeRazao,
             nomeFantasia: data.nome_fantasia ?? draft.cliente.nomeFantasia,
-            telefoneSolicitante: data.telefone || draft.cliente.telefoneSolicitante,
+            inscricaoEstadual: data.inscricao_estadual || draft.cliente.inscricaoEstadual,
+            telefoneEmpresa: data.telefone || draft.cliente.telefoneEmpresa,
+            telefoneSolicitante: draft.cliente.telefoneSolicitante || data.telefone || "",
             email: data.email || draft.cliente.email,
             enderecoCompleto: data.endereco_completo || draft.cliente.enderecoCompleto,
           },
         });
-        toast.success("Dados do CNPJ preenchidos.");
+        toast.success(`Dados do CNPJ preenchidos: ${data.nome_fantasia || data.razao_social}`);
       }
-    } catch {
-      toast.error("Não foi possível consultar este CNPJ agora.");
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Não foi possível consultar este CNPJ agora.";
+      toast.error(msg);
     } finally {
       setLookingUpCnpj(false);
     }
