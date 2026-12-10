@@ -50,6 +50,7 @@ import {
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
   createOrcamentoItemFromProduto,
+  inferDefaultPlanoForAcabamento,
   type CondicaoPagamentoConfig,
   type ConfigFinanceiraCompleta,
   type OrcamentoRecord,
@@ -2133,10 +2134,19 @@ export function OrcamentoEditorView({
         initialSearch=""
         activePlanoId={activePlano.id}
         onInclude={(novoAcab) => {
-          updateItem((it) => ({
-            ...it,
-            acabamentos: [...it.acabamentos, novoAcab],
-          }));
+          updateItem((it) => {
+            const hasExplicit = Boolean(
+              novoAcab.planoId || (novoAcab.planoIds && novoAcab.planoIds.length > 0),
+            );
+            const inferred = hasExplicit
+              ? {}
+              : inferDefaultPlanoForAcabamento(novoAcab, it.planos);
+            const finalAcab = inferred.planoId ? { ...novoAcab, ...inferred } : novoAcab;
+            return {
+              ...it,
+              acabamentos: [...it.acabamentos, finalAcab],
+            };
+          });
         }}
       />
 

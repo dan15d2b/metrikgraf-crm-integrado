@@ -31,6 +31,7 @@ import type {
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   createFinishDraftFromCadastro,
+  inferDefaultPlanoForAcabamento,
   type OrcamentoRecord,
 } from "@/lib/metrikgraf/orcamentos/defaults";
 import type {
@@ -500,11 +501,16 @@ export function Ge4PainelDireito({
           };
         })();
 
+    const inferredPlano = inferDefaultPlanoForAcabamento(novo, activeItem.planos);
+    const novoComPlano: OrcamentoAcabamentoDraft = inferredPlano.planoId
+      ? { ...novo, ...inferredPlano }
+      : novo;
+
     onUpdateItem((it) => ({
       ...it,
-      acabamentos: [...it.acabamentos, novo],
+      acabamentos: [...it.acabamentos, novoComPlano],
     }));
-    setSelectedAcabId(novo.id);
+    setSelectedAcabId(novoComPlano.id);
   };
 
   const updateSelectedAcab = (updater: (ac: OrcamentoAcabamentoDraft) => OrcamentoAcabamentoDraft) => {
@@ -671,14 +677,42 @@ export function Ge4PainelDireito({
           totalRows - activeItem.acabamentos.length - pendingChecklist.length,
         );
 
+        const getTargetPlanoIds = (ac: OrcamentoAcabamentoDraft): string[] => {
+          const validIds = new Set(activeItem.planos.map((p) => p.id));
+          if (Array.isArray(ac.planoIds) && ac.planoIds.length > 0) {
+            return ac.planoIds.filter((id) => validIds.has(id));
+          }
+          if (ac.planoId && validIds.has(ac.planoId)) {
+            return [ac.planoId];
+          }
+          return [];
+        };
+
+        const setAcabTargetPlanos = (acabId: string, nextIds: string[]) => {
+          const allSelected =
+            nextIds.length === 0 || nextIds.length >= activeItem.planos.length;
+          onUpdateItem((it) => ({
+            ...it,
+            acabamentos: it.acabamentos.map((a) =>
+              a.id === acabId
+                ? {
+                    ...a,
+                    planoId: allSelected ? null : (nextIds[0] ?? null),
+                    planoIds: allSelected ? undefined : nextIds,
+                  }
+                : a,
+            ),
+          }));
+        };
+
         return (
           <div className="grid min-h-[222px] grid-cols-1 gap-1.5 lg:grid-cols-[1.35fr_1fr]">
-            {/* 1. Tabela Unificada AC=Acabamentos (com quadrado de seleção + botão + Mais) */}
+            {/* 1. Tabela Unificada AC=Acabamentos (com quadrado de seleção + seletor de plano Pl.) */}
             <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
-              <div className="grid grid-cols-[26px_1fr_34px_62px_20px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
+              <div className="grid grid-cols-[26px_1fr_52px_66px_20px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
                 <span className="text-center">✓</span>
                 <span>AC=Acabamentos</span>
-                <span className="text-center">Pl.</span>
+                <span className="text-center" title="Plano(s) onde o acabamento é aplicado">Pl.</span>
                 <span className="text-right">Custo</span>
                 <span />
               </div>
@@ -691,12 +725,27 @@ export function Ge4PainelDireito({
                   const isChecked = ac.checked !== false;
                   const sig = extractFinishSigla(ac.acabamentoCodigo);
                   const label = sig ? `${ac.nome} (${sig})` : ac.nome;
+                  const targetIds = getTargetPlanoIds(ac);
+                  const multiLabel =
+                    targetIds.length > 1
+                      ? targetIds
+                          .map((pid) => activeItem.planos.findIndex((p) => p.id === pid) + 1)
+                          .filter((n) => n > 0)
+                          .sort((a, b) => a - b)
+                          .join(",")
+                      : "";
+                  const selectVal =
+                    targetIds.length === 0
+                      ? "__ALL__"
+                      : targetIds.length === 1
+                        ? targetIds[0]!
+                        : "__MULTI__";
 
                   return (
                     <div
                       key={ac.id}
                       onClick={() => setSelectedAcabId(ac.id)}
-                      className={`grid h-[23px] cursor-pointer grid-cols-[26px_1fr_34px_62px_20px] items-center px-1.5 text-[11px] ${
+                      className={`grid h-[24px] cursor-pointer grid-cols-[26px_1fr_52px_66px_20px] items-center px-1.5 text-[11px] ${
                         isSelected
                           ? "bg-gradient-to-b from-slate-200 to-slate-300 font-semibold text-slate-950"
                           : isChecked
@@ -731,8 +780,57 @@ export function Ge4PainelDireito({
                       >
                         {label}
                       </span>
-                      <span className="text-center font-mono text-[10px] tabular-nums text-slate-500">
-                        {isChecked ? "1" : ""}
+                      <span
+                        className="flex items-center justify-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {!isChecked ? (
+                          <span className="font-mono text-[10px] text-slate-400">—</span>
+                        ) : activeItem.planos.length <= 1 ? (
+                          <span className="font-mono text-[10px] tabular-nums text-slate-500">01</span>
+                        ) : (
+                          <select
+                            aria-label={`Plano do acabamento ${ac.nome}`}
+                            value={selectVal}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === "__ALL__") {
+                                setAcabTargetPlanos(ac.id, []);
+                              } else if (val !== "__MULTI__") {
+                                setAcabTargetPlanos(ac.id, [val]);
+                              }
+                              setSelectedAcabId(ac.id);
+                            }}
+                            title={
+                              targetIds.length === 0
+                                ? "Aplicado em todos os planos — clique para escolher um plano específico"
+                                : `Aplicado em: ${targetIds
+                                    .map((pid) => {
+                                      const i = activeItem.planos.findIndex((p) => p.id === pid);
+                                      return i >= 0
+                                        ? `${String(i + 1).padStart(2, "0")} (${activeItem.planos[i]!.nome})`
+                                        : "";
+                                    })
+                                    .filter(Boolean)
+                                    .join(", ")}`
+                            }
+                            className={`h-[19px] w-full cursor-pointer rounded-sm border px-0.5 text-center font-mono text-[10px] font-semibold outline-none ${
+                              targetIds.length > 0
+                                ? "border-sky-400 bg-sky-50 text-sky-900"
+                                : "border-slate-300 bg-white text-slate-600"
+                            }`}
+                          >
+                            <option value="__ALL__">Todos</option>
+                            {activeItem.planos.map((pl, pIdx) => (
+                              <option key={pl.id} value={pl.id}>
+                                {String(pIdx + 1).padStart(2, "0")} {pl.nome.slice(0, 12)}
+                              </option>
+                            ))}
+                            {selectVal === "__MULTI__" && (
+                              <option value="__MULTI__">Pl.{multiLabel}</option>
+                            )}
+                          </select>
+                        )}
                       </span>
                       <span className="text-right font-mono text-[10.5px] tabular-nums text-slate-800">
                         {isChecked && podeVerCustos && acCalc
@@ -774,7 +872,7 @@ export function Ge4PainelDireito({
                     <div
                       key={`sug-${item.codigo}`}
                       onClick={() => handleToggleChecklistFinish(item)}
-                      className="grid h-[23px] cursor-pointer grid-cols-[26px_1fr_34px_62px_20px] items-center bg-slate-50/40 px-1.5 text-[11px] text-slate-600 hover:bg-orange-50/70 hover:text-slate-900"
+                      className="grid h-[23px] cursor-pointer grid-cols-[26px_1fr_52px_66px_20px] items-center bg-slate-50/40 px-1.5 text-[11px] text-slate-600 hover:bg-orange-50/70 hover:text-slate-900"
                       title={`Clique para ativar ${fullLabel}`}
                     >
                       <span className="flex items-center justify-center">
@@ -820,11 +918,16 @@ export function Ge4PainelDireito({
                     onChange={(finishId) => {
                       const fin = catalog.finishes.find((f) => f.id === finishId);
                       if (!fin) return;
-                      const draft = createFinishDraftFromCadastro(fin, catalog.machines);
+                      const draftBase = createFinishDraftFromCadastro(fin, catalog.machines);
+                      const inferred = inferDefaultPlanoForAcabamento(draftBase, activeItem.planos);
+                      const draft: OrcamentoAcabamentoDraft = inferred.planoId
+                        ? { ...draftBase, ...inferred }
+                        : draftBase;
                       onUpdateItem((it) => ({
                         ...it,
                         acabamentos: [...it.acabamentos, draft],
                       }));
+                      setSelectedAcabId(draft.id);
                     }}
                     triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2 text-left text-[11.5px] font-medium text-slate-700 outline-none hover:border-sky-400"
                     triggerStyle={{}}
@@ -852,6 +955,52 @@ export function Ge4PainelDireito({
                 <div className="divide-y divide-slate-200">
                   {selectedAcab ? (
                     <>
+                      {activeItem.planos.length > 1 && (() => {
+                        const selPlanIds = getTargetPlanoIds(selectedAcab);
+                        const isAll = selPlanIds.length === 0;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1 bg-sky-50/60 px-1.5 py-1 text-[10.5px]">
+                            <span className="mr-0.5 font-semibold text-slate-700">Plano(s):</span>
+                            <button
+                              type="button"
+                              onClick={() => setAcabTargetPlanos(selectedAcab.id, [])}
+                              className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                                isAll
+                                  ? "bg-slate-800 text-white"
+                                  : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                              }`}
+                            >
+                              Todos
+                            </button>
+                            {activeItem.planos.map((pl, idx) => {
+                              const activePl = selPlanIds.includes(pl.id);
+                              return (
+                                <button
+                                  key={pl.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (isAll) {
+                                      setAcabTargetPlanos(selectedAcab.id, [pl.id]);
+                                    } else if (activePl) {
+                                      const rest = selPlanIds.filter((x) => x !== pl.id);
+                                      setAcabTargetPlanos(selectedAcab.id, rest);
+                                    } else {
+                                      setAcabTargetPlanos(selectedAcab.id, [...selPlanIds, pl.id]);
+                                    }
+                                  }}
+                                  className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                                    activePl
+                                      ? "bg-sky-600 text-white"
+                                      : "border border-slate-300 bg-white text-slate-700 hover:bg-sky-50"
+                                  }`}
+                                >
+                                  {String(idx + 1).padStart(2, "0")} {pl.nome}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                       {paramDefs.map((p) => {
                         const curVal = selectedAcab[p.key];
                         const displayVal =

@@ -209,6 +209,7 @@ export const OrcamentoAcabamentoDraftSchema = z.object({
   velocidadeHoraOverride: z.number().finite().min(0).nullable().optional().default(null),
   custoManualOverride: z.number().finite().min(0).nullable().default(null),
   planoId: z.string().trim().max(120).nullable().optional(),
+  planoIds: z.array(z.string().trim().max(120)).optional(),
   par1: z.number().finite().nullable().optional(),
   par2: z.number().finite().nullable().optional(),
   par3: z.number().finite().nullable().optional(),

@@ -239,6 +239,30 @@ export function clientRecordToSnapshot(cli: ClienteRecord): ClienteSnapshot {
   };
 }
 
+/**
+ * Em orçamentos multi-plano com "Capa" (ex.: Livro/Revista/Catálogo),
+ * acabamentos de superfície típicos de capa (BOPP, Laminação, Verniz, Hot Stamping, Relevo)
+ * apontam automaticamente para o plano Capa, evitando laminar o miolo inteiro por engano.
+ */
+export function inferDefaultPlanoForAcabamento(
+  acab: { acabamentoCodigo?: string | null; nome: string },
+  planos: Array<{ id: string; nome: string }>,
+): { planoId?: string | null; planoIds?: string[] } {
+  if (planos.length < 2) return {};
+  const capaPlano = planos.find((p) => p.nome.toLowerCase().includes("capa"));
+  if (!capaPlano) return {};
+  const sig = `${acab.acabamentoCodigo ?? ""} ${acab.nome}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  const isCapaFinish =
+    /\b(BOPP|BOPPBRIN|BOPPFOIN|PLAST|VERNIZ|UVLOC|HOTST|RELEVO|CLICHE)\b/.test(sig) ||
+    sig.includes("BOPP") ||
+    sig.includes("LAMINA");
+  if (!isCapaFinish) return {};
+  return { planoId: capaPlano.id, planoIds: [capaPlano.id] };
+}
+
 export function createFinishDraftFromCadastro(
   finish: FinishRecord,
   machines: MachineRecord[]
@@ -743,6 +767,13 @@ export function createOrcamentoItemFromProduto(
       });
     });
 
+  const todosPlanos = [plano, ...extraPlanos];
+  const acabamentosComPlano = acabamentos.map((ac) => {
+    if (ac.planoId || (ac.planoIds && ac.planoIds.length > 0)) return ac;
+    const inferred = inferDefaultPlanoForAcabamento(ac, todosPlanos);
+    return inferred.planoId ? { ...ac, ...inferred } : ac;
+  });
+
   return {
     id: `itm-${Date.now()}-${ordem}-${Math.random().toString(36).slice(2, 5)}`,
     tipoOrcamentoId: produto?.id ?? null,
@@ -764,8 +795,8 @@ export function createOrcamentoItemFromProduto(
     travaFibra: produto?.trava_fibra ?? false,
     margemTipoPct: produto?.margem_padrao_pct ?? null,
     impostosTipoPct: produto?.impostos_padrao_pct ?? null,
-    planos: [plano, ...extraPlanos],
-    acabamentos,
+    planos: todosPlanos,
+    acabamentos: acabamentosComPlano,
     insumosAvulsos: [],
     instalacao: {
       ativo: hasInstFinish,

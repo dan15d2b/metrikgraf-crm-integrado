@@ -689,4 +689,91 @@ describe("Paridade 1:1 GE4 — Gabarito Real ContCorte & 20 Cenários", () => {
     // Com 2% de comissão + R$ 25 de frete, preço > R$ 400
     expect(res.valorFinalComTaxas).toBeGreaterThan(400);
   });
+
+  it("21. Livro multi-plano (Capa 2 págs + Miolo 298 págs): BOPP somente no Plano 01 (Capa) lamina 200 capas, não o miolo", () => {
+    const base = makeCartaoDraft();
+    const basePlano = base.itens[0]!.planos[0]!;
+    const boppBrilho: OrcamentoAcabamentoDraft = {
+      id: "ac-bopp-capa",
+      acabamentoCodigo: "GE-391-BOPPBRIN",
+      nome: "Laminação BOPP Brilho",
+      categoria: "laminacao",
+      unidadeCalculo: "m2",
+      checked: true,
+      custoInsumoAuto: 0,
+      custoHoraRkwAuto: 67.48,
+      tempoSetupMinAuto: 0,
+      velocidadeHoraAuto: 30,
+      exigeOperador: false,
+      tempoSetupMinOverride: null,
+      velocidadeHoraOverride: null,
+      custoManualOverride: null,
+      planoId: "pl-capa",
+      planoIds: ["pl-capa"],
+      par1: 1,
+      fornecedorObs: "",
+    };
+
+    const livroDraft = {
+      ...base,
+      itens: [
+        {
+          ...base.itens[0]!,
+          tituloServico: "Livro 300 páginas",
+          quantidade: 200,
+          planos: [
+            {
+              ...basePlano,
+              id: "pl-capa",
+              nome: "Capa",
+              larguraCm: 44,
+              alturaCm: 29.7,
+              paginasOuVias: 2,
+              ehPaginado: true,
+              cores: "4x4",
+              cutMode: "manual" as const,
+              manualCutParts: 4,
+              manualCutWCm: 33,
+              manualCutHCm: 48,
+              montagemManualOverride: null,
+              tiroRetiro: false,
+              montagemTexto: null,
+              quebraPctOverride: 2.5,
+            },
+            {
+              ...basePlano,
+              id: "pl-miolo",
+              nome: "Miolo",
+              larguraCm: 21,
+              alturaCm: 29.7,
+              paginasOuVias: 298,
+              ehPaginado: true,
+              cores: "4x4",
+              cutMode: "manual" as const,
+              manualCutParts: 4,
+              manualCutWCm: 33,
+              manualCutHCm: 48,
+              montagemManualOverride: null,
+              tiroRetiro: false,
+              montagemTexto: null,
+              quebraPctOverride: 2.5,
+            },
+          ],
+          acabamentos: [boppBrilho],
+        },
+      ],
+    };
+
+    const resSoCapa = calcularOrcamentoCompleto(livroDraft, catalog, CONFIG_FIN_CONTCORTE);
+    const acCapa = resSoCapa.itens[0]!.acabamentos[0]!;
+    // 200 capas em folha 33x48 cm = 200 * 0.33 * 0.48 = 31,68 m² (+2,5% quebra = ~32,47 m²)
+    // 10 min acerto + 32,47 / 30 h = 1,25h * R$ 67,48 + 32,47 * ~0,60 ≈ R$ 103,80 (NUNCA R$ 14.000!)
+    expect(acCapa.quantidadeMaterial).toBeGreaterThan(30);
+    expect(acCapa.quantidadeMaterial).toBeLessThan(36);
+    expect(acCapa.custoAplicado).toBeGreaterThan(80);
+    expect(acCapa.custoAplicado).toBeLessThan(140);
+    // Linha F5-Cálculos da laminação deve mostrar planoNumero = 1
+    const f5Bopp = resSoCapa.itens[0]!.f5Linhas?.find((l) => l.descricao.includes("BOPP"));
+    expect(f5Bopp?.planoNumero).toBe(1);
+  });
 });

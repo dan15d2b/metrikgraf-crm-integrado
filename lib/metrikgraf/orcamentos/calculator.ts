@@ -1945,14 +1945,19 @@ function calcularAcabamentoAutomatico(
     linkedMaq?.custo_hora_rkw_efetivo ??
     (ref?.custo_hora_rkw && ref.custo_hora_rkw > 0 ? ref.custo_hora_rkw : ac.custoHoraRkwAuto);
 
-  // Seleciona planos-alvo (se ac.planoId for informado, calcula só naquele plano; senão todos)
-  const targetPairs = params.planosCalc
-    .map((pc, idx) => ({ calc: pc, draft: params.itemPlanos[idx] }))
-    .filter((pair) => !ac.planoId || pair.calc.planoId === ac.planoId);
-  const activePairs =
-    targetPairs.length > 0
-      ? targetPairs
-      : params.planosCalc.map((pc, idx) => ({ calc: pc, draft: params.itemPlanos[idx] }));
+  // Seleciona planos-alvo (planoIds > planoId > todos os planos do item)
+  const explicitPlanoIds =
+    Array.isArray(ac.planoIds) && ac.planoIds.length > 0
+      ? ac.planoIds.filter(Boolean)
+      : ac.planoId
+        ? [ac.planoId]
+        : [];
+  const allPairs = params.planosCalc.map((pc, idx) => ({ calc: pc, draft: params.itemPlanos[idx] }));
+  const targetPairs =
+    explicitPlanoIds.length > 0
+      ? allPairs.filter((pair) => explicitPlanoIds.includes(pair.calc.planoId))
+      : allPairs;
+  const activePairs = targetPairs.length > 0 ? targetPairs : allPairs;
 
   const codUpper = (ac.acabamentoCodigo ?? ref?.preset_origem_codigo ?? "").toUpperCase();
   const isGuilhotina =
@@ -2045,12 +2050,21 @@ function calcularAcabamentoAutomatico(
     const pqVal = firstPair?.calc.quebraConsolidadaPct ?? 5;
     const { ncf, ncv } = parseCoresFrenteVerso(firstPair?.draft?.cores ?? "4x0");
 
-    // Área das folhas de corte líquidas (NM2FC no GE4): (QTP / MONT) * (L1C/1000) * (L2C/1000)
+    // Área das folhas de corte líquidas (NM2FC no GE4): somada individualmente por plano-alvo
+    // Para cada plano: (qty * paginasDoPlano / montDoPlano) * (L1C/1000) * (L2C/1000)
+    // Obs.: em planos paginados frente/verso (ex.: Capa 2 págs 4x4, mont=2), (200 * 2 / 2) = 200 folhas líquidas.
     const qtpTotal = params.qty * Math.max(1, paginasTotal);
-    const nm2fcTotal =
-      firstPair?.calc.substratoTipo === "bobina"
-        ? activePairs.reduce((s, p) => s + (p.calc.metrosQuadradosTotais || 0), 0)
-        : (qtpTotal / montTotal) * (l1cMm / 1000) * (l2cMm / 1000);
+    const nm2fcTotal = activePairs.reduce((acc, pair) => {
+      if (pair.calc.substratoTipo === "bobina") {
+        return acc + (pair.calc.metrosQuadradosTotais || 0);
+      }
+      const pL1cMm = (pair.calc.corteMaqWCm ?? pair.draft?.larguraCm ?? 33) * 10;
+      const pL2cMm = (pair.calc.corteMaqHCm ?? pair.draft?.alturaCm ?? 48) * 10;
+      const pMont = Math.max(1, pair.calc.pecasPorFolha ?? 1);
+      const pPags = Math.max(1, pair.draft?.paginasOuVias ?? 1);
+      const pFolhasLiq = (params.qty * pPags) / pMont;
+      return acc + pFolhasLiq * (pL1cMm / 1000) * (pL2cMm / 1000);
+    }, 0);
 
     // Tabela VTB[1..N] real do ORC-Maq.ZDF
     const vtbArr = Array.isArray(pJson.ge4_tbvals)
@@ -2181,11 +2195,29 @@ function calcularAcabamentoAutomatico(
     };
   }
 
-  // 3) FALLBACK PADRÃO (tempo + RKW + material)
+  // 3) FALLBACK PADRÃO (tempo + RKW + material) — respeitando os planos-alvo selecionados
+  const isFilteredByPlan = explicitPlanoIds.length > 0 && activePairs.length < allPairs.length;
+  const targetFolhasBrutas = activePairs.reduce((s, p) => s + (p.calc.folhasBrutasMaquina || 0), 0);
+  const targetAreaM2 = isFilteredByPlan
+    ? activePairs.reduce((s, p) => {
+        if (p.calc.substratoTipo === "bobina") return s + (p.calc.metrosQuadradosTotais || 0);
+        const w = (p.draft?.larguraCm ?? 10) / 100;
+        const h = (p.draft?.alturaCm ?? 15) / 100;
+        return s + w * h * params.qty * Math.max(1, p.draft?.paginasOuVias ?? 1);
+      }, 0)
+    : params.areaTotalM2;
+  const targetPerimetroM = isFilteredByPlan
+    ? activePairs.reduce((s, p) => {
+        const w = (p.draft?.larguraCm ?? 10) / 100;
+        const h = (p.draft?.alturaCm ?? 15) / 100;
+        return s + 2 * (w + h) * params.qty * Math.max(1, p.draft?.paginasOuVias ?? 1);
+      }, 0)
+    : params.perimetroTotalM;
+
   let mult = params.qty;
-  if (unidade === "m2") mult = params.areaTotalM2;
-  else if (unidade === "metro_linear") mult = params.perimetroTotalM;
-  else if (unidade === "folha") mult = Math.max(1, params.folhasBrutasTotal);
+  if (unidade === "m2") mult = targetAreaM2;
+  else if (unidade === "metro_linear") mult = targetPerimetroM;
+  else if (unidade === "folha") mult = Math.max(1, targetFolhasBrutas);
   else if (unidade === "cento") mult = params.qty / 100;
   else if (unidade === "milheiro") mult = params.qty / 1000;
   else if (unidade === "fixo") mult = 1;
@@ -3066,13 +3098,29 @@ export function calcularItemOrcamento(
     }
   });
 
+  // Helper: resolve o número do plano (1-based) quando o acabamento aponta para exatamente 1 plano
+  const resolveAcabPlanoNum = (acabId: string): number | null => {
+    const raw = item.acabamentos.find((x) => x.id === acabId);
+    if (!raw) return null;
+    const ids =
+      Array.isArray(raw.planoIds) && raw.planoIds.length > 0
+        ? raw.planoIds.filter(Boolean)
+        : raw.planoId
+          ? [raw.planoId]
+          : [];
+    if (ids.length !== 1) return null;
+    const pIdx = planosCalc.findIndex((p) => p.planoId === ids[0]);
+    return pIdx >= 0 ? pIdx + 1 : null;
+  };
+
   // 3. Acabamentos — parte Produção (Prod) ou Serviços Terceiros (3os)
   for (const a of acabamentosCalc) {
     if (!a.checked) continue;
+    const acabPlNum = resolveAcabPlanoNum(a.id);
     if (a.hasManualOverride) {
       f5Linhas.push({
         ordem: f5Ord++,
-        planoNumero: null,
+        planoNumero: acabPlNum,
         descricao: a.nome,
         quantidade: 1,
         unidade: "un",
@@ -3086,7 +3134,7 @@ export function calcularItemOrcamento(
       const h = round(a.horasAplicadas ?? (a.tempoMin ?? 0) / 60, 2);
       f5Linhas.push({
         ordem: f5Ord++,
-        planoNumero: null,
+        planoNumero: acabPlNum,
         descricao: a.nome,
         quantidade: h,
         unidade: formatGe4HoursLabel(h),
@@ -3098,7 +3146,7 @@ export function calcularItemOrcamento(
     if ((a.custoDireto ?? 0) > 0) {
       f5Linhas.push({
         ordem: f5Ord++,
-        planoNumero: null,
+        planoNumero: acabPlNum,
         descricao: a.nome,
         quantidade: 1,
         unidade: "un",
@@ -3133,7 +3181,7 @@ export function calcularItemOrcamento(
     if ((a.custoMaterial ?? 0) > 0 && (a.quantidadeMaterial ?? 0) > 0) {
       f5Linhas.push({
         ordem: f5Ord++,
-        planoNumero: null,
+        planoNumero: resolveAcabPlanoNum(a.id),
         descricao: a.materialNome ?? `Insumo (${a.nome})`,
         quantidade: round(a.quantidadeMaterial ?? 0, 2),
         unidade: a.materialUnidade ?? "mt2",
