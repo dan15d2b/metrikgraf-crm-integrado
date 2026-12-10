@@ -194,9 +194,9 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                       return (
                         <tr
                           key={item.id}
-                          onClick={() => onSelect(item)}
+                          onClick={() => (onOpen ? onOpen(item) : onSelect(item))}
                           onDoubleClick={() => (onOpen ? onOpen(item) : onSelect(item))}
-                          title={t("Duplo clique para abrir as configurações")}
+                          title={t("Clique para editar as configurações completas")}
                           className="crm-row-hover cursor-pointer border-b last:border-b-0 text-sm"
                           style={{
                             borderColor: "var(--crm-border)",
@@ -896,7 +896,7 @@ function CadastrosWorkspaceInner() {
                     : t("Acabamentos & Processos")}
               </h3>
               <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
-                {t("Dê um duplo clique em qualquer linha para abrir as configurações completas.")}
+                {t("Clique em qualquer item ou no botão Editar para abrir todas as configurações.")}
               </p>
             </div>
 
@@ -1021,9 +1021,27 @@ function CadastrosWorkspaceInner() {
                       label: "RKW/H",
                       align: "right",
                       render: (m) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] font-bold tabular-nums">
-                          {formatBRL(m.custo_hora_rkw_efetivo)}
-                        </span>
+                        <div className="inline-flex items-center gap-2">
+                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                            {formatBRL(m.custo_hora_rkw_efetivo)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftMachine({ ...m, isNew: false });
+                              setFichaOpen(true);
+                            }}
+                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            style={{
+                              borderColor: "var(--crm-border-strong)",
+                              backgroundColor: "var(--crm-surface)",
+                              color: "var(--crm-accent)",
+                            }}
+                          >
+                            {t("Editar")}
+                          </button>
+                        </div>
                       ),
                     },
                   ]}
@@ -1111,9 +1129,27 @@ function CadastrosWorkspaceInner() {
                       label: t("CUSTO"),
                       align: "right",
                       render: (s) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] font-bold tabular-nums">
-                          {formatBRL(s.custo_unitario)}
-                        </span>
+                        <div className="inline-flex items-center gap-2">
+                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                            {formatBRL(s.custo_unitario)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftSubstrate({ ...s, isNew: false });
+                              setFichaOpen(true);
+                            }}
+                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            style={{
+                              borderColor: "var(--crm-border-strong)",
+                              backgroundColor: "var(--crm-surface)",
+                              color: "var(--crm-accent)",
+                            }}
+                          >
+                            {t("Editar")}
+                          </button>
+                        </div>
                       ),
                     },
                   ]}
@@ -1187,9 +1223,27 @@ function CadastrosWorkspaceInner() {
                       label: "RKW/H",
                       align: "right",
                       render: (f) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] font-bold tabular-nums">
-                          {formatBRL(f.custo_hora_rkw)}
-                        </span>
+                        <div className="inline-flex items-center gap-2">
+                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                            {formatBRL(f.custo_hora_rkw)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDraftFinish({ ...f, isNew: false });
+                              setFichaOpen(true);
+                            }}
+                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            style={{
+                              borderColor: "var(--crm-border-strong)",
+                              backgroundColor: "var(--crm-surface)",
+                              color: "var(--crm-accent)",
+                            }}
+                          >
+                            {t("Editar")}
+                          </button>
+                        </div>
                       ),
                     },
                   ]}

@@ -263,11 +263,11 @@ const REGRAS_POR_MOTOR: Record<MotorOrcamentoId, RegraCompatibilidadeTipo> = {
   },
   placas_cnc: {
     motor: "placas_cnc",
-    labelMotor: "Placas & Letra-Caixa (CNC)",
+    labelMotor: "Placas & Letra-Caixa (Rígidos)",
     segmento: "rigidos_cnc",
     formatosSubstrato: ["chapa"],
     preferenciaSubstrato: "chapa",
-    familiasMaquina: ["router_cnc", "grande_formato", "uv_flatbed", "laser"],
+    familiasMaquina: ["uv_flatbed", "grande_formato"],
     exibirPaginas: false,
     exibirMetalon: true,
     painelAcabamento: "fita",
@@ -285,7 +285,7 @@ const REGRAS_POR_MOTOR: Record<MotorOrcamentoId, RegraCompatibilidadeTipo> = {
     segmento: "rigidos_cnc",
     formatosSubstrato: ["chapa"],
     preferenciaSubstrato: "chapa",
-    familiasMaquina: ["router_cnc", "grande_formato", "uv_flatbed"],
+    familiasMaquina: ["uv_flatbed", "grande_formato"],
     exibirPaginas: false,
     exibirMetalon: true,
     painelAcabamento: "fita",
@@ -418,7 +418,13 @@ export function filtrarMaquinasCompativeis<
 >(machines: T[], regra: RegraCompatibilidadeTipo, formatoSubstratoAtivo?: string | null): T[] {
   const nonFinishing = machines.filter((m) => {
     const grupo = m.grupo_maquina || inferMachineGroup(m.categoria);
-    return grupo !== "acabamento";
+    const catLower = (m.categoria ?? "").toLowerCase();
+    return (
+      grupo !== "acabamento" &&
+      catLower !== "router_cnc" &&
+      catLower !== "laser" &&
+      catLower !== "corte_cnc"
+    );
   });
   const basePool = nonFinishing.length > 0 ? nonFinishing : machines;
 
@@ -445,12 +451,12 @@ export function filtrarMaquinasCompativeis<
     }
 
     if (regra.segmento === "rigidos_cnc" || formatoSubstratoAtivo === "chapa") {
+      if (fam === "router_cnc" || fam === "laser" || fam === "corte_cnc" || alim.includes("corte_cnc")) {
+        return false;
+      }
       return (
-        fam === "router_cnc" ||
         fam === "grande_formato" ||
         fam === "uv_flatbed" ||
-        fam === "laser" ||
-        alim.includes("chapa") ||
         alim.includes("mesa") ||
         midias.includes("chapa")
       );

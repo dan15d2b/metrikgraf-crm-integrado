@@ -175,7 +175,7 @@ export function PresetPickerModal({
                           color: badgeColor,
                         }}
                       >
-                        {item.codigo}
+                        {item.codigo.replace(/^GE-/i, "REF-")}
                       </span>
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>

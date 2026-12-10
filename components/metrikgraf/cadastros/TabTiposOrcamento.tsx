@@ -77,6 +77,10 @@ export interface TipoOrcamentoItem {
     exige_paginas?: boolean;
     exige_vias?: boolean;
     trava_fibra?: boolean;
+    processo_impressao?: string;
+    num_vias_padrao?: number;
+    folhas_por_bloco_padrao?: number;
+    paginas_por_caderno?: number;
     banner_config?: Record<string, unknown>;
     lona_ilhos_config?: Record<string, unknown>;
     planos_padrao_json?: TipoOrcamentoPlanoConfig[];
@@ -462,7 +466,7 @@ export function TabTiposOrcamento({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">{t("Motor de Cálculo (Compatibilidade)")}</label>
                   <select
@@ -484,6 +488,22 @@ export function TabTiposOrcamento({
                         {m.grupo} — {m.label}
                       </option>
                     ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">{t("Processo Principal")}</label>
+                  <select
+                    value={editingItem.config_tecnica_grafica?.processo_impressao ?? "hibrido"}
+                    onChange={(e) => updateCfg({ processo_impressao: e.target.value })}
+                    className="h-10 w-full rounded-xl border px-3 text-sm font-semibold outline-none"
+                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                  >
+                    <option value="hibrido">Flexível (Digital / Offset)</option>
+                    <option value="offset">Offset Plana</option>
+                    <option value="ctp">CTP / Fotolito</option>
+                    <option value="digital">Digital Laser / Jato</option>
+                    <option value="plana">Plana / Grande Formato</option>
                   </select>
                 </div>
 
@@ -704,6 +724,92 @@ export function TabTiposOrcamento({
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-1">
+                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingItem.config_tecnica_grafica?.exige_paginas)}
+                      onChange={(e) => updateCfg({ exige_paginas: e.target.checked })}
+                      className="h-4 w-4 accent-[var(--crm-accent)]"
+                    />
+                    <span>{t("Paginado / Cadernos (Revista/Livro)")}</span>
+                  </label>
+                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingItem.config_tecnica_grafica?.exige_vias)}
+                      onChange={(e) => updateCfg({ exige_vias: e.target.checked })}
+                      className="h-4 w-4 accent-[var(--crm-accent)]"
+                    />
+                    <span>{t("Vias / Blocagem (Bloco/Talão)")}</span>
+                  </label>
+                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingItem.config_tecnica_grafica?.trava_fibra)}
+                      onChange={(e) => updateCfg({ trava_fibra: e.target.checked })}
+                      className="h-4 w-4 accent-[var(--crm-accent)]"
+                    />
+                    <span>{t("Travar sentido da fibra")}</span>
+                  </label>
+                </div>
+                {(editingItem.config_tecnica_grafica?.exige_paginas ||
+                  editingItem.config_tecnica_grafica?.exige_vias) && (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {editingItem.config_tecnica_grafica?.exige_paginas && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          {t("Págs / Caderno Padrão")}
+                        </label>
+                        <select
+                          value={editingItem.config_tecnica_grafica?.paginas_por_caderno ?? 16}
+                          onChange={(e) =>
+                            updateCfg({ paginas_por_caderno: parseInt(e.target.value, 10) || 16 })
+                          }
+                          className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
+                          style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                        >
+                          <option value={4}>4 págs</option>
+                          <option value={8}>8 págs</option>
+                          <option value={16}>16 págs</option>
+                          <option value={32}>32 págs</option>
+                        </select>
+                      </div>
+                    )}
+                    {editingItem.config_tecnica_grafica?.exige_vias && (
+                      <>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold">
+                            {t("Vias Padrão")}
+                          </label>
+                          <NumericInput
+                            min={1}
+                            max={20}
+                            value={editingItem.config_tecnica_grafica?.num_vias_padrao ?? 2}
+                            onValueChange={(val) => updateCfg({ num_vias_padrao: Math.max(1, val) })}
+                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                            style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold">
+                            {t("Folhas / Bloco Padrão")}
+                          </label>
+                          <NumericInput
+                            min={1}
+                            max={500}
+                            value={editingItem.config_tecnica_grafica?.folhas_por_bloco_padrao ?? 50}
+                            onValueChange={(val) =>
+                              updateCfg({ folhas_por_bloco_padrao: Math.max(1, val) })
+                            }
+                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                            style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold">
                     {t("Observação Padrão de O.S. (copiada automaticamente para produção)")}

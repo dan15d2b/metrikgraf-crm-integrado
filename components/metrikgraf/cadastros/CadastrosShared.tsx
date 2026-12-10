@@ -358,7 +358,7 @@ export function FichaHeader({
         <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
           {t("Campos específicos para:")}{" "}
           <strong style={{ color: badgeColor ?? "var(--crm-accent)" }}>{categoryLabel}</strong>
-          {presetCode ? ` • ${t("Base:")} ${presetCode}` : ""}
+          {presetCode && !/^ge/i.test(presetCode.trim()) ? ` • ${t("Cód.:")} ${presetCode}` : ""}
         </p>
       </div>
 

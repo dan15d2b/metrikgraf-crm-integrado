@@ -422,7 +422,7 @@ export function FichaSubstrato({
           />
           {substrate.formato_tipo === "folha" && (
             <CurrencyField
-              label={t("Preço por kg (R$/kg — GE4)")}
+              label={t("Preço por kg (R$/kg)")}
               hint={
                 areaChapaM2 > 0 && substrate.gramatura_g > 0
                   ? `${t("Auto R$/fl:")} ${formatBRL(
@@ -452,18 +452,55 @@ export function FichaSubstrato({
             value={substrate.perda_tecnica_pct}
             onValueChange={(v) => onChange({ ...substrate, perda_tecnica_pct: v })}
           />
-          <div
-            className="flex flex-col justify-center rounded-lg border px-3 py-2"
-            style={{ backgroundColor: "var(--crm-accent-soft)", borderColor: "var(--crm-accent)" }}
-          >
-            <span className="text-[10px] font-semibold" style={{ color: "var(--crm-accent)" }}>
-              {t("Custo Consumo")} ({substrate.unidade_consumo})
-            </span>
-            <span className="font-mono text-sm font-bold tabular-nums" style={{ color: "var(--crm-text)" }}>
-              {formatBRL(custoPorConsumo)}
-            </span>
+            <div
+              className="flex flex-col justify-center rounded-lg border px-3 py-2"
+              style={{ backgroundColor: "var(--crm-accent-soft)", borderColor: "var(--crm-accent)" }}
+            >
+              <span className="text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
+                {t("Custo Consumo")} ({substrate.unidade_consumo})
+              </span>
+              <span className="font-mono text-sm font-bold tabular-nums" style={{ color: "var(--crm-text)" }}>
+                {formatBRL(custoPorConsumo)}
+                {substrate.formato_tipo === "chapa" && areaChapaM2 > 0 && (
+                  <span className="ml-1.5 text-xs font-normal" style={{ color: "var(--crm-text-muted)" }}>
+                    ({substrate.unidade_consumo === "m2"
+                      ? `${formatBRL(custoPorConsumo * areaChapaM2)}/chapa`
+                      : `${formatBRL(custoPorConsumo / areaChapaM2)}/m²`})
+                  </span>
+                )}
+              </span>
+            </div>
           </div>
-        </div>
+          {substrate.formato_tipo === "chapa" && (
+            <div
+              className="mt-3 rounded-xl border p-3.5 space-y-2"
+              style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold" style={{ color: "var(--crm-text)" }}>
+                    {t("Modo de Cálculo / Cobrança da Chapa")}
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                    {t("Escolha se o orçamento cobra apenas a fração/pedaço usado (m² proporcional) ou se exige chapa inteira.")}
+                  </div>
+                </div>
+                <select
+                  value={getBool(regras, "calcula_fracao_digital", true) ? "fracao_m2" : "chapa_inteira"}
+                  onChange={(e) => setRegra("calcula_fracao_digital", e.target.value === "fracao_m2")}
+                  className="h-9 rounded-lg border px-3 text-xs font-bold outline-hidden"
+                  style={{
+                    backgroundColor: "var(--crm-surface)",
+                    borderColor: "var(--crm-border-strong)",
+                    color: "var(--crm-text)",
+                  }}
+                >
+                  <option value="fracao_m2">{t("Fração proporcional (por m² / retalho)")}</option>
+                  <option value="chapa_inteira">{t("Chapa inteira (exige chapa completa)")}</option>
+                </select>
+              </div>
+            </div>
+          )}
       </SectionCard>
 
       <SectionCard>

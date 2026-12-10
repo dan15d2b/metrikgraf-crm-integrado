@@ -308,15 +308,15 @@ export function FichaAcabamento({
         </div>
 
         <FieldGroupLabel
-          label={t("Programação & Tabela VTB[] (Motor GE4)")}
-          badge={typeof params.ge4_script === "string" && params.ge4_script.trim() ? "Script Ativo" : undefined}
+          label={t("Regras Programáveis & Tabela de Parâmetros")}
+          badge={typeof params.ge4_script === "string" && params.ge4_script.trim() ? t("Regra Ativa") : undefined}
         />
         <div className="space-y-3">
           {Array.isArray(params.ge4_tbvals) && (params.ge4_tbvals as number[]).length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(params.ge4_tbvals as number[]).map((val, idx) => {
                 const refs = Array.isArray(params.ge4_tbrefs) ? (params.ge4_tbrefs as string[]) : [];
-                const refLabel = refs[idx] ? `VTB[${idx + 1}] ${refs[idx]}` : `VTB[${idx + 1}]`;
+                const refLabel = refs[idx] ? `${t("Parâm.")} ${idx + 1} (${refs[idx]})` : `${t("Parâm.")} ${idx + 1}`;
                 return (
                   <NumericField
                     key={idx}
@@ -335,10 +335,10 @@ export function FichaAcabamento({
           )}
           <div>
             <label
-              className="mb-1 block text-[11px] font-semibold"
+              className="mb-1 block text-xs font-semibold"
               style={{ color: "var(--crm-text-subtle)" }}
             >
-              {t("Script de Cálculo Programável (NHR / NM2FC / VTB[] / PAR1..4)")}
+              {t("Fórmula Avançada de Cálculo")}
             </label>
             <textarea
               rows={5}

@@ -196,10 +196,17 @@ const AcabamentoReceitaCompatSchema = z
 export const ProdutoTemplateSchema = z
   .object({
     nome: z.string().trim().min(2, "Nome do produto / template é obrigatório").max(160),
+    codigo: z.string().trim().max(80).optional(),
+    categoria: z.string().trim().max(80).optional(),
     sangria_padrao_mm: z.number().finite().min(0).max(100).default(3),
     exige_paginas: z.boolean().default(false),
     exige_vias: z.boolean().default(false),
     trava_fibra: z.boolean().default(false),
+    motor_calculo: z.string().trim().max(40).optional(),
+    processo_impressao: z.string().trim().max(40).optional(),
+    num_vias_padrao: z.number().int().min(1).max(20).optional(),
+    folhas_por_bloco_padrao: z.number().int().min(1).max(500).optional(),
+    paginas_por_caderno: z.number().int().min(4).max(64).optional(),
     margem_padrao_pct: z.number().finite().min(0).max(95).nullable().optional(),
     impostos_padrao_pct: z.number().finite().min(0).max(95).nullable().optional(),
     planos_padrao_json: z.array(PlanoTemplateItemSchema).default([]),

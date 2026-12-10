@@ -13,11 +13,8 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
-import {
-  PainelEstruturaMetalon,
-  computarEstruturaMetalon,
-  type EstruturaMetalonUiConfig,
-} from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
+import { PainelEstruturaMetalon, computarEstruturaMetalon, type EstruturaMetalonUiConfig } from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
+import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { FinishRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { Ge4AcChecklistItem, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
@@ -802,15 +799,44 @@ export function Ge4PainelDireito({
                 ))}
               </div>
 
-              {/* Botão + Mais acabamentos na base da lista */}
-              <div className="border-t border-slate-200 bg-slate-50 px-1.5 py-1">
+              {/* Busca rápida de Acabamento + botão + Mais acabamentos */}
+              <div className="flex flex-col gap-1 border-t border-slate-200 bg-slate-50 px-1.5 py-1.5 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <SearchableSelect
+                    value=""
+                    resetOnSelect
+                    placeholder="Buscar acabamento pelo nome..."
+                    searchPlaceholder="Digite o acabamento (ex: Router, Ilhós, BOPP, Bloco...)"
+                    minMenuWidth={300}
+                    options={catalog.finishes
+                      .filter((f) => f.ativo !== false)
+                      .map((f) => ({
+                        value: f.id,
+                        label: f.nome,
+                        group: f.categoria.replace(/_/g, " "),
+                        rightText: f.unidade_calculo,
+                        searchText: `${f.nome} ${f.categoria} ${f.unidade_calculo}`,
+                      }))}
+                    onChange={(finishId) => {
+                      const fin = catalog.finishes.find((f) => f.id === finishId);
+                      if (!fin) return;
+                      const draft = createFinishDraftFromCadastro(fin, catalog.machines);
+                      onUpdateItem((it) => ({
+                        ...it,
+                        acabamentos: [...it.acabamentos, draft],
+                      }));
+                    }}
+                    triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2 text-left text-[11.5px] font-medium text-slate-700 outline-none hover:border-sky-400"
+                    triggerStyle={{}}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={onOpenAcabPanel}
-                  className="flex w-full items-center justify-center gap-1.5 rounded border border-sky-300 bg-white px-2 py-1 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
+                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-sky-300 bg-white px-2 text-[11.5px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
                 >
                   <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>Mais acabamentos... ({catalog.finishes.length})</span>
+                  <span>Lista ({catalog.finishes.length})</span>
                 </button>
               </div>
             </div>
@@ -1038,59 +1064,59 @@ export function Ge4PainelDireito({
             </table>
           </div>
 
-          {/* 7 Caixas de Rodapé 1:1 com GE4 F5-Cálculos */}
+          {/* 7 Caixas de Rodapé F5-Cálculos */}
           {podeVerCustos && f5Resumo && (
-            <div className="grid grid-cols-2 gap-1.5 border-t border-slate-300 bg-[#edf2f8] p-1.5 sm:grid-cols-4 lg:grid-cols-7">
+            <div className="grid grid-cols-2 gap-1.5 border-t border-slate-300 bg-[#edf2f8] p-2 sm:grid-cols-4 lg:grid-cols-7">
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">Matéria prima</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
+                <span className="text-[11px] font-medium text-slate-600">Matéria prima</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.materiaPrima, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">Serviços 3os</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
+                <span className="text-[11px] font-medium text-slate-600">Serviços 3os</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.servicos3os, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">Produção</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
+                <span className="text-[11px] font-medium text-slate-600">Produção</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.producao, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">Custo total</span>
-                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11px] font-bold tabular-nums text-slate-950">
+                <span className="text-[11px] font-medium text-slate-600">Custo total</span>
+                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-bold tabular-nums text-slate-950">
                   {formatNumberBR(f5Resumo.custoTotal, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">Comissões</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] tabular-nums text-slate-800">
+                <span className="text-[11px] font-medium text-slate-600">Comissões</span>
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.comissoes, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-medium text-slate-600">
+                <span className="text-[11px] font-medium text-slate-600">
                   C.Marginal {formatNumberBR(f5Resumo.contribuicaoMarginalPct, 1)}%
                 </span>
-                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-emerald-900">
+                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-emerald-900">
                   {formatNumberBR(f5Resumo.contribuicaoMarginalValor, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
-                <span className="flex items-center justify-between text-[10px] font-medium text-slate-600">
+                <span className="flex items-center justify-between text-[11px] font-medium text-slate-600">
                   <span>CF ating. {formatNumberBR(f5Resumo.cfAtingidoPct, 1)}%</span>
                   <button
                     type="button"
                     onClick={onOpenMemoria}
-                    className="text-[9.5px] font-semibold text-sky-700 underline hover:text-sky-900"
+                    className="text-[10.5px] font-semibold text-sky-700 underline hover:text-sky-900"
                   >
                     Detalhar
                   </button>
                 </span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] tabular-nums text-slate-800">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.cfAtingidoValor, 2)}
                 </div>
               </div>
@@ -1438,33 +1464,33 @@ export function Ge4PainelDireito({
             onExpand={onExpandNesting}
           />
 
-          {/* Direita: Comparador FF | MO | FI | Máquina | Material | Dif.custo */}
+          {/* Direita: Comparador de Máquinas */}
           <div className="flex flex-col justify-between overflow-hidden rounded border border-slate-300 bg-white">
-            <div className="max-h-[134px] flex-1 overflow-auto">
-              <table className="w-full border-collapse text-[10.5px]">
+            <div className="max-h-[155px] flex-1 overflow-auto">
+              <table className="w-full border-collapse text-[11.5px]">
                 <thead className="sticky top-0 bg-[#dce6f2] text-slate-800">
                   <tr>
-                    <th className="w-9 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
-                      FF
+                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Peças por Folha Mãe">
+                      Pçs/Fl
                     </th>
-                    <th className="w-11 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
-                      MO
+                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Montagem por Folha de Máquina">
+                      Mont.
                     </th>
-                    <th className="w-9 border-b border-r border-slate-300 px-1 py-0.5 text-right font-semibold">
-                      FI
+                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Cortes na Folha Mãe">
+                      Cortes
                     </th>
-                    <th className="border-b border-r border-slate-300 px-1 py-0.5 text-left font-semibold">
+                    <th className="border-b border-r border-slate-300 px-1.5 py-1 text-left font-semibold">
                       Máquina
                     </th>
-                    <th className="border-b border-r border-slate-300 px-1 py-0.5 text-left font-semibold">
+                    <th className="border-b border-r border-slate-300 px-1.5 py-1 text-left font-semibold">
                       Material
                     </th>
-                    <th className="w-16 border-b border-slate-300 px-1 py-0.5 text-right font-semibold">
-                      Dif.custo
+                    <th className="w-18 border-b border-slate-300 px-1.5 py-1 text-right font-semibold">
+                      Dif. custo
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 font-mono text-[10.5px]">
+                <tbody className="divide-y divide-slate-200 font-mono text-[11.5px]">
                   {comparatorRows.length > 0 ? (
                     comparatorRows.map((row, idx) => {
                       const dif = row.difCusto ?? 0;
@@ -1522,7 +1548,7 @@ export function Ge4PainelDireito({
               </table>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-2 py-1 text-[10.5px] text-slate-700">
+            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-2 py-1 text-[11.5px] text-slate-700">
               <label className="flex cursor-pointer items-center gap-1.5 select-none">
                 <input
                   type="checkbox"
@@ -1532,7 +1558,7 @@ export function Ge4PainelDireito({
                 />
                 <span>Apenas o melhor de cada máquina</span>
               </label>
-              <span className="font-mono text-[10px] text-slate-500">
+              <span className="font-mono text-[11px] text-slate-500">
                 {comparatorRows.length} opç.
               </span>
             </div>

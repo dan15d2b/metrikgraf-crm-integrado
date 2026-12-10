@@ -154,7 +154,7 @@ export function OrcamentosWorkspaceView({
             const blank = createBlankOrcamento({
               nextNumeroSeq: nextSeq,
               cliente: linkedClient,
-              produto: res.tiposOrcamento?.[0] ?? null,
+              produto: null,
               catalog: {
                 machines: res.machines ?? [],
                 substrates: res.substrates ?? [],
@@ -201,7 +201,7 @@ export function OrcamentosWorkspaceView({
     const blank = createBlankOrcamento({
       nextNumeroSeq: nextSeq,
       cliente: null,
-      produto: tiposOrcamento[0] ?? null,
+      produto: null,
       catalog,
     });
     const orcCfg = configFinanceira.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
@@ -212,11 +212,6 @@ export function OrcamentosWorkspaceView({
       prazoEntregaTexto:
         renderPropostaTemplate(orcCfg.prazo_padrao_texto || "", { prazoDiasUteis: prazoDias }) ||
         blank.prazoEntregaTexto,
-      itens: blank.itens.map((it) => ({
-        ...it,
-        sangriaMm:
-          typeof orcCfg.sangria_padrao_mm === "number" ? orcCfg.sangria_padrao_mm : it.sangriaMm,
-      })),
     };
     setLatestServerCalc(null);
     setActiveDraft(blankWithCfg);
@@ -276,6 +271,23 @@ export function OrcamentosWorkspaceView({
     if (!activeDraft) return;
     if (activeDraft.cliente.nomeRazao.trim().length < 2) {
       toast.error(t("Informe o nome do cliente (mínimo 2 caracteres)."));
+      return;
+    }
+    const invalidItem = activeDraft.itens.find(
+      (it) =>
+        !it.tituloServico.trim() ||
+        it.quantidade <= 0 ||
+        it.planos.some(
+          (pl) =>
+            pl.larguraCm <= 0 ||
+            pl.alturaCm <= 0 ||
+            (!pl.substratoCodigo && !pl.substratoPerfilKey),
+        ),
+    );
+    if (invalidItem) {
+      toast.error(
+        t("Preencha o título do serviço, quantidade, dimensões (LxA) e substrato antes de gravar."),
+      );
       return;
     }
 

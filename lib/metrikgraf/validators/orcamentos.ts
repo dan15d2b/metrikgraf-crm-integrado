@@ -170,6 +170,19 @@ export const OrcamentoPlanoDraftSchema = z.object({
   perfilVelocidadeLabel: z.string().trim().max(100).nullable().optional().default(null),
   velocidadeNominalOverride: z.number().finite().positive().nullable().optional().default(null),
   tempoAcertoMinOverride: z.number().finite().min(0).nullable().optional().default(null),
+  /** Modo de cobrança em chapas rígidas: auto (usa flag do cadastro), fracao_m2 (usa pedaço/retalho) ou chapa_inteira */
+  chapaModoCobranca: z.enum(["auto", "fracao_m2", "chapa_inteira"]).optional(),
+  /** Especialização Blocos & Revistas/Cadernos */
+  numVias: z.number().int().min(1).max(20).optional(),
+  folhasPorBloco: z.number().int().min(1).max(500).optional(),
+  paginasPorCaderno: z.number().int().min(4).max(64).optional(),
+  papelCaderno: z.enum(["folha_grande", "a3_digital"]).optional(),
+  /** Overrides adicionais da grade técnica */
+  quebraPctOverride: z.number().finite().min(0).max(100).nullable().optional(),
+  perdaFolhasOverride: z.number().finite().min(0).max(100000).nullable().optional(),
+  numeroAcertosOverride: z.number().int().min(0).max(500).nullable().optional(),
+  cliquesTotalOverride: z.number().finite().min(0).max(100_000_000).nullable().optional(),
+  clickPrecoUnitarioOverride: z.number().finite().min(0).max(10000).nullable().optional(),
   chapaConfig: ChapaAcmConfigSchema.optional(),
   metalonConfig: EstruturaMetalonConfigSchema.optional(),
   bannerConfig: BannerConfigSchema.optional(),

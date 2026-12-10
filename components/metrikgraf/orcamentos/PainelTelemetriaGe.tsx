@@ -52,7 +52,7 @@ export function PainelTelemetriaGe({
         ? `Bobina ${Math.round(sub.largura_mm / 10)} cm`
         : "—";
 
-  const pmUnit = sub?.unidade_consumo === "m2" ? "/m²" : "/fl";
+  const pmUnit = sub?.unidade_consumo === "m2" ? "/m²" : plano.substratoTipo === "chapa" ? "/ch" : "/fl";
   const pmValor = `${formatBRL(plano.custoUnitarioSubstratoAplicado)}${pmUnit}`;
   const folhasPerda = Math.max(0, plano.folhasBrutasMaquina - plano.folhasLiquidasMaquina);
   const pi = plano.painelInput;
@@ -83,23 +83,23 @@ export function PainelTelemetriaGe({
   const qtdMatLabel =
     plano.substratoTipo === "bobina"
       ? `${plano.metrosQuadradosTotais.toFixed(2).replace(".", ",")} m²`
-      : `${plano.folhasInteirasEstoque} fl`;
+      : `${plano.folhasInteirasEstoque} ${plano.substratoTipo === "chapa" ? "ch" : "fl"}`;
 
   const bestCost = comparadorRows.length > 0 ? comparadorRows[0]!.planCost : plano.custoTotalPlano;
 
   return (
     <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-hidden">
-      {/* Barra superior compacta com atalhos estilo GE4 */}
+      {/* Barra superior compacta com atalhos */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crm-border)] bg-[var(--crm-surface-muted)]/60 px-3.5 py-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--crm-text)]">
-            Ficha Técnica do Plano ({plano.planoNome})
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--crm-text)]">
+            Resumo Técnico do Plano ({plano.planoNome})
           </span>
-          <span className="rounded bg-[var(--crm-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--crm-accent)]">
-            {cores === "sem_impressao" ? "Sem Impressão" : `${cores} • ${densidadeLabelGe(densidade)}`}
+          <span className="rounded bg-[var(--crm-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--crm-accent)]">
+            {cores === "sem_impressao" || cores === "0x0" ? "Sem Impressão" : `${cores} • ${densidadeLabelGe(densidade)}`}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-[var(--crm-text-muted)]">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[var(--crm-text-muted)]">
           <span className="rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 py-0.5">
             F2 Gravar
           </span>
@@ -115,66 +115,66 @@ export function PainelTelemetriaGe({
         </div>
       </div>
 
-      {/* Grade técnica 4 colunas inspirada no quadro GE4 */}
-      <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--crm-border)] text-xs">
+      {/* Grade técnica 4 colunas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--crm-border)] text-xs">
         {/* Coluna 1: Substrato & Corte */}
         <div className="p-3 space-y-1.5">
           <RowGe label="Material" value={sub?.nome ?? "—"} highlight />
-          <RowGe label="PM" value={pmValor} mono />
-          <RowGe label="FM" value={fmLabel} mono />
-          <RowGe label="FC" value={plano.formatoCorteLabel} mono />
-          <RowGe label="MO" value={`${plano.pecasPorFolha} pçs/fl`} mono highlight />
-          <RowGe label="SA / Apara" value={`${sangriaMm}mm • ${aparaPct.toFixed(1).replace(".", ",")}%`} mono />
+          <RowGe label="Preço Mat." value={pmValor} mono />
+          <RowGe label="Form. Mat." value={fmLabel} mono />
+          <RowGe label="Form. Máq." value={plano.formatoCorteLabel} mono />
+          <RowGe label="Montagem" value={`${plano.pecasPorFolha} pçs/fl`} mono highlight />
+          <RowGe label="Sangria / Apara" value={`${sangriaMm}mm • ${aparaPct.toFixed(1).replace(".", ",")}%`} mono />
         </div>
 
         {/* Coluna 2: Máquina & Impressão */}
         <div className="p-3 space-y-1.5">
-          <RowGe label="MI" value={plano.machine?.nome ?? "—"} highlight />
-          <RowGe label="IM / QI" value={`${cores} / ${densidadeLabelGe(densidade)}`} />
-          <RowGe label="QU (Quebra)" value={`${quebraPct.toFixed(2).replace(".", ",")}% (${folhasPerda} fl)`} mono />
-          <RowGe label="N° Impr." value={`${plano.folhasBrutasMaquina} fls`} mono highlight />
+          <RowGe label="Máquina" value={plano.machine?.nome ?? "Sem impressão direta"} highlight />
+          <RowGe label="Cores / Qualid." value={`${cores} / ${densidadeLabelGe(densidade)}`} />
+          <RowGe label="Quebra" value={`${quebraPct.toFixed(2).replace(".", ",")}% (${folhasPerda} fl)`} mono />
+          <RowGe label="Impressões" value={`${plano.folhasBrutasMaquina} fls`} mono highlight />
           <RowGe label="Insumo" value={formatBRL(plano.custoImpressaoInsumos)} mono />
           <RowGe label="Substrato" value={formatBRL(plano.custoSubstrato)} mono />
         </div>
 
         {/* Coluna 3: Tempos & Peso */}
         <div className="p-3 space-y-1.5">
-          <RowGe label="Acerto" value={`${tempoAcertoH} h`} mono />
+          <RowGe label="T. Acerto" value={`${tempoAcertoH} h`} mono />
           <RowGe label="T. Impr." value={`${tempoImprH} h`} mono />
           <RowGe label="Total Máq." value={`${tempoTotalH} h`} mono highlight />
-          <RowGe label="RKW / h" value={formatBRL(plano.custoHoraRkwAplicado)} mono />
-          <RowGe label="Qtd_mat" value={qtdMatLabel} mono highlight />
-          <RowGe label="Peso_mat" value={pesoKg === "—" ? "—" : `${pesoKg} kg`} mono />
+          <RowGe label="Custo/h" value={formatBRL(plano.custoHoraRkwAplicado)} mono />
+          <RowGe label="Qtd. Material" value={qtdMatLabel} mono highlight />
+          <RowGe label="Peso Total" value={pesoKg === "—" ? "—" : `${pesoKg} kg`} mono />
         </div>
 
-        {/* Coluna 4: Coeficientes GE4 (MU, MUre, ISV, Taxas) */}
+        {/* Coluna 4: Margens & Taxas */}
         <div className="p-3 space-y-1.5 bg-[var(--crm-surface-muted)]/30">
-          <RowGe label="ISV (Imposto)" value={`${impostosPct.toFixed(1).replace(".", ",")}%`} mono />
-          <RowGe label="TJ (Taxa Pag.)" value={`${taxaPagamentoPct.toFixed(1).replace(".", ",")}%`} mono />
-          <RowGe label="MU (Alvo)" value={`${margemAlvoPct.toFixed(1).replace(".", ",")}%`} mono />
-          <RowGe label="MUre (Real)" value={`${margemRealPct.toFixed(2).replace(".", ",")}%`} mono highlight />
+          <RowGe label="Impostos" value={`${impostosPct.toFixed(1).replace(".", ",")}%`} mono />
+          <RowGe label="Taxa Pag." value={`${taxaPagamentoPct.toFixed(1).replace(".", ",")}%`} mono />
+          <RowGe label="Margem Alvo" value={`${margemAlvoPct.toFixed(1).replace(".", ",")}%`} mono />
+          <RowGe label="Margem Real" value={`${margemRealPct.toFixed(2).replace(".", ",")}%`} mono highlight />
           <RowGe label="Custo Plano" value={formatBRL(plano.custoTotalPlano)} mono highlight />
         </div>
       </div>
 
-      {/* Comparador rápido de máquinas (FF | MO | Máquina | Dif. Custo) igual ao GE4 */}
+      {/* Comparador rápido de máquinas */}
       {comparadorRows.length > 1 && (
         <div className="border-t border-[var(--crm-border)] px-3.5 py-2.5 bg-[var(--crm-surface-muted)]/20">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--crm-text-muted)]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--crm-text-muted)]">
               Comparador de Máquinas (clique para trocar)
             </span>
-            <span className="text-[10px] text-[var(--crm-text-muted)]">
+            <span className="text-[11px] text-[var(--crm-text-muted)]">
               {comparadorRows.length} compatíveis
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[11px]">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--crm-border)] text-[10px] uppercase text-[var(--crm-text-muted)]">
+                <tr className="border-b border-[var(--crm-border)] text-[11px] uppercase text-[var(--crm-text-muted)]">
                   <th className="py-1 pr-2 font-semibold">Máquina</th>
-                  <th className="py-1 px-2 font-semibold">FC (Corte)</th>
-                  <th className="py-1 px-2 font-semibold">MO</th>
+                  <th className="py-1 px-2 font-semibold">Form. Corte</th>
+                  <th className="py-1 px-2 font-semibold">Montagem</th>
                   <th className="py-1 px-2 text-right font-semibold">Custo</th>
                   <th className="py-1 pl-2 text-right font-semibold">Dif. Custo</th>
                 </tr>
@@ -236,7 +236,7 @@ function RowGe({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
-      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--crm-text-muted)]">
+      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--crm-text-muted)]">
         {label}
       </span>
       <span

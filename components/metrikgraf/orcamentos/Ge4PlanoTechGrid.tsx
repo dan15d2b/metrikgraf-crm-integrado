@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { SearchableSelect, type SearchableSelectOption } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import { parseGe4MontagemInput } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
@@ -19,20 +20,22 @@ function parsePtNumber(raw: string): number | null {
 }
 
 /** Input numérico seguro com estado local em string (evita bug de Backspace / concatenação). */
-function SafeGe4Input({
+function SafeTechInput({
   value,
   onCommit,
   placeholder,
   title,
   className = "",
   align = "left",
+  disabled = false,
 }: {
   value: string;
   onCommit: (raw: string) => void;
   placeholder?: string;
   title?: string;
   className?: string;
-  align?: "left" | "right";
+  align?: "left" | "right" | "center";
+  disabled?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -44,9 +47,13 @@ function SafeGe4Input({
     }
   };
 
+  const alignCls =
+    align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
+
   return (
     <input
       type="text"
+      disabled={disabled}
       value={editing ? draft : value}
       placeholder={placeholder}
       title={title}
@@ -65,10 +72,30 @@ function SafeGe4Input({
           e.currentTarget.blur();
         }
       }}
-      className={`h-5 w-full bg-transparent px-1 font-mono text-[11px] leading-none text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-sky-500 ${
-        align === "right" ? "text-right" : "text-left"
-      } ${className}`}
+      className={`h-7 w-full bg-transparent px-1.5 font-mono text-[12px] leading-none text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50 focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-slate-400 ${alignCls} ${className}`}
     />
+  );
+}
+
+function AutoBadge({
+  visible,
+  onClick,
+  title = "Voltar para automático",
+}: {
+  visible: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  if (!visible) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className="mr-1 shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 transition hover:bg-sky-200"
+    >
+      Auto
+    </button>
   );
 }
 
@@ -79,11 +106,18 @@ export interface Ge4PlanoTechGridProps {
   matrizAtiva: boolean;
   compatiblePrinters: MachineRecord[];
   activeDensityModes: MachineDensityMode[];
+  motor?: string | null;
+  exigeVias?: boolean;
+  exigePaginas?: boolean;
+  quantidadeItem?: number;
   onChangePlano: (updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft) => void;
   onChangeSangriaMm: (nextMm: number) => void;
   onChangeMachine: (machineCodeOrId: string) => void;
   onChangeDensity: (densId: string) => void;
+  onToggleMatriz?: () => void;
 }
+
+const COR_OPCOES = ["4x0", "4x4", "4x1", "1x0", "1x1", "0x0"] as const;
 
 export function Ge4PlanoTechGrid({
   plano,
@@ -92,16 +126,34 @@ export function Ge4PlanoTechGrid({
   matrizAtiva,
   compatiblePrinters,
   activeDensityModes,
+  motor,
+  exigeVias = false,
+  exigePaginas = false,
+  quantidadeItem = 0,
   onChangePlano,
   onChangeSangriaMm,
   onChangeMachine,
   onChangeDensity,
+  onToggleMatriz,
 }: Ge4PlanoTechGridProps) {
   const isBobina = planoCalc?.substratoTipo === "bobina";
   const isChapa = planoCalc?.substratoTipo === "chapa";
 
-  const fmW = planoCalc?.folhaMaeWCm ?? 66;
-  const fmH = planoCalc?.folhaMaeHCm ?? 96;
+  const motorLower = (motor ?? "").toLowerCase();
+  const isBloco = exigeVias || motorLower === "blocos";
+  const isEditorial =
+    exigePaginas ||
+    motorLower === "revistas" ||
+    motorLower === "livros" ||
+    motorLower === "apostila" ||
+    Boolean(plano.ehPaginado) ||
+    (plano.paginasOuVias ?? 1) > 4;
+
+  const hasSubstrato = Boolean(planoCalc?.substrate || plano.substratoCodigo || plano.substratoPerfilKey);
+  const hasDimensoes = (plano.larguraCm ?? 0) > 0 && (plano.alturaCm ?? 0) > 0;
+
+  const fmW = planoCalc?.folhaMaeWCm ?? plano.folhaMaeLarguraCmOverride ?? 66;
+  const fmH = planoCalc?.folhaMaeHCm ?? plano.folhaMaeAlturaCmOverride ?? 96;
   const fcW = planoCalc?.corteMaqWCm ?? plano.manualCutWCm ?? 33;
   const fcH = planoCalc?.corteMaqHCm ?? plano.manualCutHCm ?? 32;
   const fcN = Math.max(1, planoCalc?.formatoCorteN ?? plano.manualCutParts ?? 1);
@@ -111,40 +163,52 @@ export function Ge4PlanoTechGrid({
   const ffTotal = Math.max(1, planoCalc?.pecasPorFolhaMae ?? pecasPorFolha * fcN);
 
   const subName =
-    planoCalc?.substrate?.nome ?? plano.substratoNome ?? "Selecione o material";
+    planoCalc?.substrate?.nome ?? plano.substratoNome ?? "Nenhum material selecionado";
   const precoUnitSub = planoCalc?.custoUnitarioSubstratoAplicado ?? 0;
   const precoKg = planoCalc?.precoKgSubstrato ?? 0;
-  const unitLabel = isBobina ? "m²" : isChapa ? "ch" : "fl";
-  const pmDisplay =
-    precoKg > 0 && !isBobina && !isChapa
+
+  const calculaFracaoChapa =
+    isChapa &&
+    (plano.chapaModoCobranca === "fracao_m2" ||
+      (plano.chapaModoCobranca !== "chapa_inteira" &&
+        Boolean(planoCalc?.substrate?.regras_calculo_json?.calcula_fracao_digital)));
+
+  const unitLabel = isBobina ? "m²" : isChapa ? (calculaFracaoChapa ? "m²" : "ch") : "fl";
+
+  const pmDisplay = !hasSubstrato
+    ? ""
+    : precoKg > 0 && !isBobina && !isChapa
       ? `${formatNumberBR(precoKg, 2)}/kg = ${formatNumberBR(precoUnitSub, 2)}/${unitLabel}`
       : `${formatNumberBR(precoUnitSub, 2)}/${unitLabel}`;
 
-  const fmDisplay = isBobina
-    ? `Bob ${formatNumberBR(fmW, 0)}cm`
-    : `${formatNumberBR(fmW, 0)}×${formatNumberBR(fmH, 0)}cm`;
+  const fmDisplay = !hasSubstrato
+    ? ""
+    : isBobina
+      ? `${formatNumberBR(fmW, 0)} cm`
+      : `${formatNumberBR(fmW, 0)}×${formatNumberBR(fmH, 0)} cm`;
 
-  const ffDisplay = `${formatNumberBR(plano.larguraCm, plano.larguraCm % 1 === 0 ? 0 : 1)}×${formatNumberBR(plano.alturaCm, plano.alturaCm % 1 === 0 ? 0 : 1)} = ${ffTotal}`;
+  const ffDisplay = !hasDimensoes
+    ? ""
+    : `${formatNumberBR(plano.larguraCm, plano.larguraCm % 1 === 0 ? 0 : 1)}×${formatNumberBR(
+        plano.alturaCm,
+        plano.alturaCm % 1 === 0 ? 0 : 1,
+      )} (${ffTotal} pçs/fl)`;
 
-  const moDisplay =
-    plano.montagemTexto && plano.montagemTexto.trim()
-      ? `${cols} × ${rows} = ${pecasPorFolha} (${plano.montagemTexto})`
-      : `${cols} × ${rows} = ${pecasPorFolha}`;
+  const moDisplay = !hasDimensoes
+    ? ""
+    : plano.montagemTexto && plano.montagemTexto.trim()
+      ? `${cols}×${rows} = ${pecasPorFolha} (${plano.montagemTexto})`
+      : `${cols}×${rows} = ${pecasPorFolha} pçs`;
 
-  const fcDisplay = isBobina
-    ? `${formatNumberBR(fmW, 0)}cm (rolo)`
-    : `${formatNumberBR(fcW, fcW % 1 === 0 ? 0 : 1)}×${formatNumberBR(fcH, fcH % 1 === 0 ? 0 : 1)} = ${fcN}`;
+  const fcDisplay = !hasSubstrato
+    ? ""
+    : isBobina
+      ? `${formatNumberBR(fmW, 0)} cm (rolo)`
+      : `${formatNumberBR(fcW, fcW % 1 === 0 ? 0 : 1)}×${formatNumberBR(fcH, fcH % 1 === 0 ? 0 : 1)} (${fcN})`;
 
   const sangriaEfetiva = plano.aberturaSangriaMm ?? sangriaMm;
-  const abDisplay = `${formatNumberBR(sangriaEfetiva, 0)} × ${formatNumberBR(sangriaEfetiva, 0)} mm`;
   const liReVal = plano.linhasRefileMm ?? 0;
-  const liReDisplay = `${formatNumberBR(liReVal, 0)} / ${formatNumberBR(liReVal, 0)} mm`;
 
-  const selectedDens = activeDensityModes.find(
-    (m) => m.id === (planoCalc?.densidadeModoId ?? plano.densidadeModoId),
-  );
-  const densSigla = selectedDens?.ge4_sigla || selectedDens?.label || plano.densidade;
-  const maqNomeCurto = planoCalc?.machine?.nome ?? plano.maquinaNome ?? "Máquina";
   const maqCode =
     planoCalc?.machine?.preset_origem_codigo ||
     planoCalc?.machine?.id ||
@@ -156,39 +220,130 @@ export function Ge4PlanoTechGrid({
   const hAcerto = planoCalc?.horasAcertoMaquina ?? 0;
   const hImpr = planoCalc?.horasImpressaoMaquina ?? 0;
   const hTotal =
-    hAcerto + hImpr > 0
-      ? hAcerto + hImpr
-      : (planoCalc?.tempoMinAplicado ?? 0) / 60;
-  const qtdMat = isBobina
-    ? `${formatNumberBR(planoCalc?.metrosQuadradosTotais ?? 0, 2)} m²`
-    : `${formatNumberBR(planoCalc?.folhasInteirasEstoque ?? 0, 0)} ${unitLabel}`;
-  const pesoMat = `${formatNumberBR(planoCalc?.pesoEstimadoKg ?? 0, 2)} kg`;
-  const cliquesTotal = planoCalc?.cliquesTotal ?? 0;
-  const clickUnit = planoCalc?.clickPrecoUnitario ?? 0;
+    plano.horasMaquinaOverride !== null && plano.horasMaquinaOverride !== undefined
+      ? plano.horasMaquinaOverride
+      : hAcerto + hImpr > 0
+        ? hAcerto + hImpr
+        : (planoCalc?.tempoMinAplicado ?? 0) / 60;
+
+  const qtdMat = !hasSubstrato
+    ? "—"
+    : isBobina || (isChapa && calculaFracaoChapa)
+      ? `${formatNumberBR(planoCalc?.metrosQuadradosTotais ?? 0, 2)} m²`
+      : `${formatNumberBR(planoCalc?.folhasInteirasEstoque ?? 0, 0)} ${isChapa ? "ch" : "fl"}`;
+
+  const pesoMat = hasSubstrato ? `${formatNumberBR(planoCalc?.pesoEstimadoKg ?? 0, 2)} kg` : "—";
+  const cliquesTotal = plano.cliquesTotalOverride ?? planoCalc?.cliquesTotal ?? 0;
+  const clickUnit = plano.clickPrecoUnitarioOverride ?? planoCalc?.clickPrecoUnitario ?? 0;
   const clickFaixa = planoCalc?.clickFaixaLabel ?? null;
+  const numeroAcertos = plano.numeroAcertosOverride ?? planoCalc?.numeroAcertos ?? 1;
+  const folhasPerda = plano.perdaFolhasOverride ?? planoCalc?.folhasPerda ?? 0;
+  const velocidadeAtual = plano.velocidadeNominalOverride ?? planoCalc?.velocidadeNominalAplicada ?? 0;
+  const acertoMinAtual =
+    plano.tempoAcertoMinOverride !== null && plano.tempoAcertoMinOverride !== undefined
+      ? plano.tempoAcertoMinOverride
+      : hAcerto * 60;
 
-  const corLabel = plano.cores.toUpperCase();
-  const isDuplex = corLabel.includes("X4") || corLabel.includes("X1") || corLabel.includes("X2");
-  const qualLabel = selectedDens
-    ? selectedDens.id.includes("hq")
-      ? "HQ"
-      : selectedDens.id.includes("leve")
-        ? "Leve"
-        : "Média"
-    : plano.densidade;
+  const machineOptions = useMemo<SearchableSelectOption[]>(() => {
+    const opts: SearchableSelectOption[] = [];
+    if (isChapa || !maqCode) {
+      opts.push({
+        value: "__none__",
+        label: "Sem impressão direta (somente chapa / corte)",
+        group: "Sem Impressora",
+        subtitle: "Ideal para chapas recortadas ou sem estampa direta",
+        searchText: "sem impressao direta chapa router recorte",
+      });
+    }
+    for (const m of compatiblePrinters) {
+      const val = m.preset_origem_codigo || m.id;
+      const velUnit = m.unidade_velocidade || (m.tipo_alimentacao === "bobina_rolo" ? "m²/h" : "fl/h");
+      opts.push({
+        value: val,
+        label: m.nome,
+        group: m.categoria || "Impressoras",
+        subtitle: m.velocidade_nominal
+          ? `${formatNumberBR(m.velocidade_nominal, 0)} ${velUnit}`
+          : undefined,
+        rightText: m.custo_hora_rkw_efetivo
+          ? `R$ ${formatNumberBR(m.custo_hora_rkw_efetivo, 0)}/h`
+          : undefined,
+        searchText: `${m.nome} ${m.categoria ?? ""} ${m.preset_origem_codigo ?? ""}`,
+      });
+    }
+    return opts;
+  }, [compatiblePrinters, isChapa, maqCode]);
 
+  const densityOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      activeDensityModes.map((dm) => ({
+        value: dm.id,
+        label: dm.label,
+        rightText:
+          dm.custo_unitario > 0
+            ? `R$ ${formatNumberBR(dm.custo_unitario, 2)}/${dm.unidade || "un"}`
+            : undefined,
+        searchText: `${dm.label} ${dm.id}`,
+      })),
+    [activeDensityModes],
+  );
+
+  // Handlers de edição
   const handleCommitPm = (raw: string) => {
     const cleaned = raw.trim();
-    if (!cleaned) {
+    if (!cleaned || cleaned.toLowerCase() === "auto") {
       onChangePlano((pl) => ({ ...pl, custoUnitarioSubstratoOverride: null }));
       return;
     }
-    // Se digitou algo contendo "=", pega o valor após "=" (preço por folha)
-    const part = cleaned.includes("=") ? cleaned.split("=").pop() ?? cleaned : cleaned;
+    const part = cleaned.includes("=") ? (cleaned.split("=").pop() ?? cleaned) : cleaned;
     const numStr = part.replace(/\/.*$/, "").replace(/[^\d.,]/g, "");
     const n = parsePtNumber(numStr);
     if (n !== null && n >= 0) {
       onChangePlano((pl) => ({ ...pl, custoUnitarioSubstratoOverride: n }));
+    }
+  };
+
+  const handleCommitFm = (raw: string) => {
+    const cleaned = raw.trim().replace(/\s*cm$/i, "");
+    if (!cleaned || cleaned.toLowerCase() === "auto") {
+      onChangePlano((pl) => ({
+        ...pl,
+        folhaMaeLarguraCmOverride: null,
+        folhaMaeAlturaCmOverride: null,
+      }));
+      return;
+    }
+    const m = /^(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)$/.exec(cleaned);
+    if (m) {
+      const w = parsePtNumber(m[1]!);
+      const h = parsePtNumber(m[2]!);
+      if (w && h && w >= 5 && h >= 5) {
+        onChangePlano((pl) => ({
+          ...pl,
+          folhaMaeLarguraCmOverride: w,
+          folhaMaeAlturaCmOverride: h,
+        }));
+      }
+      return;
+    }
+    const single = parsePtNumber(cleaned);
+    if (single && single >= 5 && isBobina) {
+      onChangePlano((pl) => ({
+        ...pl,
+        folhaMaeLarguraCmOverride: single,
+        folhaMaeAlturaCmOverride: null,
+      }));
+    }
+  };
+
+  const handleCommitFf = (raw: string) => {
+    const cleaned = raw.trim().replace(/\(.*$/, "").replace(/\s*cm$/i, "");
+    const m = /^(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)$/.exec(cleaned);
+    if (!m) return;
+    const w = parsePtNumber(m[1]!);
+    const h = parsePtNumber(m[2]!);
+    if (w && h && w > 0 && h > 0) {
+      onChangePlano((pl) => ({ ...pl, larguraCm: w, alturaCm: h }));
     }
   };
 
@@ -213,7 +368,6 @@ export function Ge4PlanoTechGrid({
       }));
       return;
     }
-    // Também aceita "3x6" ou "3*6"
     const mGrid = /^(\d+)\s*[xX×*]\s*(\d+)$/.exec(cleaned);
     if (mGrid) {
       const total = Math.max(1, parseInt(mGrid[1]!, 10) * parseInt(mGrid[2]!, 10));
@@ -227,20 +381,18 @@ export function Ge4PlanoTechGrid({
   };
 
   const handleCommitFc = (raw: string) => {
-    const cleaned = raw.trim();
+    const cleaned = raw.trim().replace(/\(.*$/, "").replace(/\s*cm$/i, "");
     if (!cleaned || cleaned.toLowerCase() === "auto") {
       onChangePlano((pl) => ({ ...pl, cutMode: "auto" }));
       return;
     }
-    // Aceita "33x32", "33×32 = 6", "32x48"
     const m = /^(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)(?:\s*=\s*(\d+))?/.exec(cleaned);
     if (!m) return;
     const wRaw = parsePtNumber(m[1]!);
     const hRaw = parsePtNumber(m[2]!);
     if (!wRaw || !hRaw || wRaw < 5 || hRaw < 5) return;
 
-    // Clamping físico imediato contra a folha mãe
-    const maxW = Math.max(fmW, fmH);
+    const maxW = Math.max(fmW, fmH, 350);
     const w = Math.min(wRaw, maxW);
     const h = Math.min(hRaw, maxW);
     const partsExplicit = m[3] ? parseInt(m[3], 10) : null;
@@ -264,7 +416,7 @@ export function Ge4PlanoTechGrid({
     }));
   };
 
-  const handleCommitAb = (raw: string) => {
+  const handleCommitSangria = (raw: string) => {
     const cleaned = raw.trim();
     if (!cleaned) {
       onChangeSangriaMm(0);
@@ -279,363 +431,799 @@ export function Ge4PlanoTechGrid({
     }
   };
 
-  const handleCommitLiRe = (raw: string) => {
+  const handleCommitRefile = (raw: string) => {
     const m = /^(\d+(?:[.,]\d+)?)/.exec(raw.trim());
     const n = m ? parsePtNumber(m[1]!) : 0;
-    if (n !== null && n >= 0 && n <= 100) {
+    if (n !== null && n >= 0 && n <= 50) {
       onChangePlano((pl) => ({ ...pl, linhasRefileMm: n }));
     }
   };
 
-  const handleCommitNm = (raw: string) => {
-    const n = parseInt(raw.trim(), 10);
-    if (Number.isFinite(n) && n >= 1 && n <= 999) {
-      onChangePlano((pl) => ({ ...pl, numeroModelos: n }));
-    }
-  };
+  const cellRowCls =
+    "grid grid-cols-[minmax(112px,42%)_1fr] items-center border-b border-slate-200 last:border-b-0";
+  const labelCellCls =
+    "flex h-full items-center border-r border-slate-200 bg-[#eff6ee] px-2 py-1 text-[11.5px] font-medium text-slate-700 select-none";
+  const valueCellCls = "flex min-w-0 items-center bg-white px-0.5";
+  const readOnlyCellCls =
+    "flex h-7 min-w-0 items-center justify-between bg-slate-50/80 px-2 font-mono text-[12px] text-slate-700";
 
-  const lblCls =
-    "border-b border-r border-slate-200 bg-[#edf7ea] px-1.5 py-0.5 text-[10.5px] font-medium text-slate-700 whitespace-nowrap select-none";
-  const valCls =
-    "border-b border-r border-slate-200 bg-white px-1 py-0.5 font-mono text-[11px] text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis";
-  const roValCls =
-    "border-b border-r border-slate-200 bg-slate-50/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 whitespace-nowrap overflow-hidden text-ellipsis";
-  const emptyCls =
-    "border-b border-r border-slate-200 bg-slate-200/55 px-1.5 py-0.5 text-[10px] text-slate-400";
+  const paginasTotais = Math.max(1, plano.paginasOuVias ?? 1);
+  const pagsPorCaderno = Math.max(4, plano.paginasPorCaderno ?? 16);
+  const qtdCadernosCalc =
+    planoCalc?.numeroCadernos ?? Math.max(1, Math.ceil(paginasTotais / pagsPorCaderno));
+  const numVias = Math.max(1, plano.numVias ?? 1);
+  const folhasPorBloco = Math.max(1, plano.folhasPorBloco ?? 50);
 
   return (
-    <div className="overflow-x-auto rounded border border-slate-300 bg-white shadow-xs">
-      <table className="w-full table-fixed border-collapse text-[11px]">
-        <colgroup>
-          {/* Col 1: Material..Apara */}
-          <col className="w-[54px]" />
-          <col className="w-[152px]" />
-          {/* Col 2: AF..T3/PO */}
-          <col className="w-[46px]" />
-          <col className="w-[62px]" />
-          {/* Col 3: MI frente..POV */}
-          <col className="w-[58px]" />
-          <col className="w-[122px]" />
-          {/* Col 4: NA..Peso_mat */}
-          <col className="w-[60px]" />
-          <col className="w-[74px]" />
-        </colgroup>
-        <tbody>
-          {/* Linha 1 */}
-          <tr>
-            <td className={lblCls}>Material</td>
-            <td className={`${valCls} font-sans font-medium`} title={subName}>
-              {subName}
-            </td>
-            <td className={lblCls}>AF</td>
-            <td className={emptyCls} />
-            <td className={`${lblCls} !text-blue-800 font-semibold`} title="Máquina de Impressão Frente">
-              MI frente
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <div className="flex items-center">
+    <div className="space-y-2 rounded-md border border-slate-300 bg-white p-2 shadow-2xs">
+      {/* BARRA SUPERIOR DO PLANO: Máquina + Qualidade + Verso/Cores + Chapa */}
+      <div className="grid grid-cols-1 gap-2 rounded border border-slate-200 bg-[#f6f9fc] p-2 md:grid-cols-[minmax(220px,1.5fr)_minmax(140px,1fr)_auto]">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] font-semibold text-blue-900">Máquina de Impressão</span>
+          <SearchableSelect
+            value={maqCode || "__none__"}
+            onChange={(val) => onChangeMachine(val === "__none__" ? "" : val)}
+            options={machineOptions}
+            placeholder="Buscar máquina..."
+            searchPlaceholder="Digite o nome da impressora..."
+            hideIcon
+            minMenuWidth={300}
+            ariaLabel="Máquina de Impressão"
+            triggerClassName="flex h-8 w-full items-center justify-between gap-1.5 rounded border border-slate-300 bg-white px-2 text-left text-[12px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
+            triggerStyle={{}}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] font-semibold text-slate-600">Qualidade / Densidade</span>
+          {activeDensityModes.length > 0 ? (
+            <SearchableSelect
+              value={
+                planoCalc?.densidadeModoId ??
+                plano.densidadeModoId ??
+                activeDensityModes[0]?.id ??
+                ""
+              }
+              onChange={onChangeDensity}
+              options={densityOptions}
+              placeholder="Selecionar modo..."
+              searchPlaceholder="Buscar modo..."
+              hideIcon
+              minMenuWidth={220}
+              ariaLabel="Modo e Qualidade de Impressão"
+              triggerClassName="flex h-8 w-full items-center justify-between gap-1.5 rounded border border-sky-200 bg-sky-50/70 px-2 text-left text-[12px] font-semibold text-sky-950 outline-none transition hover:border-sky-400"
+              triggerStyle={{}}
+            />
+          ) : (
+            <div className="flex h-8 items-center rounded border border-slate-200 bg-slate-100 px-2 text-[12px] text-slate-500">
+              Padrão ({plano.densidade || "Média"})
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-end gap-1.5">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] font-semibold text-slate-600">Cores (F/V)</span>
+            <select
+              aria-label="Cores Frente e Verso"
+              value={COR_OPCOES.includes(plano.cores as (typeof COR_OPCOES)[number]) ? plano.cores : "4x0"}
+              onChange={(e) => onChangePlano((pl) => ({ ...pl, cores: e.target.value }))}
+              className="h-8 rounded border border-slate-300 bg-white px-2 font-mono text-[12px] font-semibold text-slate-900 outline-none focus:border-sky-500"
+            >
+              <option value="4x0">4x0 (Só Frente)</option>
+              <option value="4x4">4x4 (Frente e Verso)</option>
+              <option value="4x1">4x1 (Cor / PB)</option>
+              <option value="1x0">1x0 (PB Frente)</option>
+              <option value="1x1">1x1 (PB F/V)</option>
+              <option value="0x0">0x0 (Sem Impressão)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* ESPECIALIZAÇÃO CONTEXTUAL: CHAPA RETALHO | BLOCOS VIAS | REVISTA CADERNOS */}
+      {(isChapa || isBloco || isEditorial) && (
+        <div className="flex flex-wrap items-center gap-2 rounded border border-sky-200 bg-sky-50/60 px-2.5 py-2 text-[12px]">
+          {isChapa && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-sky-950">Cobrança da Chapa:</span>
+              <select
+                aria-label="Modo de cobrança da chapa"
+                value={plano.chapaModoCobranca ?? "auto"}
+                onChange={(e) =>
+                  onChangePlano((pl) => ({
+                    ...pl,
+                    chapaModoCobranca: e.target.value as "auto" | "fracao_m2" | "chapa_inteira",
+                  }))
+                }
+                className="h-7 rounded border border-sky-300 bg-white px-2 text-[12px] font-medium text-slate-900 outline-none focus:border-sky-600"
+              >
+                <option value="auto">
+                  Padrão do material (
+                  {planoCalc?.substrate?.regras_calculo_json?.calcula_fracao_digital
+                    ? "Fração por m² / Retalho"
+                    : "Chapa inteira"}
+                  )
+                </option>
+                <option value="fracao_m2">Fração proporcional por m² (usar pedaço / retalho)</option>
+                <option value="chapa_inteira">Chapa inteira (consumo total da placa)</option>
+              </select>
+              <span className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                {calculaFracaoChapa ? "Cobrando m² utilizado" : "Cobrando chapa inteira"}
+              </span>
+            </div>
+          )}
+
+          {isBloco && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                Configuração de Bloco / Talão
+              </span>
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                <span>Vias:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={numVias}
+                  onChange={(e) => {
+                    const v = Math.max(1, Math.min(20, parseInt(e.target.value || "1", 10) || 1));
+                    onChangePlano((pl) => ({ ...pl, numVias: v }));
+                  }}
+                  className="h-7 w-16 rounded border border-slate-300 bg-white px-2 text-center font-mono text-[12px] font-bold text-slate-900 outline-none focus:border-sky-500"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                <span>Folhas / Jogos por bloco:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={folhasPorBloco}
+                  onChange={(e) => {
+                    const f = Math.max(1, Math.min(500, parseInt(e.target.value || "50", 10) || 1));
+                    onChangePlano((pl) => ({ ...pl, folhasPorBloco: f }));
+                  }}
+                  className="h-7 w-20 rounded border border-slate-300 bg-white px-2 text-center font-mono text-[12px] font-bold text-slate-900 outline-none focus:border-sky-500"
+                />
+              </label>
+              {quantidadeItem > 0 && (
+                <span className="font-mono text-[11.5px] font-semibold text-slate-600">
+                  Total: {formatNumberBR(quantidadeItem * numVias * folhasPorBloco, 0)} folhas ({numVias}v ×{" "}
+                  {folhasPorBloco}f)
+                </span>
+              )}
+            </div>
+          )}
+
+          {isEditorial && (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
+                Cadernos & Editorial
+              </span>
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                <span>Págs / Caderno:</span>
                 <select
-                  aria-label="Máquina de Impressão"
-                  value={maqCode}
-                  onChange={(e) => onChangeMachine(e.target.value)}
-                  className="h-5 min-w-0 flex-1 bg-transparent px-1 font-mono text-[10.5px] font-semibold text-slate-900 outline-none focus:bg-amber-50"
-                  title={`${maqNomeCurto} (${densSigla})`}
+                  value={pagsPorCaderno}
+                  onChange={(e) => {
+                    const p = Math.max(4, parseInt(e.target.value, 10) || 16);
+                    onChangePlano((pl) => ({ ...pl, paginasPorCaderno: p, ehPaginado: true }));
+                  }}
+                  className="h-7 rounded border border-slate-300 bg-white px-2 font-mono text-[12px] font-semibold text-slate-900 outline-none focus:border-indigo-500"
                 >
-                  {compatiblePrinters.map((m) => (
-                    <option key={m.id} value={m.preset_origem_codigo || m.id}>
-                      {m.nome}
-                    </option>
-                  ))}
+                  <option value={4}>4 págs (1 dobra)</option>
+                  <option value={8}>8 págs (2 dobras)</option>
+                  <option value={16}>16 págs (padrão Offset)</option>
+                  <option value={32}>32 págs (alta pag.)</option>
                 </select>
-                {activeDensityModes.length > 0 && (
-                  <select
-                    aria-label="Modo / Qualidade GE4"
-                    value={planoCalc?.densidadeModoId ?? plano.densidadeModoId ?? activeDensityModes[0]?.id ?? ""}
-                    onChange={(e) => onChangeDensity(e.target.value)}
-                    className="h-5 w-[72px] shrink-0 border-l border-slate-200 bg-sky-50/70 px-0.5 font-mono text-[10px] font-semibold text-sky-900 outline-none focus:bg-amber-50"
-                    title="Qualidade / Densidade de Impressão (GE4)"
-                  >
-                    {activeDensityModes.map((dm) => (
-                      <option key={dm.id} value={dm.id}>
-                        {dm.ge4_sigla || dm.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </td>
-            <td className={lblCls} title="Número de Acertos">
-              NA
-            </td>
-            <td className={`${roValCls} text-right`}>1</td>
-          </tr>
+              </label>
+              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                <span>Formato Caderno:</span>
+                <select
+                  value={plano.papelCaderno ?? "folha_grande"}
+                  onChange={(e) =>
+                    onChangePlano((pl) => ({
+                      ...pl,
+                      papelCaderno: e.target.value as "folha_grande" | "a3_digital",
+                      ehPaginado: true,
+                    }))
+                  }
+                  className="h-7 rounded border border-slate-300 bg-white px-2 text-[12px] font-medium text-slate-900 outline-none focus:border-indigo-500"
+                >
+                  <option value="folha_grande">Folha Grande (Offset)</option>
+                  <option value="a3_digital">Folha A3 / Digital</option>
+                </select>
+              </label>
+              <span className="rounded bg-white px-2 py-0.5 font-mono text-[11.5px] font-semibold text-indigo-900 ring-1 ring-indigo-200">
+                {qtdCadernosCalc} {qtdCadernosCalc === 1 ? "caderno" : "cadernos"}
+                {planoCalc?.chapasOffsetTotal ? ` · ${planoCalc.chapasOffsetTotal} chapas` : ""}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
-          {/* Linha 2 */}
-          <tr>
-            <td className={lblCls} title="Preço do Material (editável: digite R$/fl ou limpe para automático)">
-              PM
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <div className="flex items-center">
-                <SafeGe4Input
-                  value={pmDisplay}
-                  onCommit={handleCommitPm}
-                  title="Preço do Material — digite valor por folha/m² ou deixe vazio para automático"
-                />
-                {plano.custoUnitarioSubstratoOverride !== null &&
-                  plano.custoUnitarioSubstratoOverride !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangePlano((pl) => ({ ...pl, custoUnitarioSubstratoOverride: null }))
-                      }
-                      className="px-1 text-[9px] font-semibold text-sky-700 hover:text-sky-900"
-                      title="Restaurar preço automático"
-                    >
-                      Auto
-                    </button>
-                  )}
-              </div>
-            </td>
-            <td className={lblCls}>CTP</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Impressão Verso">
-              IV verso
-            </td>
-            <td className={isDuplex ? roValCls : emptyCls}>
-              {isDuplex ? (plano.tiroRetiro ? "Tiro-Retiro" : "Verso") : ""}
-            </td>
-            <td className={lblCls} title="Quantidade de Cliques / Chapas">
-              QC
-            </td>
-            <td className={`${cliquesTotal > 0 ? roValCls : emptyCls} text-right`}>
-              {cliquesTotal > 0 ? `${cliquesTotal}` : ""}
-            </td>
-          </tr>
+      {/* GRADE TÉCNICA PRINCIPAL EM 3 BLOCOS RESPONSIVOS (todos os campos editáveis + labels claros) */}
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
+        {/* BLOCO 1: MATERIAL E FORMATOS */}
+        <div className="overflow-hidden rounded border border-slate-200">
+          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+            Material & Formatos
+          </div>
 
-          {/* Linha 3 */}
-          <tr>
-            <td className={lblCls} title="Formato da Folha Mãe / Bobina / Chapa">
-              FM
-            </td>
-            <td className={roValCls}>{fmDisplay}</td>
-            <td className={lblCls}>PR</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Quebra Consolidada (%)">
-              QU
-            </td>
-            <td className={roValCls}>{`${formatNumberBR(quPct, 2)} %`}</td>
-            <td className={lblCls} title="Faixa / Preço unitário do Click">
-              TC
-            </td>
-            <td className={`${clickUnit > 0 ? roValCls : emptyCls} text-right`}>
-              {clickUnit > 0
-                ? `${clickFaixa ?? ""} ${formatNumberBR(clickUnit, 2)}`
-                : ""}
-            </td>
-          </tr>
+          <div className={cellRowCls}>
+            <div className={labelCellCls}>Material</div>
+            <div className={`${readOnlyCellCls} truncate font-sans font-semibold`} title={subName}>
+              <span className="truncate">{subName}</span>
+            </div>
+          </div>
 
-          {/* Linha 4 */}
-          <tr>
-            <td className={lblCls} title="Formato Final e Peças por Folha Mãe">
-              FF
-            </td>
-            <td className={roValCls}>{ffDisplay}</td>
-            <td className={lblCls}>P2</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Impressão / Qualidade">
-              IM / QI
-            </td>
-            <td className={roValCls}>{`Polic / ${qualLabel}`}</td>
-            <td className={lblCls}>Lâminas</td>
-            <td className={`${roValCls} text-right`}>{plano.paginasOuVias || 1}</td>
-          </tr>
-
-          {/* Linha 5 */}
-          <tr>
-            <td className={lblCls} title="Montagem por Folha de Corte (aceita número, 3x6 ou 9TR)">
-              MO
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <div className="flex items-center">
-                <SafeGe4Input
-                  value={moDisplay}
-                  onCommit={handleCommitMo}
-                  title="Montagem (ex.: 18, 3x6, 9TR ou vazio para Auto)"
-                />
-                {plano.montagemManualOverride !== null &&
-                  plano.montagemManualOverride !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangePlano((pl) => ({
-                          ...pl,
-                          montagemManualOverride: null,
-                          montagemTexto: null,
-                          tiroRetiro: false,
-                        }))
-                      }
-                      className="px-1 text-[9px] font-semibold text-sky-700 hover:text-sky-900"
-                      title="Voltar para montagem automática"
-                    >
-                      Auto
-                    </button>
-                  )}
-              </div>
-            </td>
-            <td className={lblCls} title="Número de Modelos">
-              NM
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <SafeGe4Input
-                value={String(plano.numeroModelos ?? 1)}
-                onCommit={handleCommitNm}
-                title="Número de modelos diferentes na mesma tiragem"
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Preço do Material (R$/fl, R$/chapa ou R$/m²)">
+              Preço Mat.
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={pmDisplay}
+                placeholder="Automático"
+                onCommit={handleCommitPm}
+                title="Digite o custo por folha/m² ou deixe vazio para usar o cadastro"
               />
-            </td>
-            <td className={lblCls}>NU / PG</td>
-            <td className={plano.paginasOuVias > 1 ? roValCls : emptyCls}>
-              {plano.paginasOuVias > 1 ? `${plano.paginasOuVias} pág` : ""}
-            </td>
-            <td className={lblCls} title="Número de Impressões (Passadas líquidas)">
-              N°_Impr.
-            </td>
-            <td className={`${roValCls} text-right`}>{formatNumberBR(impressoes, 0)}</td>
-          </tr>
+              <AutoBadge
+                visible={
+                  plano.custoUnitarioSubstratoOverride !== null &&
+                  plano.custoUnitarioSubstratoOverride !== undefined
+                }
+                onClick={() =>
+                  onChangePlano((pl) => ({ ...pl, custoUnitarioSubstratoOverride: null }))
+                }
+              />
+            </div>
+          </div>
 
-          {/* Linha 6 */}
-          <tr>
-            <td className={lblCls} title="Formato de Corte na Máquina (editável: ex. 33x32 ou 32x48)">
-              FC
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <div className="flex items-center">
-                {isBobina ? (
-                  <span className="px-1 font-mono text-[11px] text-slate-700">{fcDisplay}</span>
-                ) : (
-                  <SafeGe4Input
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Formato da Folha Mãe / Chapa / Largura da Bobina">
+              Form. Mat.
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={fmDisplay}
+                placeholder="Ex: 66x96"
+                onCommit={handleCommitFm}
+                title="Formato da Folha/Chapa (ex: 66x96) ou largura da bobina em cm"
+              />
+              <AutoBadge
+                visible={Boolean(plano.folhaMaeLarguraCmOverride || plano.folhaMaeAlturaCmOverride)}
+                onClick={() =>
+                  onChangePlano((pl) => ({
+                    ...pl,
+                    folhaMaeLarguraCmOverride: null,
+                    folhaMaeAlturaCmOverride: null,
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Formato Final do produto (Largura x Altura em cm)">
+              Form. Final
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={ffDisplay}
+                placeholder="Ex: 9x5"
+                onCommit={handleCommitFf}
+                title="Digite Largura x Altura em cm (ex: 21x29,7)"
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Quantidade de peças por folha de impressão (aceita 18, 3x6 ou 9TR)">
+              Montagem
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={moDisplay}
+                placeholder="Auto"
+                onCommit={handleCommitMo}
+                title="Montagem (ex: 18, 3x6, 9TR ou vazio para automático)"
+              />
+              <AutoBadge
+                visible={
+                  plano.montagemManualOverride !== null &&
+                  plano.montagemManualOverride !== undefined
+                }
+                onClick={() =>
+                  onChangePlano((pl) => ({
+                    ...pl,
+                    montagemManualOverride: null,
+                    montagemTexto: null,
+                    tiroRetiro: false,
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Formato de Corte para entrada na máquina (ex: 33x48)">
+              Form. Máq.
+            </div>
+            <div className={valueCellCls}>
+              {isBobina ? (
+                <div className={`${readOnlyCellCls} w-full`}>{fcDisplay || "Rolo"}</div>
+              ) : (
+                <>
+                  <SafeTechInput
                     value={fcDisplay}
+                    placeholder="Auto"
                     onCommit={handleCommitFc}
-                    title="Formato de Corte (ex.: 33x32, 32x48 ou vazio para Auto)"
+                    title="Formato de corte na máquina (ex: 33x48) ou vazio para automático"
                   />
-                )}
-                {plano.cutMode === "manual" && !isBobina && (
-                  <button
-                    type="button"
+                  <AutoBadge
+                    visible={plano.cutMode === "manual"}
                     onClick={() => onChangePlano((pl) => ({ ...pl, cutMode: "auto" }))}
-                    className="px-1 text-[9px] font-semibold text-sky-700 hover:text-sky-900"
-                    title="Voltar para corte automático"
-                  >
-                    Auto
-                  </button>
-                )}
-              </div>
-            </td>
-            <td className={lblCls} title="Faca Especial / Matriz">
-              FA
-            </td>
-            <td className={matrizAtiva ? roValCls : emptyCls}>{matrizAtiva ? "Sim" : ""}</td>
-            <td className={lblCls}>NB / NS</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Tempo de Acerto da Máquina (h)">
-              Acerto
-            </td>
-            <td className={`${roValCls} text-right`}>{`${formatNumberBR(hAcerto, 2)}h`}</td>
-          </tr>
+                  />
+                </>
+              )}
+            </div>
+          </div>
 
-          {/* Linha 7 */}
-          <tr>
-            <td className={lblCls} title="Linhas / Refile entre peças (mm)">
-              LI / RE
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <SafeGe4Input
-                value={liReDisplay}
-                onCommit={handleCommitLiRe}
-                title="Linhas / Refile em mm"
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Espaço de refile / medianiz entre peças (mm)">
+              Refile (mm)
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={formatNumberBR(liReVal, 0)}
+                align="right"
+                onCommit={handleCommitRefile}
+                title="Linhas / refile entre peças em mm"
               />
-            </td>
-            <td className={lblCls} title="Lombada calculada (mm)">
-              LO
-            </td>
-            <td className={planoCalc?.lombadaMm ? roValCls : emptyCls}>
-              {planoCalc?.lombadaMm ? `${formatNumberBR(planoCalc.lombadaMm, 1)}` : ""}
-            </td>
-            <td className={lblCls}>MV</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Tempo de Impressão (h)">
-              T.Impr.
-            </td>
-            <td className={`${roValCls} text-right`}>{`${formatNumberBR(hImpr, 2)}h`}</td>
-          </tr>
+            </div>
+          </div>
 
-          {/* Linha 8 */}
-          <tr>
-            <td className={lblCls} title="Abertura / Sangria entre peças (mm)">
-              AB
-            </td>
-            <td className="border-b border-r border-slate-200 bg-white p-0">
-              <SafeGe4Input
-                value={abDisplay}
-                onCommit={handleCommitAb}
-                title="Sangria / Abertura em mm (ex.: 0 ou 3)"
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Margem de sangria ao redor de cada peça (mm)">
+              Sangria (mm)
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={formatNumberBR(sangriaEfetiva, 0)}
+                align="right"
+                onCommit={handleCommitSangria}
+                title="Sangria em mm (ex: 0 ou 3)"
               />
-            </td>
-            <td className={lblCls}>T1 / PO</td>
-            <td className={emptyCls} />
-            <td className={lblCls}>LV</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Tempo Total de Impressão + Acerto (h)">
-              Total
-            </td>
-            <td className={`${roValCls} text-right font-semibold text-slate-900`}>
-              {`${formatNumberBR(hTotal, 2)}h`}
-            </td>
-          </tr>
+            </div>
+          </div>
 
-          {/* Linha 9 */}
-          <tr>
-            <td className={lblCls} title="Sangrado / Lado da Pinça">
-              SA / LP
-            </td>
-            <td className={roValCls}>{`${sangriaEfetiva > 0 ? "Sim" : "Não"} / Maior`}</td>
-            <td className={lblCls}>T2 / PO</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Velocidade Nominal da Máquina">
-              VE
-            </td>
-            <td className={roValCls} title={planoCalc?.machineVelocidadeLabel ?? ""}>
-              {planoCalc?.velocidadeNominalAplicada
-                ? `${formatNumberBR(planoCalc.velocidadeNominalAplicada, 0)} ${isBobina ? "m²/h" : "fl/h"}`
-                : ""}
-            </td>
-            <td className={lblCls} title="Quantidade de Material (folhas inteiras / m²)">
-              Qtd_mat
-            </td>
-            <td className={`${roValCls} text-right font-semibold text-slate-900`}>{qtdMat}</td>
-          </tr>
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Percentual de apara geométrica e aproveitamento">
+              Apara / Pinça
+            </div>
+            <div className={readOnlyCellCls}>
+              <span>{`${formatNumberBR(planoCalc?.aparaPct ?? 0, 1)}%`}</span>
+              <span className="text-[11px] text-slate-500">
+                {sangriaEfetiva > 0 ? "Sangrado" : "Sem sangra"}
+              </span>
+            </div>
+          </div>
+        </div>
 
-          {/* Linha 10 */}
-          <tr>
-            <td className={lblCls} title="Percentual de Apara / Perda Geométrica">
-              Apara
-            </td>
-            <td className={roValCls}>{`${formatNumberBR(planoCalc?.aparaPct ?? 0, 1, 1)} %`}</td>
-            <td className={lblCls}>T3 / PO</td>
-            <td className={emptyCls} />
-            <td className={lblCls} title="Perda Fixa / Quebra (folhas)">
-              POV
-            </td>
-            <td className={roValCls}>
-              {planoCalc?.folhasPerda ? `${planoCalc.folhasPerda} fl` : ""}
-            </td>
-            <td className={lblCls} title="Peso Estimado do Material (kg)">
-              Peso_mat
-            </td>
-            <td className={`${roValCls} text-right`}>{pesoMat}</td>
-          </tr>
-        </tbody>
-      </table>
+        {/* BLOCO 2: PRODUÇÃO, ACERTOS E PERDAS */}
+        <div className="overflow-hidden rounded border border-slate-200">
+          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+            Produção & Perdas
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Quantidade de modelos/artes diferentes na tiragem">
+              Modelos
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={String(plano.numeroModelos ?? 1)}
+                align="right"
+                onCommit={(raw) => {
+                  const n = parseInt(raw.trim(), 10);
+                  if (Number.isFinite(n) && n >= 1 && n <= 500) {
+                    onChangePlano((pl) => ({ ...pl, numeroModelos: n }));
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Páginas ou lâminas do plano">
+              Páginas / Lâm.
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={String(plano.paginasOuVias || 1)}
+                align="right"
+                onCommit={(raw) => {
+                  const n = parseInt(raw.trim(), 10);
+                  if (Number.isFinite(n) && n >= 1 && n <= 1000) {
+                    onChangePlano((pl) => ({
+                      ...pl,
+                      paginasOuVias: n,
+                      ehPaginado: n > 2 ? true : pl.ehPaginado,
+                    }));
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onChangePlano((pl) => ({ ...pl, ehPaginado: !pl.ehPaginado }))
+                }
+                title="Alternar se este plano é paginado (revista/livro)"
+                className={`mr-1 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  plano.ehPaginado
+                    ? "bg-indigo-100 text-indigo-800"
+                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                }`}
+              >
+                {plano.ehPaginado ? "Paginado" : "Simples"}
+              </button>
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Faca especial de corte & vinco ou matriz CNC">
+              Faca / Matriz
+            </div>
+            <div className={readOnlyCellCls}>
+              <span className={matrizAtiva ? "font-semibold text-amber-800" : "text-slate-500"}>
+                {matrizAtiva ? "Ativa" : "Não usa"}
+              </span>
+              {onToggleMatriz && (
+                <button
+                  type="button"
+                  onClick={onToggleMatriz}
+                  className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100"
+                >
+                  {matrizAtiva ? "Desativar" : "Ativar"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Quantidade de acertos / trocas de chapa ou modelo">
+              Acertos
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={String(numeroAcertos)}
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim();
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, numeroAcertosOverride: null }));
+                    return;
+                  }
+                  const n = parseInt(cleaned, 10);
+                  if (Number.isFinite(n) && n >= 0 && n <= 500) {
+                    onChangePlano((pl) => ({ ...pl, numeroAcertosOverride: n }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.numeroAcertosOverride !== null &&
+                  plano.numeroAcertosOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, numeroAcertosOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Quantidade total de cliques digitais ou chapas">
+              Cliques
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={cliquesTotal > 0 ? String(cliquesTotal) : ""}
+                placeholder="0"
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim();
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: null }));
+                    return;
+                  }
+                  const n = parsePtNumber(cleaned);
+                  if (n !== null && n >= 0) {
+                    onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: Math.round(n) }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.cliquesTotalOverride !== null &&
+                  plano.cliquesTotalOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Valor unitário do clique / cópia na máquina">
+              R$ / Click
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={
+                  clickUnit > 0
+                    ? `${clickFaixa ? `${clickFaixa} ` : ""}${formatNumberBR(clickUnit, 2)}`
+                    : ""
+                }
+                placeholder="0,00"
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim();
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, clickPrecoUnitarioOverride: null }));
+                    return;
+                  }
+                  const numOnly = cleaned.replace(/[^\d.,]/g, "");
+                  const n = parsePtNumber(numOnly);
+                  if (n !== null && n >= 0) {
+                    onChangePlano((pl) => ({ ...pl, clickPrecoUnitarioOverride: n }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.clickPrecoUnitarioOverride !== null &&
+                  plano.clickPrecoUnitarioOverride !== undefined
+                }
+                onClick={() =>
+                  onChangePlano((pl) => ({ ...pl, clickPrecoUnitarioOverride: null }))
+                }
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Percentual de quebra / margem técnica de perda (%)">
+              Quebra (%)
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={`${formatNumberBR(quPct, 2)}%`}
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim().replace("%", "");
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, quebraPctOverride: null }));
+                    return;
+                  }
+                  const n = parsePtNumber(cleaned);
+                  if (n !== null && n >= 0 && n <= 100) {
+                    onChangePlano((pl) => ({ ...pl, quebraPctOverride: n }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.quebraPctOverride !== null && plano.quebraPctOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, quebraPctOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Folhas extras de perda / setup">
+              Perda (fls)
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={folhasPerda > 0 ? `${formatNumberBR(folhasPerda, 0)} fl` : "0"}
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim().replace(/\s*fl$/i, "");
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: null }));
+                    return;
+                  }
+                  const n = parsePtNumber(cleaned);
+                  if (n !== null && n >= 0) {
+                    onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: Math.round(n) }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.perdaFolhasOverride !== null && plano.perdaFolhasOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Passadas / impressões líquidas na máquina">
+              Impressões
+            </div>
+            <div className={`${readOnlyCellCls} justify-end font-semibold text-slate-900`}>
+              {formatNumberBR(impressoes, 0)}
+            </div>
+          </div>
+        </div>
+
+        {/* BLOCO 3: VELOCIDADE, TEMPOS E CONSUMO */}
+        <div className="overflow-hidden rounded border border-slate-200">
+          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+            Tempos & Consumo
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Velocidade nominal de produção da máquina">
+              Velocidade
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={
+                  velocidadeAtual > 0
+                    ? `${formatNumberBR(velocidadeAtual, 0)} ${isBobina ? "m²/h" : "fl/h"}`
+                    : ""
+                }
+                placeholder="Auto"
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim().replace(/\s*(fl\/h|m²\/h|m2\/h)$/i, "");
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, velocidadeNominalOverride: null }));
+                    return;
+                  }
+                  const n = parsePtNumber(cleaned);
+                  if (n !== null && n > 0) {
+                    onChangePlano((pl) => ({ ...pl, velocidadeNominalOverride: n }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.velocidadeNominalOverride !== null &&
+                  plano.velocidadeNominalOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, velocidadeNominalOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Tempo de acerto / preparação (em minutos, ou digite ex: 0,5h)">
+              T. Acerto
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={`${formatNumberBR(acertoMinAtual, 0)} min`}
+                align="right"
+                title="Digite em minutos (ex: 15) ou horas com 'h' (ex: 0,25h)"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim().toLowerCase();
+                  if (!cleaned || cleaned === "auto") {
+                    onChangePlano((pl) => ({ ...pl, tempoAcertoMinOverride: null }));
+                    return;
+                  }
+                  if (cleaned.endsWith("h")) {
+                    const hrs = parsePtNumber(cleaned.slice(0, -1));
+                    if (hrs !== null && hrs >= 0) {
+                      onChangePlano((pl) => ({
+                        ...pl,
+                        tempoAcertoMinOverride: Math.round(hrs * 60),
+                      }));
+                    }
+                    return;
+                  }
+                  const mins = parsePtNumber(cleaned.replace(/\s*min$/, ""));
+                  if (mins !== null && mins >= 0) {
+                    onChangePlano((pl) => ({ ...pl, tempoAcertoMinOverride: mins }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.tempoAcertoMinOverride !== null &&
+                  plano.tempoAcertoMinOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, tempoAcertoMinOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Tempo líquido de impressão (horas)">
+              T. Impr.
+            </div>
+            <div className={`${readOnlyCellCls} justify-end`}>
+              {`${formatNumberBR(hImpr, 2)} h`}
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Tempo total de máquina (horas — editável)">
+              T. Total Máq.
+            </div>
+            <div className={valueCellCls}>
+              <SafeTechInput
+                value={`${formatNumberBR(hTotal, 2)} h`}
+                align="right"
+                onCommit={(raw) => {
+                  const cleaned = raw.trim().replace(/\s*h$/i, "");
+                  if (!cleaned || cleaned.toLowerCase() === "auto") {
+                    onChangePlano((pl) => ({ ...pl, horasMaquinaOverride: null }));
+                    return;
+                  }
+                  const n = parsePtNumber(cleaned);
+                  if (n !== null && n > 0 && n <= 1000) {
+                    onChangePlano((pl) => ({ ...pl, horasMaquinaOverride: n }));
+                  }
+                }}
+              />
+              <AutoBadge
+                visible={
+                  plano.horasMaquinaOverride !== null &&
+                  plano.horasMaquinaOverride !== undefined
+                }
+                onClick={() => onChangePlano((pl) => ({ ...pl, horasMaquinaOverride: null }))}
+              />
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Consumo total de material para produzir este plano">
+              Qtd. Material
+            </div>
+            <div className={`${readOnlyCellCls} justify-end font-bold text-slate-950`}>
+              {qtdMat}
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Peso total estimado do material (kg)">
+              Peso Total
+            </div>
+            <div className={`${readOnlyCellCls} justify-end`}>{pesoMat}</div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Lombada calculada pela espessura e nº de páginas">
+              Lombada
+            </div>
+            <div className={`${readOnlyCellCls} justify-end`}>
+              {planoCalc?.lombadaMm ? `${formatNumberBR(planoCalc.lombadaMm, 1)} mm` : "—"}
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Custo direto de impressão / cliques na máquina">
+              Impressão R$
+            </div>
+            <div className={`${readOnlyCellCls} justify-end`}>
+              {planoCalc ? `R$ ${formatNumberBR(planoCalc.custoImpressaoInsumos, 2)}` : "—"}
+            </div>
+          </div>
+
+          <div className={cellRowCls}>
+            <div className={labelCellCls} title="Custo total de matéria-prima neste plano">
+              Material R$
+            </div>
+            <div className={`${readOnlyCellCls} justify-end font-semibold text-slate-900`}>
+              {planoCalc ? `R$ ${formatNumberBR(planoCalc.custoSubstrato, 2)}` : "—"}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

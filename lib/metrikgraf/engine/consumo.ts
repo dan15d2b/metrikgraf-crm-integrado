@@ -40,8 +40,13 @@ export interface PlanoCalculoInput {
   valorInsumoBase: number;
   valorInsumoExtra: number;
   baseClique?: "ge4_a4_a3_banner" | "folha_maquina" | "equivalente_a4" | "duplo_banner" | string;
-  /** Tabela GE4 VTB[1..6] de cliques digitais: [A4 PB, A3 PB, Banner PB, A4 Cor, A3 Cor, Banner Cor]. */
+  /** Tabela de cliques digitais: [A4 PB, A3 PB, Banner PB, A4 Cor, A3 Cor, Banner Cor]. */
   clickVtb?: number[] | null;
+  /** Especialização Revista/Livro: páginas por caderno (ex.: 8, 16, 32). */
+  paginasPorCaderno?: number | null;
+  /** Especialização Bloco: vias e folhas por bloco. */
+  numVias?: number | null;
+  folhasPorBloco?: number | null;
 }
 
 /** Extrai (ncf, ncv) de strings de cor como '4x4', '4x0', '4x1', '1x1', '1x0', 'sem_impressao'. */
@@ -77,6 +82,11 @@ export function calcularFatorCliqueDigital(
 export interface PlanoCalculoOverrides {
   montagemManualOverride?: number | null;
   horasMaquinaOverride?: number | null;
+  quebraPctOverride?: number | null;
+  perdaFolhasOverride?: number | null;
+  numeroAcertosOverride?: number | null;
+  cliquesTotalOverride?: number | null;
+  clickPrecoUnitarioOverride?: number | null;
 }
 
 /** Resultado detalhado do consumo, tempo e custo direto de um plano de produção. */
@@ -98,7 +108,7 @@ export interface ResultadoPlanoCalculo {
   custoTotalPlano: number;
   creepTotalMm: number;
   alertaCreep: boolean;
-  /** Campos técnicos extras no padrão GE4 (N°_Impr., Acerto, T.Impr., Cliques 3os, QU%). */
+  /** Campos técnicos detalhados de impressão, perda, acertos e cliques. */
   impressoesLiquidas?: number;
   quebraConsolidadaPct?: number;
   horasAcertoMaquina?: number;
@@ -106,6 +116,9 @@ export interface ResultadoPlanoCalculo {
   cliquesTotal?: number;
   clickPrecoUnitario?: number;
   clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
+  numeroAcertos?: number;
+  numeroCadernos?: number;
+  chapasOffsetTotal?: number;
 }
 
 const FATOR_DENSIDADE: Record<DensidadeCor, number> = {
@@ -201,22 +214,49 @@ export function calcularPlanoConsumo(
     ? pecasPorFace * (ehFrenteVerso ? 2 : 1)
     : pecasPorFace;
 
-  const demandaTotalUnidades = input.tiragem * Math.max(1, input.paginasOuVias);
+  const blocoMult =
+    (input.numVias && input.numVias > 0) || (input.folhasPorBloco && input.folhasPorBloco > 0)
+      ? Math.max(1, input.numVias ?? 1) * Math.max(1, input.folhasPorBloco ?? 1)
+      : Math.max(1, input.paginasOuVias);
+  const demandaTotalUnidades = input.tiragem * blocoMult;
   const folhasLiquidasMaq = Math.ceil(demandaTotalUnidades / Math.max(1, paginasOuPecasPorFolhaMaq));
 
-  const pctQuebraTotal = (input.perdaVariavelMaquinaPct + input.quebraAcabamentosCascataPct) / 100;
-  const folhasPerda = Math.ceil(
-    input.perdaAcertoFixa + input.acertoFixoAcabamentosFolhas + folhasLiquidasMaq * pctQuebraTotal
-  );
-  const folhasBrutasMaq = folhasLiquidasMaq + folhasPerda;
   const formatoN = Math.max(1, nesting.corteMae.formatoN);
-  const folhasInteirasEstoque = Math.ceil(folhasBrutasMaq / formatoN);
   const folhasLiquidasBaseMae = Math.max(
     folhasLiquidasMaq,
     Math.ceil(folhasLiquidasMaq / formatoN) * formatoN
   );
+
+  const numeroCadernosCalc =
+    input.ehPaginado && input.paginasPorCaderno && input.paginasPorCaderno > 0
+      ? Math.max(1, Math.ceil(Math.max(1, input.paginasOuVias) / input.paginasPorCaderno))
+      : 1;
+  const numeroAcertos =
+    overrides.numeroAcertosOverride !== null && overrides.numeroAcertosOverride !== undefined
+      ? Math.max(1, Math.round(overrides.numeroAcertosOverride))
+      : numeroCadernosCalc;
+
+  const pctQuebraTotal =
+    overrides.quebraPctOverride !== null && overrides.quebraPctOverride !== undefined
+      ? Math.max(0, overrides.quebraPctOverride) / 100
+      : (input.perdaVariavelMaquinaPct + input.quebraAcabamentosCascataPct) / 100;
+  const folhasPerda =
+    overrides.perdaFolhasOverride !== null && overrides.perdaFolhasOverride !== undefined
+      ? Math.max(0, Math.round(overrides.perdaFolhasOverride))
+      : overrides.quebraPctOverride !== null && overrides.quebraPctOverride !== undefined
+        ? Math.ceil(folhasLiquidasBaseMae * pctQuebraTotal)
+        : Math.ceil(
+            (input.perdaAcertoFixa + input.acertoFixoAcabamentosFolhas) * numeroAcertos +
+              folhasLiquidasMaq * pctQuebraTotal
+          );
+  const folhasBrutasMaq = folhasLiquidasMaq + folhasPerda;
+  const folhasInteirasEstoque = Math.ceil(folhasBrutasMaq / formatoN);
   const quebraConsolidadaPct =
-    folhasLiquidasBaseMae > 0 ? round((folhasPerda / folhasLiquidasBaseMae) * 100, 2) : 0;
+    overrides.quebraPctOverride !== null && overrides.quebraPctOverride !== undefined
+      ? round(overrides.quebraPctOverride, 2)
+      : folhasLiquidasBaseMae > 0
+        ? round((folhasPerda / folhasLiquidasBaseMae) * 100, 2)
+        : 0;
 
   const { ncf, ncv } = parseCoresFrenteVerso(input.cores);
   const numLados = semImpressao ? 0 : ncv > 0 ? 2 : 1;
@@ -231,7 +271,7 @@ export function calcularPlanoConsumo(
     Array.isArray(input.clickVtb) &&
     input.clickVtb.length >= 6;
 
-  let horasAcerto = round(input.tempoAcertoMin / 60, 4);
+  let horasAcerto = round((input.tempoAcertoMin * numeroAcertos) / 60, 4);
   let horasImpr = 0;
   let horasCalculadas: number;
   if (input.unidadeVelocidade === "mm/min") {
@@ -242,9 +282,8 @@ export function calcularPlanoConsumo(
     horasImpr = round(perimetroTotalMm / velMmMin / 60, 4);
     horasCalculadas = round(horasAcerto + horasImpr, 4);
   } else if (hasGe4ClickVtb) {
-    // Padrão GE4 Copiadora (383/380/356): N°_Impr. = folhasLiquidas * lados; Total = round(acerto + impr, 2)
     const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
-    const acertoRaw = input.tempoAcertoMin / 60;
+    const acertoRaw = (input.tempoAcertoMin * numeroAcertos) / 60;
     const imprRaw = impressoesLiquidas / velFlsHora;
     horasAcerto = round(acertoRaw, 2);
     horasImpr = round(imprRaw, 2);
@@ -270,6 +309,7 @@ export function calcularPlanoConsumo(
   let cliquesTotal = 0;
   let clickPrecoUnitario = 0;
   let clickFaixaLabel: "A4" | "A3" | "Banner" | null = null;
+  let chapasOffsetTotal = 0;
   if (!semImpressao) {
     if (input.tipoInsumoMaquina === "clique_digital") {
       if (hasGe4ClickVtb) {
@@ -296,10 +336,29 @@ export function calcularPlanoConsumo(
         clickPrecoUnitario = input.valorInsumoBase;
         custoInsumosFolha = round(cliques * input.valorInsumoBase, 2);
       }
+      if (
+        overrides.cliquesTotalOverride !== null &&
+        overrides.cliquesTotalOverride !== undefined
+      ) {
+        cliquesTotal = Math.max(0, overrides.cliquesTotalOverride);
+      }
+      if (
+        overrides.clickPrecoUnitarioOverride !== null &&
+        overrides.clickPrecoUnitarioOverride !== undefined
+      ) {
+        clickPrecoUnitario = Math.max(0, overrides.clickPrecoUnitarioOverride);
+      }
+      if (
+        overrides.cliquesTotalOverride !== null && overrides.cliquesTotalOverride !== undefined ||
+        overrides.clickPrecoUnitarioOverride !== null && overrides.clickPrecoUnitarioOverride !== undefined
+      ) {
+        custoInsumosFolha = round(cliquesTotal * clickPrecoUnitario, 2);
+      }
     } else if (input.tipoInsumoMaquina === "offset_chapa_tinta") {
       const numCores = input.cores.startsWith("4") ? 4 : input.cores.startsWith("2") ? 2 : 1;
-      const totalChapas = regime === "FrenteVersoSep" ? numCores * 2 : numCores;
-      const custoChapas = totalChapas * input.valorInsumoBase;
+      const chapasBase = regime === "FrenteVersoSep" ? numCores * 2 : numCores;
+      chapasOffsetTotal = chapasBase * numeroAcertos;
+      const custoChapas = chapasOffsetTotal * input.valorInsumoBase;
 
       const areaImprM2 = (nesting.manchaUtilLarguraMm / 1000) * (nesting.manchaUtilAlturaMm / 1000);
       const tintaKg =
@@ -346,5 +405,8 @@ export function calcularPlanoConsumo(
     cliquesTotal,
     clickPrecoUnitario,
     clickFaixaLabel,
+    numeroAcertos,
+    numeroCadernos: numeroCadernosCalc,
+    chapasOffsetTotal,
   };
 }

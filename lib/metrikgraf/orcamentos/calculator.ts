@@ -180,6 +180,9 @@ export interface CalculatedPlanoResult {
   cliquesTotal?: number;
   clickPrecoUnitario?: number;
   clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
+  numeroAcertos?: number;
+  numeroCadernos?: number;
+  chapasOffsetTotal?: number;
   tiroRetiro?: boolean;
   montagemTexto?: string;
   pecasPorFolhaMae?: number;
@@ -404,6 +407,39 @@ const FALLBACK_MACHINE: MachineRecord = {
   ativo: true,
 };
 
+const NO_PRINT_CHAPA_MACHINE: MachineRecord = {
+  ...FALLBACK_MACHINE,
+  id: "no-print-chapa",
+  preset_origem_codigo: "SEM-IMPRESSAO-CHAPA",
+  nome: "Sem impressão direta (Chapa / Acabamento)",
+  categoria: "impressao_mesa_rigida",
+  tipo_alimentacao: "mesa_rigida",
+  tipos_midia_json: ["chapa"],
+  perfis_velocidade_json: [],
+  operador_tempo_integral: false,
+  formato_max_w_mm: 3000,
+  formato_max_h_mm: 5000,
+  formato_min_w_mm: 50,
+  formato_min_h_mm: 50,
+  pinca_mm: 0,
+  contrapinca_mm: 0,
+  margem_lateral_mm: 0,
+  tempo_acerto_min: 0,
+  perda_acerto_fixa: 0,
+  perda_variavel_pct: 0,
+  velocidade_nominal: 1,
+  unidade_velocidade: "m2/h",
+  fator_eficiencia: 1,
+  custo_hora_rkw_manual: 0,
+  valor_equipamento: 0,
+  valor_residual: 0,
+  depreciacao_hora: 0,
+  custo_hora_rkw_efetivo: 0,
+  cores_suportadas_json: ["0x0", "sem_impressao"],
+  modos_impressao_json: [],
+  custo_insumo_json: { tipo: "nenhum" },
+};
+
 function findSubstrate(substrates: SubstrateRecord[], codigo: string | null): SubstrateRecord {
   if (codigo) {
     const exact = substrates.find(
@@ -570,16 +606,21 @@ function applyMachineBillingRules(
 
 function isMachineCompatibleWithSubstrate(m: MachineRecord, s: SubstrateRecord): boolean {
   if (!m.ativo) return false;
+  if (
+    m.categoria === "acabamento_equip" ||
+    m.categoria === "guilhotina_dobradeira" ||
+    m.categoria === "router_cnc" ||
+    m.categoria === "laser" ||
+    m.tipo_alimentacao === "corte_cnc" ||
+    m.nome.toLowerCase().includes("router")
+  ) {
+    return false;
+  }
   if (s.formato_tipo === "bobina") {
     return m.tipo_alimentacao === "bobina_rolo";
   }
   if (s.formato_tipo === "chapa") {
-    return (
-      m.tipo_alimentacao === "mesa_rigida" ||
-      m.tipo_alimentacao === "corte_cnc" ||
-      m.categoria === "laser" ||
-      m.categoria === "router_cnc"
-    );
+    return m.tipo_alimentacao === "mesa_rigida";
   }
   return m.tipo_alimentacao === "folha_plana";
 }
@@ -929,6 +970,9 @@ function evaluateSingleMachineOnPlano(params: {
   cliquesTotal?: number;
   clickPrecoUnitario?: number;
   clickFaixaLabel?: "A4" | "A3" | "Banner" | null;
+  numeroAcertos?: number;
+  numeroCadernos?: number;
+  chapasOffsetTotal?: number;
   tiroRetiro?: boolean;
   montagemTexto?: string;
   pecasPorFolhaMae?: number;
@@ -1143,18 +1187,53 @@ function evaluateSingleMachineOnPlano(params: {
       ((plano.larguraCm * plano.alturaCm) / 10000) * qty,
       3
     );
+    const areaChapaM2 = Math.max(0.01, (substrate.largura_mm / 1000) * (substrate.altura_mm / 1000));
+    const precoM2 =
+      substrate.unidade_consumo === "m2"
+        ? params.custoUnitarioSub
+        : round(params.custoUnitarioSub / areaChapaM2, 4);
+    const precoChapaInteira =
+      substrate.unidade_consumo === "m2"
+        ? round(params.custoUnitarioSub * areaChapaM2, 2)
+        : params.custoUnitarioSub;
+    const regrasSub = (substrate.regras_calculo_json ?? {}) as Record<string, unknown>;
+    const usaFracaoM2 =
+      plano.chapaModoCobranca === "fracao_m2" ||
+      (plano.chapaModoCobranca !== "chapa_inteira" && Boolean(regrasSub.calcula_fracao_digital));
+    const areaBandejasM2 = chapaRes.bandejas.reduce(
+      (s, b) => s + (b.larguraPlanificadaCm * b.alturaPlanificadaCm) / 10000,
+      0
+    );
+    const techChapaRules = evaluatePlanoTechnicalRules(substrate, machine, plano);
+    const quebraChapaPct =
+      plano.quebraPctOverride !== null && plano.quebraPctOverride !== undefined
+        ? Math.max(0, plano.quebraPctOverride)
+        : techChapaRules.quebraExtraMaterialPct > 0
+          ? techChapaRules.quebraExtraMaterialPct
+          : Math.max(0, Number(substrate.perda_tecnica_pct ?? 0));
+    const areaCobrancaM2 = round(
+      Math.max(areaM2, areaBandejasM2) * (1 + quebraChapaPct / 100),
+      3
+    );
+
+    const semImpressao =
+      plano.cores === "sem_impressao" ||
+      plano.cores === "0x0" ||
+      machine.id === "no-print-chapa";
     const velEff = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
-    let horasCalc = speedCfg.tempoAcertoMin / 60;
-    if (machine.unidade_velocidade === "mm/min") {
-      const perimTotalMm = chapaRes.bandejas.reduce(
-        (acc, b) => acc + 2 * (b.larguraPlanificadaCm + b.alturaPlanificadaCm) * 10,
-        0
-      );
-      horasCalc += perimTotalMm / velEff / 60;
-    } else if (machine.unidade_velocidade === "m2/h") {
-      horasCalc += Math.max(areaM2, 0.2) / velEff;
-    } else {
-      horasCalc += chapaRes.chapasInteirasNecessarias / velEff;
+    let horasCalc = semImpressao ? 0 : speedCfg.tempoAcertoMin / 60;
+    if (!semImpressao) {
+      if (machine.unidade_velocidade === "mm/min") {
+        const perimTotalMm = chapaRes.bandejas.reduce(
+          (acc, b) => acc + 2 * (b.larguraPlanificadaCm + b.alturaPlanificadaCm) * 10,
+          0
+        );
+        horasCalc += perimTotalMm / velEff / 60;
+      } else if (machine.unidade_velocidade === "m2/h") {
+        horasCalc += Math.max(areaM2, 0.2) / velEff;
+      } else {
+        horasCalc += chapaRes.chapasInteirasNecessarias / velEff;
+      }
     }
 
     const horasAplic =
@@ -1162,23 +1241,24 @@ function evaluateSingleMachineOnPlano(params: {
         ? plano.horasMaquinaOverride
         : round(horasCalc, 4);
 
-    const custoSubstrato = round(chapaRes.chapasInteirasNecessarias * params.custoUnitarioSub, 2);
-    const semImpressao = plano.cores === "sem_impressao";
+    const custoSubstrato = usaFracaoM2
+      ? round(areaCobrancaM2 * precoM2, 2)
+      : round(chapaRes.chapasInteirasNecessarias * precoChapaInteira, 2);
     const custoImpressaoInsumos =
-      consumables.tipoInsumo === "hora_ferramenta"
-        ? round(horasAplic * consumables.base, 2)
-        : !semImpressao && consumables.tipoInsumo === "tinta_m2"
+      semImpressao
+        ? 0
+        : consumables.tipoInsumo === "tinta_m2"
           ? round(areaM2 * consumables.base, 2)
           : 0;
-    const custoMaquinaRkw = round(horasAplic * params.custoHoraRkw, 2);
-    const custoHoraHomem = computeHoraHomemMaquina(horasAplic);
+    const custoMaquinaRkw = semImpressao ? 0 : round(horasAplic * params.custoHoraRkw, 2);
+    const custoHoraHomem = semImpressao ? 0 : computeHoraHomemMaquina(horasAplic);
+    const fracoesChapa = round(areaCobrancaM2 / areaChapaM2, 2);
 
-    const insumoDetalhe =
-      consumables.tipoInsumo === "hora_ferramenta"
-        ? `${horasAplic.toFixed(2).replace(".", ",")} h × R$ ${consumables.base.toFixed(2).replace(".", ",")}/h (fresa/laser) • ${machine.nome}`
-        : !semImpressao && consumables.tipoInsumo === "tinta_m2"
-          ? `${areaM2.toFixed(2).replace(".", ",")} m² × R$ ${consumables.base.toFixed(2).replace(".", ",")}/m² • ${machine.nome}`
-          : `Sem Impressão (Corte CNC) • ${machine.nome}`;
+    const insumoDetalhe = semImpressao
+      ? usaFracaoM2
+        ? `Chapa em Fração / Retalho (${areaCobrancaM2.toFixed(2).replace(".", ",")} m² • R$ ${precoM2.toFixed(2).replace(".", ",")}/m²)`
+        : `Chapa Inteira (${chapaRes.chapasInteirasNecessarias} chp) — Sem Impressão Direta`
+      : `${areaM2.toFixed(2).replace(".", ",")} m² × R$ ${consumables.base.toFixed(2).replace(".", ",")}/m² • ${machine.nome}`;
 
     return {
       custoSubstrato,
@@ -1207,10 +1287,10 @@ function evaluateSingleMachineOnPlano(params: {
         2,
       ),
       pecasPorFolha: chapaRes.bandejas.length,
-      folhasLiquidas: chapaRes.chapasInteirasNecessarias,
+      folhasLiquidas: usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias,
       folhasPerda: 0,
-      folhasBrutas: chapaRes.chapasInteirasNecessarias,
-      folhasEstoque: chapaRes.chapasInteirasNecessarias,
+      folhasBrutas: usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias,
+      folhasEstoque: usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias,
       folhaMaeWCm,
       folhaMaeHCm,
       corteMaqWCm: folhaMaeWCm,
@@ -1218,17 +1298,19 @@ function evaluateSingleMachineOnPlano(params: {
       formatoCorteN: 1,
       colunas: Math.max(1, chapaRes.bandejas.length),
       linhas: 1,
-      aparaPct: round(Math.max(0, 100 - (chapaRes.aproveitamentoMedioPct ?? 85)), 2),
-      pesoEstimadoKg: round(chapaRes.chapasInteirasNecessarias * (substrate.peso_kg || 0), 2),
+      aparaPct: usaFracaoM2 ? round(quebraChapaPct, 2) : round(Math.max(0, 100 - (chapaRes.aproveitamentoMedioPct ?? 85)), 2),
+      pesoEstimadoKg: round((usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias) * (substrate.peso_kg || 0), 2),
       ...densMeta,
       metrosLinearesBobina: 0,
-      metrosQuadradosTotais: areaM2,
+      metrosQuadradosTotais: usaFracaoM2 ? areaCobrancaM2 : areaM2,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
       velocidadeNominalAplicada: speedCfg.velocidadeNominal,
-      tempoAcertoMinAplicado: speedCfg.tempoAcertoMin,
+      tempoAcertoMinAplicado: semImpressao ? 0 : speedCfg.tempoAcertoMin,
       perfilVelocidadeLabel: speedCfg.perfilLabel,
-      formatoCorteLabel: `${chapaRes.chapasInteirasNecessarias} chapa(s) (${chapaRes.bandejas.length} pçs)`,
+      formatoCorteLabel: usaFracaoM2
+        ? `Fração ${areaCobrancaM2.toFixed(2).replace(".", ",")} m² (${fracoesChapa.toFixed(2).replace(".", ",")} chp)`
+        : `${chapaRes.chapasInteirasNecessarias} chapa(s) (${chapaRes.bandejas.length} pçs)`,
       insumoDetalhe,
     };
   }
@@ -1496,6 +1578,9 @@ function evaluateSingleMachineOnPlano(params: {
           tiragem: qty,
           paginasOuVias: Math.max(1, plano.paginasOuVias),
           ehPaginado: plano.ehPaginado,
+          numVias: plano.numVias,
+          folhasPorBloco: plano.folhasPorBloco,
+          paginasPorCaderno: plano.paginasPorCaderno,
           cores: plano.cores,
           densidade: plano.densidade,
           espessuraSubstratoMm: substrate.espessura_mm || 0.12,
@@ -1517,7 +1602,15 @@ function evaluateSingleMachineOnPlano(params: {
           clickVtb,
         },
         cand,
-        { montagemManualOverride: null, horasMaquinaOverride: null }
+        {
+          montagemManualOverride: null,
+          horasMaquinaOverride: null,
+          quebraPctOverride: plano.quebraPctOverride ?? null,
+          perdaFolhasOverride: plano.perdaFolhasOverride ?? null,
+          numeroAcertosOverride: plano.numeroAcertosOverride ?? null,
+          cliquesTotalOverride: plano.cliquesTotalOverride ?? null,
+          clickPrecoUnitarioOverride: plano.clickPrecoUnitarioOverride ?? null,
+        }
       );
       if (
         sim.custoTotalPlano < menorCusto - 0.01 ||
@@ -1556,11 +1649,19 @@ function evaluateSingleMachineOnPlano(params: {
       valorInsumoExtra: consumables.extra,
       baseClique,
       clickVtb,
+      paginasPorCaderno: plano.paginasPorCaderno ?? null,
+      numVias: plano.numVias ?? null,
+      folhasPorBloco: plano.folhasPorBloco ?? null,
     },
     bestNesting,
     {
       montagemManualOverride: params.allowManualHoursAndCut ? plano.montagemManualOverride : null,
       horasMaquinaOverride: params.allowManualHoursAndCut ? plano.horasMaquinaOverride : null,
+      quebraPctOverride: params.allowManualHoursAndCut ? (plano.quebraPctOverride ?? null) : null,
+      perdaFolhasOverride: params.allowManualHoursAndCut ? (plano.perdaFolhasOverride ?? null) : null,
+      numeroAcertosOverride: params.allowManualHoursAndCut ? (plano.numeroAcertosOverride ?? null) : null,
+      cliquesTotalOverride: params.allowManualHoursAndCut ? (plano.cliquesTotalOverride ?? null) : null,
+      clickPrecoUnitarioOverride: params.allowManualHoursAndCut ? (plano.clickPrecoUnitarioOverride ?? null) : null,
     }
   );
 
@@ -1712,6 +1813,9 @@ function evaluateSingleMachineOnPlano(params: {
     cliquesTotal: resConsumo.cliquesTotal,
     clickPrecoUnitario: resConsumo.clickPrecoUnitario,
     clickFaixaLabel: resConsumo.clickFaixaLabel,
+    numeroAcertos: resConsumo.numeroAcertos,
+    numeroCadernos: resConsumo.numeroCadernos,
+    chapasOffsetTotal: resConsumo.chapasOffsetTotal,
     tiroRetiro: isTiroRetiroAuto,
     montagemTexto,
     pecasPorFolhaMae,
@@ -2165,7 +2269,10 @@ export function calcularComparadorMaquinasPlano(params: {
     }
     return true;
   });
-  const list = candidates.length > 0 ? candidates : [FALLBACK_MACHINE];
+  const list =
+    candidates.length > 0
+      ? candidates
+      : [params.substrate.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE];
 
   const allRows: PlanoComparadorMaquinaRow[] = [];
   const subGeom = toSubstrateGeom(params.substrate, params.plano);
@@ -2291,6 +2398,124 @@ export function calcularItemOrcamento(
   const subGroups = buildSubstrateProfileGroups(catalog.substrates);
 
   const planosCalc: CalculatedPlanoResult[] = item.planos.map((plano) => {
+    const isUnconfiguredZeroed =
+      item.quantidade <= 0 ||
+      plano.larguraCm <= 0 ||
+      plano.alturaCm <= 0 ||
+      (!plano.substratoCodigo && !plano.substratoPerfilKey);
+
+    if (isUnconfiguredZeroed) {
+      const zeroSub = plano.substratoCodigo
+        ? findSubstrate(catalog.substrates, plano.substratoCodigo)
+        : FALLBACK_SUBSTRATE;
+      const zeroMaq = plano.maquinaCodigo
+        ? catalog.machines.find(
+            (m) => m.preset_origem_codigo === plano.maquinaCodigo || m.id === plano.maquinaCodigo
+          ) ?? FALLBACK_MACHINE
+        : FALLBACK_MACHINE;
+      return {
+        planoId: plano.id,
+        planoNome: plano.nome,
+        substrate: zeroSub,
+        machine: zeroMaq,
+        substratoTipo: zeroSub.formato_tipo,
+        custoHoraRkwAuto: 0,
+        custoHoraRkwAplicado: 0,
+        custoUnitarioSubstratoAuto: 0,
+        custoUnitarioSubstratoAplicado: 0,
+        pecasPorFolha: 0,
+        folhasLiquidasMaquina: 0,
+        folhasPerda: 0,
+        folhasBrutasMaquina: 0,
+        folhasInteirasEstoque: 0,
+        folhaMaeWCm: 0,
+        folhaMaeHCm: 0,
+        corteMaqWCm: 0,
+        corteMaqHCm: 0,
+        formatoCorteN: 1,
+        colunas: 1,
+        linhas: 1,
+        aparaPct: 0,
+        pesoEstimadoKg: 0,
+        lombadaMm: 0,
+        alertasTecnicos: [],
+        densidadeModoId: null,
+        densidadeModoLabel: null,
+        densidadeCustoUnitario: 0,
+        densidadeUnidade: "clq",
+        impressoesLiquidas: 0,
+        quebraConsolidadaPct: 0,
+        horasAcertoMaquina: 0,
+        horasImpressaoMaquina: 0,
+        cliquesTotal: 0,
+        clickPrecoUnitario: 0,
+        clickFaixaLabel: null,
+        tiroRetiro: false,
+        montagemTexto: "",
+        pecasPorFolhaMae: 0,
+        precoKgSubstrato: 0,
+        metrosLinearesBobina: 0,
+        metrosQuadradosTotais: 0,
+        tempoMinCalculado: 0,
+        tempoMinAplicado: 0,
+        velocidadeNominalAplicada: 0,
+        tempoAcertoMinAplicado: 0,
+        perfilVelocidadeLabel: null,
+        formatoCorteLabel: "—",
+        insumoDetalhe: "Aguardando preenchimento",
+        machineVelocidadeLabel: "—",
+        custoSubstrato: 0,
+        custoImpressaoInsumos: 0,
+        custoMaquinaRkw: 0,
+        custoHoraHomem: 0,
+        custoMetalon: 0,
+        barrasMetalon: 0,
+        pesoMetalonKg: 0,
+        custoTotalPlano: 0,
+        substratoAutoEscolhidoLabel: "—",
+        substratoOpcoesTestadas: [],
+        comparadorMaquinas: [],
+        painelInput: {
+          itemLabel: item.tituloServico || plano.nome,
+          planoNome: plano.nome,
+          substratoNome: "",
+          substratoTipo: "folha",
+          stockWidthCm: 0,
+          stockHeightCm: 0,
+          cutWidthCm: 0,
+          cutHeightCm: 0,
+          formatoLabel: "—",
+          comercialWidthCm: Math.max(0, plano.larguraCm),
+          comercialHeightCm: Math.max(0, plano.alturaCm),
+          sangriaMm: item.sangriaMm ?? 0,
+          bleedMm: item.sangriaMm ?? 0,
+          gripperMm: 0,
+          machineMaxWCm: 0,
+          machineMaxHCm: 0,
+          travaFibra: item.travaFibra,
+          tiragem: Math.max(0, item.quantidade),
+          paginasOuVias: Math.max(1, plano.paginasOuVias),
+          folhasLiquidas: 0,
+          folhasBrutas: 0,
+          folhasPerda: 0,
+          folhasEstoque: 0,
+          colunas: 1,
+          linhas: 1,
+          pecasPorFolha: 0,
+          pincaMm: 0,
+          contrapincaMm: 0,
+          margemLateralMm: 0,
+          maquinaNome: "",
+          cores: plano.cores,
+          isDuplex: false,
+          custoTotalPlano: 0,
+          custoSubstrato: 0,
+          custoImpressao: 0,
+          tempoMin: 0,
+        },
+      };
+    }
+
     const codeMatch = findProfileForSubstrateCode(subGroups, plano.substratoCodigo);
     const targetGroup =
       (plano.substratoPerfilKey
@@ -2309,14 +2534,23 @@ export function calcularItemOrcamento(
       candidates = [codeMatch.candidate];
     }
 
-    const explicitMachine = plano.maquinaCodigo
+    const explicitMachineRaw = plano.maquinaCodigo
       ? catalog.machines.find(
           (m) => m.preset_origem_codigo === plano.maquinaCodigo || m.id === plano.maquinaCodigo
         )
       : undefined;
+    const explicitMachine =
+      explicitMachineRaw &&
+      explicitMachineRaw.categoria !== "router_cnc" &&
+      explicitMachineRaw.categoria !== "laser" &&
+      explicitMachineRaw.tipo_alimentacao !== "corte_cnc"
+        ? explicitMachineRaw
+        : undefined;
 
     let substrate = findSubstrate(catalog.substrates, plano.substratoCodigo);
-    let selectedMachine = explicitMachine ?? FALLBACK_MACHINE;
+    let selectedMachine =
+      explicitMachine ??
+      (substrate.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE);
     let winningLabel = formatDimensionsLabel({
       formatoTipo: substrate.formato_tipo,
       larguraMm: substrate.largura_mm,
@@ -2327,7 +2561,9 @@ export function calcularItemOrcamento(
     if (candidates.length > 0) {
       let bestCost = Number.POSITIVE_INFINITY;
       let bestCand = candidates[0]!;
-      let bestMachine = explicitMachine ?? FALLBACK_MACHINE;
+      let bestMachine =
+        explicitMachine ??
+        (bestCand.substrate.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE);
 
       for (const cand of candidates) {
         const subCand = cand.substrate;
@@ -2341,7 +2577,9 @@ export function calcularItemOrcamento(
           const compat = catalog.machines.filter((m) =>
             isMachineCompatibleWithSubstrate(m, subCand)
           );
-          const pool = compat.length > 0 ? compat : [FALLBACK_MACHINE];
+          const fallbackForSub =
+            subCand.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE;
+          const pool = compat.length > 0 ? compat : [fallbackForSub];
           let minMaqCost = Number.POSITIVE_INFINITY;
           let minMaq = pool[0]!;
           for (const m of pool.slice(0, 12)) {
@@ -2400,7 +2638,9 @@ export function calcularItemOrcamento(
         isMachineCompatibleWithSubstrate(m, substrate)
       );
       if (!explicitMachine) {
-        const pool = compatMachines.length > 0 ? compatMachines : [FALLBACK_MACHINE];
+        const fallbackForSub =
+          substrate.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE;
+        const pool = compatMachines.length > 0 ? compatMachines : [fallbackForSub];
         let bestM = pool[0]!;
         let bestCost = Number.POSITIVE_INFINITY;
         for (const m of pool.slice(0, 12)) {
@@ -2519,6 +2759,9 @@ export function calcularItemOrcamento(
       cliquesTotal: evaluated.cliquesTotal,
       clickPrecoUnitario: evaluated.clickPrecoUnitario,
       clickFaixaLabel: evaluated.clickFaixaLabel,
+      numeroAcertos: evaluated.numeroAcertos,
+      numeroCadernos: evaluated.numeroCadernos,
+      chapasOffsetTotal: evaluated.chapasOffsetTotal,
       tiroRetiro: evaluated.tiroRetiro,
       montagemTexto: evaluated.montagemTexto,
       pecasPorFolhaMae: evaluated.pecasPorFolhaMae,

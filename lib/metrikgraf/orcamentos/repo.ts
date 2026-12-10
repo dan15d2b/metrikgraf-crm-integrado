@@ -452,10 +452,19 @@ export function mapCatalogProductRowToTemplate(
   return {
     id: String(row.id),
     nome: String(row.nome),
+    codigo: row.codigo ? String(row.codigo) : undefined,
+    categoria: row.categoria ? String(row.categoria) : undefined,
     sangria_padrao_mm: sangriaPadraoResolved,
     exige_paginas: Boolean(cfg.exige_paginas),
     exige_vias: Boolean(cfg.exige_vias),
     trava_fibra: Boolean(cfg.trava_fibra),
+    motor_calculo: cfg.motor_calculo ? String(cfg.motor_calculo) : undefined,
+    processo_impressao: cfg.processo_impressao ? String(cfg.processo_impressao) : undefined,
+    num_vias_padrao: typeof cfg.num_vias_padrao === "number" ? cfg.num_vias_padrao : undefined,
+    folhas_por_bloco_padrao:
+      typeof cfg.folhas_por_bloco_padrao === "number" ? cfg.folhas_por_bloco_padrao : undefined,
+    paginas_por_caderno:
+      typeof cfg.paginas_por_caderno === "number" ? cfg.paginas_por_caderno : undefined,
     margem_padrao_pct:
       typeof cfg.margem_padrao_pct === "number" ? cfg.margem_padrao_pct : null,
     impostos_padrao_pct:

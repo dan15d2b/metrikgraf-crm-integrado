@@ -392,19 +392,21 @@ export function OrcamentosListView({
                         >
                           {o.codigoExibicao}
                         </button>
-                        <div className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
-                          {new Date(o.atualizadoEm).toLocaleDateString(locale)}
+                        <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                          {o.atualizadoEm && !Number.isNaN(new Date(o.atualizadoEm).getTime())
+                            ? new Date(o.atualizadoEm).toLocaleDateString(locale)
+                            : "—"}
                         </div>
                       </td>
 
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-1.5">
-                          <span className="max-w-[190px] truncate font-bold" style={{ color: "var(--crm-text)" }}>
-                            {o.cliente.nomeRazao}
+                          <span className="max-w-[210px] truncate font-bold" style={{ color: "var(--crm-text)" }}>
+                            {o.cliente?.nomeRazao ?? "Sem cliente"}
                           </span>
                           {!o.contactId && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[9px] font-semibold"
+                              className="rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
                               style={{
                                 backgroundColor: "var(--crm-surface-muted)",
                                 color: "var(--crm-text-subtle)",
@@ -414,20 +416,20 @@ export function OrcamentosListView({
                             </span>
                           )}
                         </div>
-                        <div className="max-w-[190px] truncate text-[10.5px]" style={{ color: "var(--crm-text-muted)" }}>
-                          {o.cliente.solicitanteNome ? `${o.cliente.solicitanteNome} • ` : ""}
-                          {o.cliente.telefoneSolicitante}
+                        <div className="max-w-[210px] truncate text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                          {o.cliente?.solicitanteNome ? `${o.cliente.solicitanteNome} • ` : ""}
+                          {o.cliente?.telefoneSolicitante ?? ""}
                         </div>
                       </td>
 
                       <td className="px-3 py-2.5">
-                        <div className="max-w-[200px] truncate font-medium">
-                          {o.itens[0]?.tituloServico ?? "—"}
+                        <div className="max-w-[220px] truncate font-medium">
+                          {o.itens?.[0]?.tituloServico ?? "—"}
                         </div>
-                        <div className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
-                          {o.itens.length} {o.itens.length === 1 ? t("item") : t("itens")} •{" "}
-                          {o.itens[0]?.quantidade.toLocaleString("pt-BR")}{" "}
-                          {o.itens[0]?.unidadeComercial} • {o.formaPagamento}
+                        <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                          {o.itens?.length ?? 0} {(o.itens?.length ?? 0) === 1 ? t("item") : t("itens")} •{" "}
+                          {Number(o.itens?.[0]?.quantidade ?? 0).toLocaleString("pt-BR")}{" "}
+                          {o.itens?.[0]?.unidadeComercial ?? ""} • {o.formaPagamento ?? "—"}
                         </div>
                       </td>
 

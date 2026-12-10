@@ -160,8 +160,8 @@ export function FinanceiroContasPlanoPanel() {
             Plano de Contas ({planoContas.length})
           </button>
         </div>
-        <span className="text-[11px] font-medium text-[var(--crm-text-muted)]">
-          Estrutura espelhada do GE4 (Caixa Interno, BRB e Plano de Contas Hierárquico)
+        <span className="text-xs font-medium text-[var(--crm-text-muted)]">
+          Contas financeiras e plano de contas hierárquico
         </span>
       </div>
 

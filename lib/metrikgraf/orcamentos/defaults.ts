@@ -359,7 +359,62 @@ export function createOrcamentoItemFromProduto(
   },
   ordem = 1
 ): OrcamentoItemDraft {
-  const planoTpl = produto?.planos_padrao_json[0];
+  if (!produto) {
+    return {
+      id: `itm-${Date.now()}-${ordem}-${Math.random().toString(36).slice(2, 5)}`,
+      tipoOrcamentoId: null,
+      tipoOrcamentoNome: "",
+      tituloServico: "",
+      quantidade: 0,
+      unidadeComercial: "Un",
+      prazoDiasUteis: 4,
+      sangriaMm: 0,
+      travaFibra: false,
+      margemTipoPct: null,
+      impostosTipoPct: null,
+      planos: [
+        createBlankPlanoOrcamento({
+          nome: "Plano #1",
+          larguraCm: 0,
+          alturaCm: 0,
+          paginasOuVias: 1,
+          ehPaginado: false,
+          cores: "4x0",
+          substratoPerfilKey: null,
+          substratoEspecificacao: null,
+          substratoFormatoModo: "auto_melhor",
+          substratoCodigo: null,
+          substratoNome: null,
+          maquinaCodigo: null,
+          maquinaNome: null,
+          densidadeModoId: null,
+        }),
+      ],
+      acabamentos: [],
+      insumosAvulsos: [],
+      instalacao: {
+        ativo: false,
+        equipeDescricao: "Equipe Técnica em Campo",
+        horasCampo: 0,
+        valorHoraEquipe: 145,
+        deslocamentoKm: 0,
+        valorKm: 2.5,
+        custoInfraEstrutura: 0,
+        adicionalNoturnoShopping: false,
+      },
+      matriz: {
+        ativo: false,
+        descricao: "Faca Especial / Matriz CNC",
+        reaproveitar: false,
+        custoConfeccao: 180,
+      },
+      observacoesComerciais:
+        "Prazo contado em dias úteis após aprovação final da arte e confirmação do sinal.",
+      instrucoesTecnicasInternas: "",
+    };
+  }
+
+  const planoTpl = produto.planos_padrao_json[0];
   const regraMotor = resolverMotorOrcamento({
     motorExplicito: (produto as unknown as { motor_calculo?: string } | null)?.motor_calculo ?? null,
     categoria: (produto as unknown as { categoria?: string } | null)?.categoria ?? null,
@@ -493,6 +548,21 @@ export function createOrcamentoItemFromProduto(
     alturaCm: defaultAltura,
     paginasOuVias: planoTpl?.paginas ?? (isEditorial ? 64 : 1),
     ehPaginado: Boolean(produto?.exige_paginas || isEditorial || (planoTpl?.paginas ?? 1) > 1),
+    numVias:
+      produto?.exige_vias ||
+      produto?.motor_calculo === "blocos" ||
+      produto?.ge4_sigla?.toUpperCase() === "BLOCO"
+        ? Math.max(1, produto?.num_vias_padrao ?? 2)
+        : undefined,
+    folhasPorBloco:
+      produto?.exige_vias ||
+      produto?.motor_calculo === "blocos" ||
+      produto?.ge4_sigla?.toUpperCase() === "BLOCO"
+        ? Math.max(1, produto?.folhas_por_bloco_padrao ?? 50)
+        : undefined,
+    paginasPorCaderno: Boolean(produto?.exige_paginas || isEditorial)
+      ? Math.max(4, produto?.paginas_por_caderno ?? 16)
+      : undefined,
     cores: planoTpl?.cores || "4x4",
     bannerConfig: isBanner
       ? {
