@@ -207,7 +207,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const cliente = mapContactRowToClienteRecord(inserted as Record<string, unknown>);
 
     await audit({
-      action: "mg.cliente_created",
+      action: "mg.orcamento_contact_created",
       actorUserId: userId,
       organizationId: orgId,
       resourceType: "contacts",
@@ -216,6 +216,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       metadata: {
         nome_razao: cliente.nome_razao,
         cpf_cnpj: cliente.cpf_cnpj,
+        source: "modal_novo_cliente",
       },
     });
 
