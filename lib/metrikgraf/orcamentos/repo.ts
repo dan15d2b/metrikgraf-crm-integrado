@@ -257,18 +257,31 @@ function formatPhoneSmart(raw: string): string {
   return formatTelefoneBR(raw);
 }
 
-function mapContactRowToClienteRecord(c: Record<string, unknown>): ClienteRecord {
+export function mapContactRowToClienteRecord(c: Record<string, unknown>): ClienteRecord {
   const docRaw = c.cpf_cnpj ? String(c.cpf_cnpj) : null;
   const docDigits = onlyDigits(docRaw);
-  const nome = String(
-    c.display_name || c.name || c.address_book_name || c.phone_number || "Contato CRM",
-  ).trim();
-  const phoneWhatsRaw = c.phone_whatsapp ? String(c.phone_whatsapp).trim() : "";
+  const nameClean = c.name ? String(c.name).trim() : "";
+  const displayClean = c.display_name ? String(c.display_name).trim() : "";
+  const addressBookClean = c.address_book_name ? String(c.address_book_name).trim() : "";
   const phoneNumRaw = c.phone_number ? String(c.phone_number).trim() : "";
-  const primaryPhoneRaw = phoneWhatsRaw || phoneNumRaw;
+  // Na tabela `contacts`, `phone_whatsapp` costuma guardar a flag textual "sim"/"nao"
+  // e não o número em si — só tratamos como telefone se contiver ao menos 8 dígitos.
+  const phoneWhatsCandidate = c.phone_whatsapp ? String(c.phone_whatsapp).trim() : "";
+  const phoneWhatsRaw = onlyDigits(phoneWhatsCandidate).length >= 8 ? phoneWhatsCandidate : "";
+
+  const nome = nameClean || displayClean || addressBookClean || phoneNumRaw || "Contato CRM";
+  const nomeFantasia =
+    displayClean && nameClean && displayClean.toLowerCase() !== nameClean.toLowerCase()
+      ? displayClean
+      : addressBookClean &&
+          addressBookClean.toLowerCase() !== nome.toLowerCase()
+        ? addressBookClean
+        : null;
+
+  const primaryPhoneRaw = phoneNumRaw || phoneWhatsRaw;
   const secondaryPhoneRaw =
-    phoneNumRaw && phoneWhatsRaw && onlyDigits(phoneNumRaw) !== onlyDigits(phoneWhatsRaw)
-      ? phoneNumRaw
+    phoneWhatsRaw && phoneNumRaw && onlyDigits(phoneNumRaw) !== onlyDigits(phoneWhatsRaw)
+      ? phoneWhatsRaw
       : null;
   const addressParts = [
     c.street ? String(c.street) : null,
@@ -284,12 +297,12 @@ function mapContactRowToClienteRecord(c: Record<string, unknown>): ClienteRecord
     tipo_pessoa: docDigits.length === 14 ? "PJ" : "PF",
     grupo_cliente: "empresa",
     nome_razao: nome,
-    nome_fantasia: c.display_name && c.name && c.display_name !== c.name ? String(c.display_name) : null,
+    nome_fantasia: nomeFantasia,
     cpf_cnpj: docRaw ? formatCpfCnpj(docRaw) : null,
     inscricao_estadual: c.inscricao_estadual ? String(c.inscricao_estadual) : null,
     inscricao_municipal: c.inscricao_municipal ? String(c.inscricao_municipal) : null,
     telefone_empresa: secondaryPhoneRaw ? formatPhoneSmart(secondaryPhoneRaw) : null,
-    solicitante_nome: String(c.name || c.display_name || nome).trim(),
+    solicitante_nome: displayClean || nameClean || addressBookClean || nome,
     telefone_solicitante: primaryPhoneRaw ? formatPhoneSmart(primaryPhoneRaw) : "",
     endereco_completo: addressParts.length > 0 ? addressParts.join(" — ") : null,
     ativo: true,

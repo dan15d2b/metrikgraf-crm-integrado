@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { NovoClienteModal } from "@/components/metrikgraf/orcamentos/NovoClienteModal";
 import { OrcamentoEditorView } from "@/components/metrikgraf/orcamentos/OrcamentoEditorView";
 import {
   MemoriaCalculoModal,
@@ -26,6 +27,7 @@ import {
   type CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
+  clientRecordToSnapshot,
   createBlankOrcamento,
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
   DEFAULT_TENANT_EMPRESA,
@@ -102,6 +104,7 @@ export function OrcamentosWorkspaceView({
   const [pdfServerCalc, setPdfServerCalc] = useState<CalculatedOrcamentoResult | null>(null);
   const [memoriaOpen, setMemoriaOpen] = useState(false);
   const [multiQtdItemIdx, setMultiQtdItemIdx] = useState<number | null>(null);
+  const [newClientModalOpen, setNewClientModalOpen] = useState(false);
 
   const deepLinkAppliedRef = useRef(false);
 
@@ -643,6 +646,7 @@ export function OrcamentosWorkspaceView({
           }}
           onSave={(asRev) => void handleSave(asRev)}
           onSaveAsContact={() => void handleSaveAsContact()}
+          onOpenNewClientModal={() => setNewClientModalOpen(true)}
           onGenerateProposal={() => void handleGenerateProposal()}
           onSendWhatsApp={() => void handleSendWhatsApp()}
           onOpenPdf={() => void handleOpenPdfPreview(activeDraft)}
@@ -692,6 +696,37 @@ export function OrcamentosWorkspaceView({
                 idx === multiQtdItemIdx ? { ...it, quantidade: qtd } : it,
               ),
             });
+          }}
+        />
+      )}
+
+      {activeDraft && newClientModalOpen && (
+        <NovoClienteModal
+          open={newClientModalOpen}
+          onClose={() => setNewClientModalOpen(false)}
+          initialValues={{
+            nomeRazao: activeDraft.cliente.nomeRazao,
+            nomeFantasia: activeDraft.cliente.nomeFantasia ?? undefined,
+            solicitanteNome: activeDraft.cliente.solicitanteNome ?? undefined,
+            cpfCnpj: activeDraft.cliente.cpfCnpj ?? undefined,
+            inscricaoEstadual: activeDraft.cliente.inscricaoEstadual ?? undefined,
+            telefone:
+              activeDraft.cliente.telefoneSolicitante ||
+              activeDraft.cliente.telefoneEmpresa ||
+              undefined,
+            email: activeDraft.cliente.email ?? undefined,
+          }}
+          onCreated={(cliente) => {
+            setClientes((prev) => [cliente, ...prev.filter((c) => c.id !== cliente.id)]);
+            setActiveDraft((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    contactId: cliente.id,
+                    cliente: clientRecordToSnapshot(cliente),
+                  }
+                : prev,
+            );
           }}
         />
       )}

@@ -19,6 +19,10 @@ interface CnpjLookupResult {
   email: string | null;
   inscricao_estadual: string | null;
   endereco_completo: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
   cep: string | null;
   cidade: string | null;
   uf: string | null;
@@ -104,6 +108,10 @@ async function queryBrasilApi(digits: string): Promise<CnpjLookupResult | null> 
       uf: cleanStr(d.uf),
       cep: cleanStr(d.cep),
     }),
+    logradouro,
+    numero: cleanStr(d.numero),
+    complemento: cleanStr(d.complemento),
+    bairro: cleanStr(d.bairro),
     cep: cleanStr(d.cep),
     cidade: cleanStr(d.municipio),
     uf: cleanStr(d.uf),
@@ -156,6 +164,10 @@ async function queryCnpjWs(digits: string): Promise<CnpjLookupResult | null> {
       uf: cleanStr(estadoObj.sigla),
       cep: cleanStr(est.cep),
     }),
+    logradouro,
+    numero: cleanStr(est.numero),
+    complemento: cleanStr(est.complemento),
+    bairro: cleanStr(est.bairro),
     cep: cleanStr(est.cep),
     cidade: cleanStr(cidadeObj.nome),
     uf: cleanStr(estadoObj.sigla),
@@ -189,6 +201,10 @@ async function queryReceitaWs(digits: string): Promise<CnpjLookupResult | null> 
       uf: cleanStr(d.uf),
       cep: cleanStr(d.cep),
     }),
+    logradouro: cleanStr(d.logradouro),
+    numero: cleanStr(d.numero),
+    complemento: cleanStr(d.complemento),
+    bairro: cleanStr(d.bairro),
     cep: cleanStr(d.cep),
     cidade: cleanStr(d.municipio),
     uf: cleanStr(d.uf),

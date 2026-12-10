@@ -554,7 +554,8 @@ export async function enviarOrcamentoWhatsAppEAvancar(
           .eq("id", propResult.contactId)
           .maybeSingle();
         const cObj = contactRow as { phone_number?: string | null; phone_whatsapp?: string | null } | null;
-        if (cObj?.phone_whatsapp || cObj?.phone_number) {
+        const phoneDigits = String(cObj?.phone_number ?? "").replace(/\D/g, "");
+        if (phoneDigits.length >= 8) {
           const { data: createdConv } = await admin
             .from("conversations")
             .insert({

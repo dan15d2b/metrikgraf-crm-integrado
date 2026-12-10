@@ -83,6 +83,7 @@ export interface OrcamentoEditorViewProps {
   onBackToList: () => void;
   onSave: (asNewRevision?: boolean) => void;
   onSaveAsContact: () => void;
+  onOpenNewClientModal?: () => void;
   onGenerateProposal: () => void;
   onSendWhatsApp?: () => void;
   onOpenPdf: () => void;
@@ -337,6 +338,7 @@ export function OrcamentoEditorView({
   onBackToList,
   onSave,
   onSaveAsContact,
+  onOpenNewClientModal,
   onGenerateProposal,
   onSendWhatsApp,
   onOpenPdf,
@@ -502,17 +504,42 @@ export function OrcamentoEditorView({
   );
 
   const filteredClientes = useMemo(() => {
-    const q = (draft.cliente.nomeRazao ?? "").trim().toLowerCase();
-    if (!q) return clientes.slice(0, 12);
+    const normalizeText = (v: string | null | undefined) =>
+      (v ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+
+    const qRaw = (draft.cliente.nomeRazao ?? "").trim();
+    const qNorm = normalizeText(qRaw);
+    const qDigits = qRaw.replace(/\D/g, "");
+
+    if (!qNorm && !qDigits) {
+      // Sem filtro digitado: exibe primeiro clientes com CNPJ/documento cadastrado, depois contatos recentes
+      const ordered = [...clientes].sort((a, b) => {
+        const aHasDoc = Boolean(a.cpf_cnpj && a.cpf_cnpj.replace(/\D/g, "").length >= 11);
+        const bHasDoc = Boolean(b.cpf_cnpj && b.cpf_cnpj.replace(/\D/g, "").length >= 11);
+        if (aHasDoc !== bHasDoc) return aHasDoc ? -1 : 1;
+        return 0;
+      });
+      return ordered.slice(0, 40);
+    }
+
     return clientes
-      .filter(
-        (c) =>
-          c.nome_razao.toLowerCase().includes(q) ||
-          (c.nome_fantasia ?? "").toLowerCase().includes(q) ||
-          (c.cpf_cnpj ?? "").includes(q.replace(/\D/g, "")) ||
-          (c.telefone_solicitante ?? "").includes(q),
-      )
-      .slice(0, 12);
+      .filter((c) => {
+        const matchText =
+          qNorm.length > 0 &&
+          (normalizeText(c.nome_razao).includes(qNorm) ||
+            normalizeText(c.nome_fantasia).includes(qNorm) ||
+            normalizeText(c.solicitante_nome).includes(qNorm));
+        const docDigits = (c.cpf_cnpj ?? "").replace(/\D/g, "");
+        const matchDoc = qDigits.length > 0 && docDigits.length > 0 && docDigits.includes(qDigits);
+        const telDigits = `${c.telefone_solicitante ?? ""} ${c.telefone_empresa ?? ""}`.replace(/\D/g, "");
+        const matchTel = qDigits.length >= 3 && telDigits.includes(qDigits);
+        return matchText || matchDoc || matchTel;
+      })
+      .slice(0, 40);
   }, [clientes, draft.cliente.nomeRazao]);
 
   const updateItem = (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => {
@@ -1006,41 +1033,79 @@ export function OrcamentoEditorView({
                 <button
                   type="button"
                   disabled={savingContact}
-                  onClick={onSaveAsContact}
-                  title="Salvar cliente no CRM"
+                  onClick={() => {
+                    if (onOpenNewClientModal) {
+                      onOpenNewClientModal();
+                    } else {
+                      onSaveAsContact();
+                    }
+                  }}
+                  title="Cadastrar novo cliente"
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-slate-300 bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
                 >
                   <UserPlus className="h-3 w-3" />
                 </button>
               </div>
-              {clientDropdownOpen && filteredClientes.length > 0 && (
+              {clientDropdownOpen && (
                 <div
-                  className="crm-popover-panel absolute left-0 top-full z-40 mt-0.5 max-h-52 w-full overflow-y-auto rounded border border-slate-300 bg-white shadow-lg"
+                  className="crm-popover-panel absolute left-0 top-full z-40 mt-0.5 flex max-h-64 w-full flex-col overflow-hidden rounded border border-slate-300 bg-white shadow-lg"
                   style={{ "--popover-origin": "top left" } as React.CSSProperties}
                 >
-                  {filteredClientes.map((cli) => (
+                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-2 py-1 text-[10px] text-slate-500">
+                    <span>
+                      {filteredClientes.length > 0
+                        ? `Mostrando ${filteredClientes.length} de ${clientes.length} clientes`
+                        : "Nenhum cliente encontrado"}
+                    </span>
+                    <span className="text-slate-400">Digite nome, CNPJ ou fone</span>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto">
+                    {filteredClientes.map((cli) => (
+                      <button
+                        key={cli.id}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          onChangeDraft({
+                            ...draft,
+                            contactId: cli.id,
+                            cliente: clientRecordToSnapshot(cli),
+                          });
+                          setClientDropdownOpen(false);
+                        }}
+                        className="flex w-full flex-col border-b border-slate-100 px-2 py-1.5 text-left hover:bg-sky-50"
+                      >
+                        <span className="truncate text-[11px] font-semibold text-slate-900">
+                          {cli.nome_razao}
+                        </span>
+                        <span className="truncate text-[10px] text-slate-500">
+                          {[
+                            cli.nome_fantasia && cli.nome_fantasia !== cli.nome_razao
+                              ? cli.nome_fantasia
+                              : null,
+                            cli.cpf_cnpj || "S/ doc",
+                            cli.telefone_solicitante || cli.telefone_empresa || "Sem fone",
+                          ]
+                            .filter(Boolean)
+                            .join(" • ")}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {onOpenNewClientModal && (
                     <button
-                      key={cli.id}
                       type="button"
                       onMouseDown={(e) => {
                         e.preventDefault();
-                        onChangeDraft({
-                          ...draft,
-                          contactId: cli.id,
-                          cliente: clientRecordToSnapshot(cli),
-                        });
                         setClientDropdownOpen(false);
+                        onOpenNewClientModal();
                       }}
-                      className="flex w-full flex-col border-b border-slate-100 px-2 py-1 text-left hover:bg-sky-50"
+                      className="flex w-full items-center justify-center gap-1.5 border-t border-slate-200 bg-emerald-50/70 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                     >
-                      <span className="text-[11px] font-semibold text-slate-900">
-                        {cli.nome_razao}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        {cli.cpf_cnpj || "S/ doc"} • {cli.telefone_solicitante}
-                      </span>
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Cadastrar novo cliente
                     </button>
-                  ))}
+                  )}
                 </div>
               )}
             </div>
