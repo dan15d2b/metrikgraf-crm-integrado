@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Package,
   Search,
@@ -155,6 +155,15 @@ export function TabTiposOrcamento({
       );
     });
   }, [items, selectedCat, searchQ]);
+
+  useEffect(() => {
+    if (!editingItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEditingItem(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editingItem]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -386,10 +395,14 @@ export function TabTiposOrcamento({
 
       {/* MODAL DE EDIÇÃO DE TIPO DE ORÇAMENTO */}
       {editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+        <div
+          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setEditingItem(null)}
+        >
           <div
-            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-2xl border shadow-2xl"
+            className="crm-modal-panel flex max-h-[92vh] w-full max-w-4xl flex-col rounded-2xl border shadow-2xl"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--crm-border)" }}>
               <div className="flex items-center gap-2">

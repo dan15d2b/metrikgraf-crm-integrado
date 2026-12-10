@@ -20,7 +20,7 @@ export default async function BoasVindasGraficaPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
 
   return (
-    <div className="flex min-h-0 flex-col gap-5 p-4 sm:p-6">
+    <div className="flex min-h-0 flex-col gap-5">
       <div className="flex items-center justify-end">
         <Link
           href="/app/cadastros-tecnicos"

@@ -20,7 +20,7 @@ export default async function RkwPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
 
   return (
-    <div className="flex min-h-0 flex-col gap-5 p-4 sm:p-6">
+    <div className="flex min-h-0 flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{t("Custos RKW")}</h1>

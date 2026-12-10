@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import type { FinishRecord, MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import { GE4_FORMULAS_CATALOGO } from "@/lib/metrikgraf/engine";
@@ -115,6 +115,15 @@ export function PainelAcabamentosModal({
     [selectedFinish],
   );
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSelectRow = (f: FinishRecord) => {
@@ -155,11 +164,11 @@ export function PainelAcabamentosModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
-        className="flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded border border-slate-300 bg-white shadow-xl"
+        className="crm-modal-panel flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Topo */}

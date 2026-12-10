@@ -31,7 +31,7 @@ export default async function ProducaoPage({
   const t = (texto: string) => traduzir(texto, user.idioma);
 
   return (
-    <div className="flex min-h-0 flex-col gap-4 p-4 sm:p-6">
+    <div className="flex min-h-0 flex-col gap-4">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Produção")}</h1>
         <p className="text-sm text-muted-foreground">

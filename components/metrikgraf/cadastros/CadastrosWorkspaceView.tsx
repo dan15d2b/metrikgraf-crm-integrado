@@ -141,7 +141,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
             <button
               type="button"
               onClick={() => setExpanded((prev) => ({ ...prev, [group.id]: !(prev[group.id] ?? true) }))}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider transition hover:opacity-85"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider transition-opacity duration-[140ms] ease-[var(--ease-out)] hover:opacity-85"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 color: "var(--crm-text-muted)",
@@ -197,7 +197,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                           onClick={() => onSelect(item)}
                           onDoubleClick={() => (onOpen ? onOpen(item) : onSelect(item))}
                           title={t("Duplo clique para abrir as configurações")}
-                          className="cursor-pointer border-b last:border-b-0 text-sm transition hover:bg-[var(--crm-surface-muted)]/60"
+                          className="crm-row-hover cursor-pointer border-b last:border-b-0 text-sm"
                           style={{
                             borderColor: "var(--crm-border)",
                             backgroundColor: active ? "var(--crm-accent-soft)" : "transparent",
@@ -350,6 +350,15 @@ function CadastrosWorkspaceInner() {
   };
 
   /* ─── MÁQUINAS ─── */
+  useEffect(() => {
+    if (!machineTypePickerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMachineTypePickerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [machineTypePickerOpen]);
+
   const handleNewMachine = () => {
     setMachineTypePickerOpen(true);
   };
@@ -1323,14 +1332,21 @@ function CadastrosWorkspaceInner() {
       )}
 
       {machineTypePickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+        <div
+          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setMachineTypePickerOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMachineTypePickerOpen(false);
+          }}
+        >
           <div
-            className="w-full max-w-2xl rounded-2xl border p-6 shadow-2xl"
+            className="crm-modal-panel w-full max-w-2xl rounded-2xl border p-6 shadow-2xl"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "var(--crm-border)" }}>
               <div>
-                <h3 className="text-base font-bold" style={{ color: "var(--crm-text)" }}>
+                <h3 className="text-base font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
                   {t("Escolha o Tipo de Máquina")}
                 </h3>
                 <p className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
@@ -1340,7 +1356,7 @@ function CadastrosWorkspaceInner() {
               <button
                 type="button"
                 onClick={() => setMachineTypePickerOpen(false)}
-                className="rounded-lg px-2 py-1 text-sm font-bold hover:opacity-75"
+                className="rounded-lg px-2 py-1 text-sm font-bold transition-opacity duration-[140ms] hover:opacity-75"
                 style={{ color: "var(--crm-text-subtle)" }}
               >
                 ✕
@@ -1353,7 +1369,7 @@ function CadastrosWorkspaceInner() {
                   key={fam.id}
                   type="button"
                   onClick={() => handleCreateMachineOfFamily(fam.id)}
-                  className="flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition hover:border-[var(--crm-accent)] hover:bg-[var(--crm-accent-soft)]/50"
+                  className="crm-pressable flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left hover:border-[var(--crm-accent)] hover:bg-[var(--crm-accent-soft)]/50"
                   style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                 >
                   <span className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>

@@ -585,7 +585,7 @@ export function Ge4PainelDireito({
   const f5Resumo = activeItemCalc?.f5Resumo;
 
   const tabBtnCls = (active: boolean) =>
-    `flex items-center gap-1 rounded-t border border-b-0 px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+    `no-press flex items-center gap-1 rounded-t border border-b-0 px-2.5 py-1 text-[11.5px] font-semibold transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
       active
         ? "border-orange-500 bg-[#e85d22] text-white shadow-2xs"
         : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-white hover:text-slate-950"
@@ -641,7 +641,7 @@ export function Ge4PainelDireito({
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="flex items-center gap-1 rounded-t border border-b-0 border-emerald-400 bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+            className="flex items-center gap-1 rounded-t border border-b-0 border-emerald-400 bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800 transition-[background-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:bg-emerald-600 hover:text-white disabled:opacity-50"
             title="Gravar Orçamento (Atalho: F2)"
           >
             <Save className="h-3.5 w-3.5" />
@@ -652,7 +652,7 @@ export function Ge4PainelDireito({
         <button
           type="button"
           onClick={() => onChangeRightTab("cv")}
-          className={`flex items-center gap-1 rounded-t border border-b-0 px-2 py-1 text-[10.5px] font-medium ${
+          className={`no-press flex items-center gap-1 rounded-t border border-b-0 px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
             rightTab === "cv"
               ? "border-sky-600 bg-sky-700 text-white"
               : "border-slate-300 bg-slate-50 text-slate-600 hover:bg-white"
@@ -734,10 +734,10 @@ export function Ge4PainelDireito({
                       >
                         {label}
                       </span>
-                      <span className="text-center font-mono text-[10px] text-slate-500">
+                      <span className="text-center font-mono text-[10px] tabular-nums text-slate-500">
                         {isChecked ? "1" : ""}
                       </span>
-                      <span className="text-right font-mono text-[10.5px] text-slate-800">
+                      <span className="text-right font-mono text-[10.5px] tabular-nums text-slate-800">
                         {isChecked && podeVerCustos && acCalc
                           ? formatNumberBR(acCalc.custoAplicado, 2)
                           : ""}
@@ -969,7 +969,7 @@ export function Ge4PainelDireito({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+              <tbody className="divide-y divide-slate-200 font-mono text-[11px] tabular-nums">
                 {podeVerCustos ? (
                   Array.from({ length: Math.max(10, f5Linhas.length) }).map((_, idx) => {
                     const row = f5Linhas[idx];
@@ -1043,31 +1043,31 @@ export function Ge4PainelDireito({
             <div className="grid grid-cols-2 gap-1.5 border-t border-slate-300 bg-[#edf2f8] p-1.5 sm:grid-cols-4 lg:grid-cols-7">
               <div className="flex flex-col">
                 <span className="text-[10px] font-medium text-slate-600">Matéria prima</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.materiaPrima, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-medium text-slate-600">Serviços 3os</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.servicos3os, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-medium text-slate-600">Produção</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-slate-900">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.producao, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-medium text-slate-600">Custo total</span>
-                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11px] font-bold text-slate-950">
+                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11px] font-bold tabular-nums text-slate-950">
                   {formatNumberBR(f5Resumo.custoTotal, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-medium text-slate-600">Comissões</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] text-slate-800">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.comissoes, 2)}
                 </div>
               </div>
@@ -1075,7 +1075,7 @@ export function Ge4PainelDireito({
                 <span className="text-[10px] font-medium text-slate-600">
                   C.Marginal {formatNumberBR(f5Resumo.contribuicaoMarginalPct, 1)}%
                 </span>
-                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold text-emerald-900">
+                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11px] font-semibold tabular-nums text-emerald-900">
                   {formatNumberBR(f5Resumo.contribuicaoMarginalValor, 2)}
                 </div>
               </div>
@@ -1090,7 +1090,7 @@ export function Ge4PainelDireito({
                     Detalhar
                   </button>
                 </span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] text-slate-800">
+                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.cfAtingidoValor, 2)}
                 </div>
               </div>

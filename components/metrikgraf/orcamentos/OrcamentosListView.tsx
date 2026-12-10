@@ -156,7 +156,7 @@ export function OrcamentosListView({
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-[border-color,color] duration-[150ms] ease-[var(--ease-out)] hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -170,7 +170,7 @@ export function OrcamentosListView({
           <button
             type="button"
             onClick={onNewOrcamento}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs hover:brightness-95"
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition-[filter,opacity] duration-[150ms] ease-[var(--ease-out)] hover:brightness-95"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -377,13 +377,13 @@ export function OrcamentosListView({
                       key={o.id}
                       onDoubleClick={() => onOpenEditor(o)}
                       title={t("Duplo clique para abrir o orçamento")}
-                      className="cursor-pointer border-b transition last:border-b-0 hover:bg-[var(--crm-surface-muted)]/60"
+                      className="crm-row-hover cursor-pointer border-b last:border-b-0"
                       style={{
                         borderColor: "var(--crm-border)",
                         opacity: o.ativo ? 1 : 0.55,
                       }}
                     >
-                      <td className="whitespace-nowrap px-3 py-2.5">
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
                         <button
                           type="button"
                           onClick={() => onOpenEditor(o)}

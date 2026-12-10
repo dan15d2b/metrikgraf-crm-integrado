@@ -62,6 +62,7 @@ import type {
 
 export interface OrcamentoEditorViewProps {
   draft: OrcamentoRecord;
+  empresaNome?: string;
   onChangeDraft: (next: OrcamentoRecord) => void;
   clientes: ClienteRecord[];
   tiposOrcamento: ProdutoTemplateRecord[];
@@ -321,6 +322,7 @@ function buildFallbackCalculated(draft: OrcamentoRecord): CalculatedOrcamentoRes
 
 export function OrcamentoEditorView({
   draft,
+  empresaNome,
   onChangeDraft,
   clientes,
   tiposOrcamento,
@@ -368,9 +370,19 @@ export function OrcamentoEditorView({
     [activeItem, tiposOrcamento],
   );
 
-  // Atalhos de teclado GE4 (F1, F2, F5, F7, F8, F9)
+  // Atalhos de teclado GE4 (F1, F2, F5, F7, F8, F9, Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (nestingExpanded) {
+          setNestingExpanded(false);
+          return;
+        }
+        if (clientDropdownOpen) {
+          setClientDropdownOpen(false);
+        }
+        return;
+      }
       if (e.key === "F1") {
         e.preventDefault();
         onOpenMultiQtd(safeItemIdx);
@@ -393,7 +405,7 @@ export function OrcamentoEditorView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onOpenMultiQtd, onSave, safeItemIdx, saving]);
+  }, [clientDropdownOpen, nestingExpanded, onOpenMultiQtd, onSave, safeItemIdx, saving]);
 
   const condicoesPagamento: CondicaoPagamentoConfig[] = useMemo(() => {
     if (
@@ -807,27 +819,31 @@ export function OrcamentoEditorView({
   const finValCls =
     "border-b border-r border-slate-200 bg-white p-0 font-mono text-[10.5px] text-slate-900";
 
+  const empresaLabel = empresaNome?.trim() || "Gráfica";
+
   return (
-    <div className="min-h-screen bg-[#e9eff6] text-[12px] leading-[1.3] text-slate-900">
+    <div className="-m-4 min-h-[calc(100dvh-3.5rem)] bg-[#e9eff6] text-[12px] leading-[1.3] text-slate-900 sm:-m-6">
       {/* BARRA SUPERIOR FIXA COMPACTA */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-3 py-1.5 text-white">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-3 py-1.5 text-white shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 transition-[background-color,border-color,color] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Orçamentos
           </button>
-          <span className="text-[12.5px] font-semibold text-white">ContCorte — Orçamento</span>
-          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs text-amber-300">
+          <span className="text-[12.5px] font-semibold tracking-tight text-white">
+            {empresaLabel} — Orçamento
+          </span>
+          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs tabular-nums text-amber-300">
             {draft.codigoExibicao}
           </span>
           <select
             value={draft.status}
             onChange={(e) => onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })}
-            className="h-7 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 outline-none"
+            className="h-7 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 outline-none transition-[border-color] duration-[140ms] focus:border-sky-400"
           >
             <option value="rascunho">Rascunho</option>
             <option value="enviado">Enviado</option>
@@ -841,7 +857,7 @@ export function OrcamentoEditorView({
           <button
             type="button"
             onClick={onOpenPdf}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-100 hover:bg-slate-700"
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-100 transition-[background-color,border-color] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700"
           >
             <Eye className="h-3.5 w-3.5" />
             PDF
@@ -851,7 +867,7 @@ export function OrcamentoEditorView({
               type="button"
               disabled={sendingWhatsApp}
               onClick={onSendWhatsApp}
-              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-800/80 px-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-800/80 px-2 text-xs font-medium text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-emerald-700 disabled:opacity-50"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
@@ -861,7 +877,7 @@ export function OrcamentoEditorView({
             type="button"
             disabled={generatingProposal}
             onClick={onGenerateProposal}
-            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-800 px-2 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-800 px-2 text-xs font-medium text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-sky-700 disabled:opacity-50"
           >
             <FileCheck2 className="h-3.5 w-3.5" />
             {generatingProposal ? "Gerando..." : "Proposta"}
@@ -870,7 +886,7 @@ export function OrcamentoEditorView({
             type="button"
             disabled={saving}
             onClick={() => onSave(true)}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-200 transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700 disabled:opacity-50"
             title="Salvar como nova revisão"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -880,7 +896,7 @@ export function OrcamentoEditorView({
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="inline-flex h-7 items-center gap-1 rounded bg-[#e85d22] px-2.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded bg-[#e85d22] px-2.5 text-xs font-semibold text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-orange-600 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
             {saving ? "Gravando..." : "Gravar (F2)"}
@@ -933,7 +949,10 @@ export function OrcamentoEditorView({
                 </button>
               </div>
               {clientDropdownOpen && filteredClientes.length > 0 && (
-                <div className="absolute left-0 top-full z-40 mt-0.5 max-h-52 w-full overflow-y-auto rounded border border-slate-300 bg-white shadow-lg">
+                <div
+                  className="crm-popover-panel absolute left-0 top-full z-40 mt-0.5 max-h-52 w-full overflow-y-auto rounded border border-slate-300 bg-white shadow-lg"
+                  style={{ "--popover-origin": "top left" } as React.CSSProperties}
+                >
                   {filteredClientes.map((cli) => (
                     <button
                       key={cli.id}
@@ -1080,8 +1099,11 @@ export function OrcamentoEditorView({
 
             <div className="flex flex-col">
               <label className="text-[10px] font-semibold text-slate-600">Empresa</label>
-              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-700">
-                0 ContCorte
+              <div
+                className="flex h-6 items-center truncate rounded-sm border border-slate-200 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-700"
+                title={empresaLabel}
+              >
+                0 {empresaLabel}
               </div>
             </div>
 
@@ -1137,7 +1159,7 @@ export function OrcamentoEditorView({
                     setActiveItemIdx(idx);
                     setActivePlanoIdx(0);
                   }}
-                  className="font-mono"
+                  className="no-press font-mono tabular-nums"
                 >
                   {String(idx + 1).padStart(2, "0")}
                 </button>
@@ -1438,7 +1460,7 @@ export function OrcamentoEditorView({
                     key={pl.id}
                     type="button"
                     onClick={() => setActivePlanoIdx(idx)}
-                    className={`rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10.5px] font-bold ${
+                    className={`no-press rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums transition-[background-color,color] duration-[140ms] ease-[var(--ease-out)] ${
                       idx === safePlanoIdx
                         ? "border-slate-400 bg-white text-slate-950"
                         : "border-slate-300 bg-slate-200 text-slate-600 hover:bg-slate-100"
@@ -1509,7 +1531,7 @@ export function OrcamentoEditorView({
                         value={formatNumberBR(calc.valorFinalComTaxas, 2)}
                         align="right"
                         title="Preço de venda total (editável)"
-                        className={`h-7 w-full rounded-sm border px-1.5 font-mono text-[15px] font-bold outline-none focus:border-sky-600 focus:bg-amber-50 ${
+                        className={`h-7 w-full rounded-sm border px-1.5 font-mono text-[15px] font-bold tabular-nums outline-none focus:border-sky-600 focus:bg-amber-50 ${
                           calc.hasTotalManualOverride
                             ? "border-amber-500 bg-amber-50 text-amber-950"
                             : "border-slate-400 bg-white text-slate-950"
@@ -1526,7 +1548,7 @@ export function OrcamentoEditorView({
                         value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                         align="right"
                         title="Preço unitário (3 casas decimais — editável)"
-                        className="h-6 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[12.5px] font-bold text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
+                        className="h-6 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[12.5px] font-bold tabular-nums text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
                         onCommit={commitPrecoUnitario}
                       />
                     </div>
@@ -1550,7 +1572,7 @@ export function OrcamentoEditorView({
                     Arredondar GE4
                   </span>
                   {podeVerCustos && (
-                    <span className="font-mono text-[9.5px] text-slate-500">
+                    <span className="font-mono text-[9.5px] tabular-nums text-slate-500">
                       C: {formatNumberBR(calc.custoTotal, 2)}
                     </span>
                   )}
@@ -1960,11 +1982,11 @@ export function OrcamentoEditorView({
       {/* MODAL: VISUALIZADOR AMPLIADO DO NESTING 2D */}
       {nestingExpanded && activePlanoCalc && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]"
           onClick={() => setNestingExpanded(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded border border-slate-300 bg-white shadow-xl"
+            className="crm-modal-panel max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-slate-300 bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-300 bg-slate-900 px-4 py-2 text-white">
@@ -1974,7 +1996,7 @@ export function OrcamentoEditorView({
               <button
                 type="button"
                 onClick={() => setNestingExpanded(false)}
-                className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+                className="rounded p-1 text-slate-300 transition-colors duration-[140ms] hover:bg-slate-800 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>

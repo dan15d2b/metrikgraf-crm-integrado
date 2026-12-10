@@ -1687,9 +1687,9 @@
 }
 
 .crm-pressable {
-  transition-property: transform, opacity, background-color, border-color, color;
+  transition-property: scale, transform, opacity, background-color, border-color, color;
   transition-duration: 140ms;
-  transition-timing-function: var(--crm-ease-out);
+  transition-timing-function: var(--crm-ease-out, var(--ease-out));
 }
 
 .crm-pressable:active {
@@ -1699,13 +1699,21 @@
 @media (hover: hover) and (pointer: fine) {
   .crm-hover-lift {
     transition:
-      transform 180ms var(--crm-ease-out),
+      transform 180ms var(--crm-ease-out, var(--ease-out)),
       border-color 180ms ease,
       background-color 180ms ease;
   }
 
   .crm-hover-lift:hover {
     transform: translateY(-1px);
+  }
+
+  .crm-row-hover {
+    transition: background-color 140ms var(--crm-ease-out, var(--ease-out));
+  }
+
+  .crm-row-hover:hover {
+    background-color: color-mix(in srgb, var(--crm-surface-muted) 65%, transparent);
   }
 }
 
@@ -1714,8 +1722,8 @@
   opacity: 1;
   transform: scale(1) translateY(0);
   transition:
-    opacity 160ms var(--crm-ease-out),
-    transform 160ms var(--crm-ease-out);
+    opacity 160ms var(--crm-ease-out, var(--ease-out)),
+    transform 160ms var(--crm-ease-out, var(--ease-out));
 }
 
 @starting-style {
@@ -1727,7 +1735,7 @@
 
 .crm-modal-backdrop {
   opacity: 1;
-  transition: opacity 200ms var(--crm-ease-out);
+  transition: opacity 200ms var(--crm-ease-out, var(--ease-out));
 }
 
 @starting-style {
@@ -1741,8 +1749,8 @@
   opacity: 1;
   transform: scale(1);
   transition:
-    opacity 220ms var(--crm-ease-out),
-    transform 220ms var(--crm-ease-out);
+    opacity 220ms var(--crm-ease-out, var(--ease-out)),
+    transform 220ms var(--crm-ease-out, var(--ease-out));
 }
 
 @starting-style {
@@ -1754,7 +1762,7 @@
 
 .crm-drawer-panel {
   transform: translateX(0);
-  transition: transform 320ms var(--crm-ease-drawer);
+  transition: transform 320ms var(--crm-ease-drawer, var(--ease-drawer));
 }
 
 @starting-style {
@@ -1768,8 +1776,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 200ms var(--crm-ease-out),
-    opacity 180ms var(--crm-ease-out);
+    grid-template-rows 200ms var(--crm-ease-out, var(--ease-out)),
+    opacity 180ms var(--crm-ease-out, var(--ease-out));
 }
 
 .crm-accordion[data-open="true"] {

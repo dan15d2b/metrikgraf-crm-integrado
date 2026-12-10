@@ -507,7 +507,7 @@ export function RkwWorkspaceView() {
               type="button"
               disabled={importingModel}
               onClick={() => void handleImportarModelo()}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,background-color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-90 disabled:opacity-60"
               style={{
                 borderColor: "var(--crm-accent)",
                 backgroundColor: "var(--crm-accent-soft)",
@@ -522,7 +522,7 @@ export function RkwWorkspaceView() {
           <button
             type="button"
             onClick={() => setFormulasOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-85"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-85"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -536,7 +536,7 @@ export function RkwWorkspaceView() {
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-85"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-85"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -551,7 +551,7 @@ export function RkwWorkspaceView() {
             type="button"
             disabled={reprocessing}
             onClick={() => void handleReprocessar()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition hover:opacity-95 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition-[opacity,filter] duration-[150ms] ease-[var(--ease-out)] hover:opacity-95 disabled:opacity-60"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reprocessing ? "animate-spin" : ""}`} />
@@ -560,7 +560,7 @@ export function RkwWorkspaceView() {
         </div>
       </div>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="crm-stagger-grid grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
           <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Despesas Mensais Totais")}

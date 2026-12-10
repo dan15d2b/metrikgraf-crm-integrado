@@ -613,6 +613,7 @@ export function OrcamentosWorkspaceView({
       ) : (
         <OrcamentoEditorView
           draft={activeDraft}
+          empresaNome={tenantEmpresa?.nomeFantasia}
           onChangeDraft={setActiveDraft}
           clientes={clientes}
           tiposOrcamento={tiposOrcamento}

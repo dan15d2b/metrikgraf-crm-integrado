@@ -147,7 +147,7 @@ export default async function FinanceiroPage() {
   const orgRow = (orgRes.data as Record<string, unknown> | null) ?? null;
 
   return (
-    <div className="flex min-h-0 flex-col gap-6 p-4 sm:p-6">
+    <div className="flex min-h-0 flex-col gap-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Financeiro")}</h1>
         <p className="text-sm text-muted-foreground">

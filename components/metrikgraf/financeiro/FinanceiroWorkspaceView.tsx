@@ -560,7 +560,7 @@ export function FinanceiroWorkspaceView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="crm-stagger-grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SpotlightCard className="rounded-2xl border p-4">
           <div
             className="flex items-center justify-between text-[11px] font-semibold"
