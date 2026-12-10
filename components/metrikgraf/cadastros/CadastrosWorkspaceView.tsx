@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
+  Calculator,
   ChevronDown,
   ChevronRight,
   Database,
@@ -37,6 +38,7 @@ import {
   MachineSchema,
   SubstrateSchema,
 } from "@/lib/metrikgraf/validators/cadastros";
+import { CalculadoraCustoMaquina } from "./CalculadoraCustoMaquina";
 import { FichaAcabamento } from "./FichaAcabamento";
 import { FichaMaquina } from "./FichaMaquina";
 import { FichaSubstrato } from "./FichaSubstrato";
@@ -61,7 +63,7 @@ import {
   type TabId,
 } from "./types";
 
-type WorkspaceTabId = TabId | "tipos_orcamento" | "config_geral";
+type WorkspaceTabId = TabId | "tipos_orcamento" | "calculadora_custo" | "config_geral";
 
 interface CadastrosApiData {
   maquinas: MachineRecord[];
@@ -246,6 +248,7 @@ function CadastrosWorkspaceInner() {
     tabParam === "acabamentos" ||
     tabParam === "formulas" ||
     tabParam === "tipos_orcamento" ||
+    tabParam === "calculadora_custo" ||
     tabParam === "config_geral"
       ? tabParam
       : "maquinas";
@@ -848,6 +851,12 @@ function CadastrosWorkspaceInner() {
               ),
             },
             {
+              id: "calculadora_custo",
+              label: t("Calculadora de Máquinas"),
+              shortLabel: t("Calc. Custo Real"),
+              icon: <Calculator className="h-3.5 w-3.5 shrink-0" />,
+            },
+            {
               id: "config_geral",
               label: t("Configurações Gerais"),
               shortLabel: t("Config. Gerais"),
@@ -867,6 +876,36 @@ function CadastrosWorkspaceInner() {
           finishes={finishes}
           onRefresh={() => {
             void loadAll(showInactive);
+          }}
+        />
+      ) : activeTab === "calculadora_custo" ? (
+        <CalculadoraCustoMaquina
+          machines={machines}
+          saving={saving}
+          onApplyToMachine={async (updated) => {
+            const parsed = MachineSchema.safeParse(updated);
+            if (!parsed.success) {
+              toast.error(parsed.error.issues[0]?.message ?? t("Erro ao validar dados da máquina."));
+              return;
+            }
+            setSaving(true);
+            try {
+              const { data: saved } = await apiClient.post<{ data: MachineRecord }>(
+                "/api/v1/mg/cadastros",
+                {
+                  action: "save_maquina",
+                  id: updated.id,
+                  payload: parsed.data,
+                },
+              );
+              setMachines((prev) => prev.map((m) => (m.id === saved.id ? saved : m)));
+              if (draftMachine?.id === saved.id) setDraftMachine(saved);
+              toast.success(t("Custos reais aplicados e salvos na máquina!"));
+            } catch (err) {
+              toast.error(extractMgApiError(err, t("Erro ao salvar custos na máquina.")));
+            } finally {
+              setSaving(false);
+            }
           }}
         />
       ) : activeTab === "formulas" ? (

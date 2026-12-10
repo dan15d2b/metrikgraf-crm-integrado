@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Calculator, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Calculator, RefreshCw, X } from "lucide-react";
+import { CalculadoraCustoMaquina } from "./CalculadoraCustoMaquina";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { useT } from "@/hooks/i18n/useT";
 import {
@@ -86,6 +87,7 @@ export function FichaMaquina({
   const params = (machine.parametros_especificos_json ?? {}) as Record<string, unknown>;
   const insumo = (machine.custo_insumo_json ?? {}) as Record<string, unknown>;
   const [newModo, setNewModo] = useState("");
+  const [calcModalOpen, setCalcModalOpen] = useState(false);
 
   const setParam = (key: string, val: unknown) => {
     onChange({
@@ -344,27 +346,37 @@ export function FichaMaquina({
                     : t("Base Folha Máquina (SRA3/A3 = 1 clique)")
               }
             />
-            <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <SelectField
-                label={t("Base de Cobrança do Clique (A4 vs A3/SRA3)")}
-                value={baseCliqueVal}
-                onChange={(v) => setParam("base_clique", v)}
-                hint={t("Define como o motor multiplica folhas × cliques")}
-                options={[
-                  {
-                    value: "folha_maquina",
-                    label: t("Por Face na Folha de Máquina (SRA3/A3 = 1 clique)"),
-                  },
-                  {
-                    value: "equivalente_a4",
-                    label: t("Equivalente A4 (A3/SRA3 = 2 cliques por face)"),
-                  },
-                  {
-                    value: "duplo_banner",
-                    label: t("SRA3 = 1 clique • Banner (>488mm) = 2 cliques"),
-                  },
-                ]}
-              />
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-[260px] flex-1">
+                <SelectField
+                  label={t("Base de Cobrança do Clique (A4 vs A3/SRA3)")}
+                  value={baseCliqueVal}
+                  onChange={(v) => setParam("base_clique", v)}
+                  hint={t("Define como o motor multiplica folhas × cliques")}
+                  options={[
+                    {
+                      value: "folha_maquina",
+                      label: t("Por Face na Folha de Máquina (SRA3/A3 = 1 clique)"),
+                    },
+                    {
+                      value: "equivalente_a4",
+                      label: t("Equivalente A4 (A3/SRA3 = 2 cliques por face)"),
+                    },
+                    {
+                      value: "duplo_banner",
+                      label: t("SRA3 = 1 clique • Banner (>488mm) = 2 cliques"),
+                    },
+                  ]}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setCalcModalOpen(true)}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100"
+              >
+                <Calculator className="h-4 w-4 text-sky-700" />
+                {t("Calcular Custo Real (Toner + Peças)")}
+              </button>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <CurrencyField label={t("Clique P&B (1×0)")} hint={t("R$ / clique")} value={getNum(insumo, "pb", 0.06)} step={0.01} onValueChange={(v) => setInsumo("pb", v)} />
@@ -406,7 +418,17 @@ export function FichaMaquina({
               onChange={(checked) => setParam("recorte_integrado", checked)}
             />
 
-            <FieldGroupLabel label={t("Consumo de Tinta & Insumos (R$ / m²)")} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldGroupLabel label={t("Consumo de Tinta & Insumos (R$ / m²)")} />
+              <button
+                type="button"
+                onClick={() => setCalcModalOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100"
+              >
+                <Calculator className="h-4 w-4 text-sky-700" />
+                {t("Calcular Custo Real (Tinta + Cabeça + Peças)")}
+              </button>
+            </div>
             {insumoTipo === "dtf_textil_m2" ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <CurrencyField label={t("Tinta DTF / m²")} value={getNum(insumo, "tinta_m2", 5.7)} step={0.1} onValueChange={(v) => setInsumo("tinta_m2", v)} />
@@ -1263,6 +1285,45 @@ export function FichaMaquina({
         onDuplicate={onDuplicate}
         onDelete={onDelete}
       />
+
+      {calcModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6"
+          onClick={() => setCalcModalOpen(false)}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-slate-300 bg-slate-50 p-4 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-950">
+                  {t("Calculadora de Custo Real:")} {machine.nome}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {t("Calcule tinta/toner + peças periódicas e aplique direto nesta ficha.")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCalcModalOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                aria-label="Fechar calculadora"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <CalculadoraCustoMaquina
+              boundMachine={machine}
+              saving={saving}
+              onApplyToMachine={(updated) => {
+                onChange(updated);
+                setCalcModalOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
