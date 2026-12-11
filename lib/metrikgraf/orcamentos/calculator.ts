@@ -284,6 +284,8 @@ export interface CalculatedItemResult {
   folhasBrutasTotal: number;
   valorVendaItemComTaxas: number;
   valorUnitarioFinal: number;
+  hasManualOverride?: boolean;
+  incluirNaProposta?: boolean;
 }
 
 export interface OverrideAuditEntry {
@@ -3450,43 +3452,61 @@ export function calcularOrcamentoCompleto(
     )
   );
 
+  // Quais itens entram na proposta/total do orçamento (padrão: todos marcados; fallback seguro para todos se nenhum estiver marcado)
+  const anyItemIncludedFlag = orcamento.itens.some((it) => it.incluirNaProposta !== false);
+  const itemIncludedFlags = orcamento.itens.map((it) =>
+    !anyItemIncludedFlag || it.incluirNaProposta !== false,
+  );
+  const includedCalcIndices = itensCalc
+    .map((_, idx) => idx)
+    .filter((idx) => itemIncludedFlags[idx]);
+
   const custoMaterialTotal = round(
-    itensCalc.reduce(
-      (s, it) =>
+    includedCalcIndices.reduce((s, idx) => {
+      const it = itensCalc[idx]!;
+      return (
         s +
         it.custoSubstratoTotal +
         it.custoImpressaoTotal +
         it.custoMetalonTotal +
-        it.custoInsumosAvulsosTotal,
-      0
-    ),
-    2
+        it.custoInsumosAvulsosTotal
+      );
+    }, 0),
+    2,
   );
   const custoMaquinaRkwTotal = round(
-    itensCalc.reduce((s, it) => s + it.custoMaquinaRkwTotal, 0),
-    2
+    includedCalcIndices.reduce((s, idx) => s + itensCalc[idx]!.custoMaquinaRkwTotal, 0),
+    2,
   );
   const custoAcabamentosTotal = round(
-    itensCalc.reduce((s, it) => s + it.custoAcabamentosTotal + it.custoMatrizesTotal, 0),
-    2
+    includedCalcIndices.reduce(
+      (s, idx) => s + itensCalc[idx]!.custoAcabamentosTotal + itensCalc[idx]!.custoMatrizesTotal,
+      0,
+    ),
+    2,
   );
   const custoInstalacaoTotal = round(
-    itensCalc.reduce((s, it) => s + it.custoInstalacaoTotal, 0),
-    2
+    includedCalcIndices.reduce((s, idx) => s + itensCalc[idx]!.custoInstalacaoTotal, 0),
+    2,
   );
   const custoMatrizesInsumosTotal = round(
-    itensCalc.reduce((s, it) => s + it.custoMatrizesTotal + it.custoInsumosAvulsosTotal, 0),
-    2
+    includedCalcIndices.reduce(
+      (s, idx) => s + itensCalc[idx]!.custoMatrizesTotal + itensCalc[idx]!.custoInsumosAvulsosTotal,
+      0,
+    ),
+    2,
   );
   const custoTotal = round(
     custoMaterialTotal + custoMaquinaRkwTotal + custoAcabamentosTotal + custoInstalacaoTotal,
-    2
+    2,
   );
 
+  const firstIncludedItem =
+    orcamento.itens[includedCalcIndices[0] ?? 0] ?? orcamento.itens[0];
   const margemEfetivaHierarchy: ConfigFinanceiraHierarquia = {
     ...hierarquiaBase,
-    margemTipoOrcamentoPct: orcamento.itens[0]?.margemTipoPct ?? null,
-    impostosTipoOrcamentoPct: orcamento.itens[0]?.impostosTipoPct ?? null,
+    margemTipoOrcamentoPct: firstIncludedItem?.margemTipoPct ?? null,
+    impostosTipoOrcamentoPct: firstIncludedItem?.impostosTipoPct ?? null,
   };
 
   const consolidado = calcularPrecoFinal({
@@ -3500,16 +3520,52 @@ export function calcularOrcamentoCompleto(
     parcelasCredito: orcamento.parcelasCredito,
   });
 
+  // Preço independente por item (com arredondamento GE4 e override manual individual)
+  const itemAutoPrices = itensCalc.map((it) =>
+    orcamento.arredondarPrecoGe4 ? Math.round(it.valorVendaItemComTaxas) : round(it.valorVendaItemComTaxas, 2),
+  );
+  const itemManualFlags = orcamento.itens.map(
+    (it) => it.valorManualOverride !== null && it.valorManualOverride !== undefined,
+  );
+  const itemTargetPrices = itensCalc.map((_, idx) =>
+    itemManualFlags[idx]
+      ? round(orcamento.itens[idx]!.valorManualOverride!, 2)
+      : itemAutoPrices[idx]!,
+  );
+  const anyIncludedItemManual = includedCalcIndices.some((idx) => itemManualFlags[idx]);
+
   const freteExtra = Math.max(0, Number(orcamento.freteValor ?? 0) || 0);
-  const hasTotalManualOverride =
-    orcamento.totalManualOverride !== null && orcamento.totalManualOverride !== undefined;
-  const valorBrutoCalc = round(consolidado.valorVendaFinalComTaxas + freteExtra, 2);
-  const valorCalculadoComTaxas = orcamento.arredondarPrecoGe4
-    ? Math.round(valorBrutoCalc)
-    : valorBrutoCalc;
-  const valorFinalComTaxas = hasTotalManualOverride
+  const hasLegacyQuoteOverride =
+    orcamento.totalManualOverride !== null &&
+    orcamento.totalManualOverride !== undefined &&
+    !anyIncludedItemManual;
+  const hasTotalManualOverride = hasLegacyQuoteOverride || anyIncludedItemManual;
+
+  const isSingleIncludedWithoutItemOverride =
+    includedCalcIndices.length === 1 && !anyIncludedItemManual;
+
+  const sumIncludedAuto = round(
+    includedCalcIndices.reduce((s, idx) => s + itemAutoPrices[idx]!, 0),
+    2,
+  );
+  const sumIncludedTarget = round(
+    includedCalcIndices.reduce((s, idx) => s + itemTargetPrices[idx]!, 0),
+    2,
+  );
+
+  const valorBrutoCalc = isSingleIncludedWithoutItemOverride
+    ? round(consolidado.valorVendaFinalComTaxas + freteExtra, 2)
+    : round(sumIncludedAuto + freteExtra, 2);
+  const valorCalculadoComTaxas =
+    isSingleIncludedWithoutItemOverride && orcamento.arredondarPrecoGe4
+      ? Math.round(valorBrutoCalc)
+      : valorBrutoCalc;
+
+  const valorFinalComTaxas = hasLegacyQuoteOverride
     ? round(orcamento.totalManualOverride!, 2)
-    : valorCalculadoComTaxas;
+    : isSingleIncludedWithoutItemOverride
+      ? valorCalculadoComTaxas
+      : round(sumIncludedTarget + freteExtra, 2);
 
   const deducoes =
     valorFinalComTaxas *
@@ -3545,14 +3601,21 @@ export function calcularOrcamentoCompleto(
   const valorEntrada = exigeEntrada ? round(valorFinalComTaxas * (pctEntrada / 100), 2) : 0;
   const valorSaldo = round(Math.max(0, valorFinalComTaxas - valorEntrada), 2);
 
-  const sumRawItems = itensCalc.reduce((s, it) => s + it.valorVendaItemComTaxas, 0);
-  const scaleFactor =
-    (hasTotalManualOverride || orcamento.arredondarPrecoGe4 || freteExtra > 0) && sumRawItems > 0
-      ? valorFinalComTaxas / sumRawItems
-      : 1;
+  const sumIncludedRaw = includedCalcIndices.reduce(
+    (s, idx) => s + itensCalc[idx]!.valorVendaItemComTaxas,
+    0,
+  );
+  const legacyScaleFactor =
+    hasLegacyQuoteOverride && sumIncludedRaw > 0 ? valorFinalComTaxas / sumIncludedRaw : 1;
 
-  const itensAjustados: CalculatedItemResult[] = itensCalc.map((it) => {
-    const val = round(it.valorVendaItemComTaxas * scaleFactor, 2);
+  const itensAjustados: CalculatedItemResult[] = itensCalc.map((it, idx) => {
+    const isIncluded = itemIncludedFlags[idx] ?? true;
+    const isManual = itemManualFlags[idx] ?? false;
+    const val = hasLegacyQuoteOverride && isIncluded
+      ? round(it.valorVendaItemComTaxas * legacyScaleFactor, 2)
+      : isSingleIncludedWithoutItemOverride && isIncluded
+        ? valorFinalComTaxas
+        : itemTargetPrices[idx]!;
     const f5Imp = round(val * (consolidado.impostosAplicadosPct / 100), 2);
     const f5Com = round(val * (consolidado.comissaoAplicadaPct / 100), 2);
     const f5CmVal = it.f5Resumo
@@ -3563,6 +3626,8 @@ export function calcularOrcamentoCompleto(
       ...it,
       valorVendaItemComTaxas: val,
       valorUnitarioFinal: round(val / Math.max(1, it.quantidade), 4),
+      hasManualOverride: isManual,
+      incluirNaProposta: isIncluded,
       f5Resumo: it.f5Resumo
         ? {
             ...it.f5Resumo,
@@ -3577,6 +3642,14 @@ export function calcularOrcamentoCompleto(
   const overridesDetectados: OverrideAuditEntry[] = [];
   orcamento.itens.forEach((item, iIdx) => {
     const calcItem = itensAjustados[iIdx];
+    if (itemManualFlags[iIdx]) {
+      overridesDetectados.push({
+        escopo: `Item ${iIdx + 1}`,
+        campo: "valorManualOverride",
+        valorAutomatico: (itemAutoPrices[iIdx] ?? 0).toFixed(2),
+        valorManual: (itemTargetPrices[iIdx] ?? 0).toFixed(2),
+      });
+    }
     item.planos.forEach((p, pIdx) => {
       const calcPlano = calcItem?.planos[pIdx];
       if (!calcPlano) return;
@@ -3635,7 +3708,7 @@ export function calcularOrcamentoCompleto(
       valorManual: String(orcamento.margemOverridePct),
     });
   }
-  if (hasTotalManualOverride) {
+  if (hasLegacyQuoteOverride) {
     overridesDetectados.push({
       escopo: "Fechamento",
       campo: "total_manual_override",

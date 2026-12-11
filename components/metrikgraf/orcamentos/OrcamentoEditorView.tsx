@@ -816,27 +816,54 @@ export function OrcamentoEditorView({
   const commitPrecoVenda = (raw: string) => {
     const val = parseLocaleNumber(raw);
     if (val === null || val < 0) return;
-    onChangeDraft({ ...draft, totalManualOverride: round(val, 2) });
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx ? { ...it, valorManualOverride: round(val, 2) } : it,
+    );
+    onChangeDraft({ ...draft, totalManualOverride: null, itens: nextItens });
   };
 
   const commitPrecoUnitario = (raw: string) => {
     const val = parseLocaleNumber(raw);
     if (val === null || val < 0) return;
     const qtd = Math.max(1, activeItem?.quantidade ?? 1);
-    onChangeDraft({ ...draft, totalManualOverride: calcularVendaPorUnitario(val, qtd) });
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx
+        ? { ...it, valorManualOverride: calcularVendaPorUnitario(val, qtd) }
+        : it,
+    );
+    onChangeDraft({ ...draft, totalManualOverride: null, itens: nextItens });
   };
 
   const commitMargemReal = (raw: string) => {
     const val = parseLocaleNumber(raw.replace("%", ""));
     if (val === null) return;
+    const itemCusto = activeItemCalc?.custoTotalItem ?? calc.custoTotal;
     const novaVenda = calcularVendaPorMargemReal({
-      custoProducaoTotal: calc.custoTotal,
+      custoProducaoTotal: itemCusto,
       margemRealDesejadaPct: val,
       impostosPct: calc.impostosAplicadosPct,
       comissaoPct: calc.comissaoAplicadaPct,
       taxaFinPct: calc.taxaPagamentoPct,
     });
-    onChangeDraft({ ...draft, totalManualOverride: novaVenda });
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx ? { ...it, valorManualOverride: novaVenda } : it,
+    );
+    onChangeDraft({ ...draft, totalManualOverride: null, itens: nextItens });
+  };
+
+  const handleToggleItemInProposta = (idx: number) => {
+    const currentIncluded = draft.itens.filter((it) => it.incluirNaProposta !== false).length;
+    const target = draft.itens[idx];
+    if (!target) return;
+    const currentlyChecked = target.incluirNaProposta !== false;
+    if (currentlyChecked && currentIncluded <= 1) {
+      toast.info("Mantenha pelo menos 1 item marcado para a proposta.");
+      return;
+    }
+    const nextItens = draft.itens.map((it, i) =>
+      i === idx ? { ...it, incluirNaProposta: !currentlyChecked } : it,
+    );
+    onChangeDraft({ ...draft, totalManualOverride: null, itens: nextItens });
   };
 
   const handleChangePlanoDim = (planoIdx: number, raw: string) => {
@@ -932,7 +959,28 @@ export function OrcamentoEditorView({
   if (!activeItem || !activePlano) return null;
 
   const qtyTotal = Math.max(1, activeItem.quantidade || 1);
-  const precoUnitarioAtual = calc.valorFinalComTaxas / qtyTotal;
+  const activeItemValorVenda = activeItemCalc?.valorVendaItemComTaxas ?? calc.valorFinalComTaxas;
+  const activeItemCustoTotal = activeItemCalc?.custoTotalItem ?? calc.custoTotal;
+  const activeItemHasManualOverride =
+    Boolean(activeItemCalc?.hasManualOverride) ||
+    (activeItem.valorManualOverride !== null && activeItem.valorManualOverride !== undefined) ||
+    (draft.totalManualOverride !== null && draft.totalManualOverride !== undefined);
+  const activeItemDeducoes =
+    activeItemValorVenda *
+    ((calc.impostosAplicadosPct + calc.comissaoAplicadaPct + calc.taxaPagamentoPct) / 100);
+  const activeItemMargemRealPct =
+    draft.itens.length <= 1
+      ? calc.margemRealSobreVendaPct
+      : activeItemValorVenda > 0
+        ? round(
+            ((activeItemValorVenda - activeItemCustoTotal - activeItemDeducoes) /
+              activeItemValorVenda) *
+              100,
+            2,
+          )
+        : 0;
+  const precoUnitarioAtual = activeItemValorVenda / qtyTotal;
+  const includedItemsCount = draft.itens.filter((it) => it.incluirNaProposta !== false).length;
   const f5Resumo = activeItemCalc?.f5Resumo;
   const cmSobreCfPct =
     f5Resumo && f5Resumo.cfAtingidoValor > 0
@@ -1337,46 +1385,98 @@ export function OrcamentoEditorView({
 
         {/* ABAS DE ITENS (01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
         <section className="rounded border border-slate-300 bg-[#f4f7fb] p-1.5 shadow-2xs">
-          <div className="mb-1 flex items-center gap-1 border-b border-slate-300 pb-1">
-            {draft.itens.map((it, idx) => (
-              <div
-                key={it.id}
-                className={`flex items-center gap-1 rounded-t border px-2 py-0.5 text-[11px] font-semibold ${
-                  idx === safeItemIdx
-                    ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
-                    : "border-slate-300 bg-slate-200/70 text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveItemIdx(idx);
-                    setActivePlanoIdx(0);
-                  }}
-                  className="no-press font-mono tabular-nums"
-                >
-                  {String(idx + 1).padStart(2, "0")}
-                </button>
-                {draft.itens.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveItem(idx)}
-                    className="text-slate-400 hover:text-rose-600"
-                    title="Remover item"
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-300 pb-1">
+            <div className="flex flex-wrap items-center gap-1">
+              {draft.itens.map((it, idx) => {
+                const itCalc = calc.itens[idx];
+                const isIncluded = it.incluirNaProposta !== false;
+                const itPreco = itCalc?.valorVendaItemComTaxas ?? 0;
+                return (
+                  <div
+                    key={it.id}
+                    className={`flex items-center gap-1.5 rounded-t border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                      idx === safeItemIdx
+                        ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
+                        : "border-slate-300 bg-slate-200/70 text-slate-600 hover:bg-slate-100"
+                    } ${!isIncluded ? "opacity-60" : ""}`}
                   >
-                    ×
-                  </button>
-                )}
+                    {draft.itens.length > 1 && (
+                      <input
+                        type="checkbox"
+                        checked={isIncluded}
+                        onChange={() => handleToggleItemInProposta(idx)}
+                        title={
+                          isIncluded
+                            ? "Item incluído na proposta / PDF (clique para retirar)"
+                            : "Item fora da proposta / PDF (clique para incluir)"
+                        }
+                        aria-label={`Incluir item ${idx + 1} na proposta`}
+                        className="h-3.5 w-3.5 cursor-pointer accent-sky-600"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveItemIdx(idx);
+                        setActivePlanoIdx(0);
+                      }}
+                      className="no-press flex items-center gap-1.5"
+                    >
+                      <span className="font-mono tabular-nums">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      {draft.itens.length > 1 && (
+                        <>
+                          <span
+                            className={`max-w-[140px] truncate font-medium ${
+                              !isIncluded ? "line-through text-slate-400" : "text-slate-700"
+                            }`}
+                          >
+                            {it.tituloServico || "Novo item"}
+                          </span>
+                          <span className="font-mono text-[10.5px] font-bold tabular-nums text-sky-800">
+                            R$ {formatNumberBR(itPreco, 2)}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                    {draft.itens.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        className="text-slate-400 hover:text-rose-600"
+                        title="Remover item"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleAddItem}
+                title="Adicionar novo item ao orçamento"
+                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {draft.itens.length > 1 && (
+              <div
+                className="flex items-center gap-2 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px]"
+                title="Soma dos itens marcados para emissão na proposta comercial e PDF"
+              >
+                <span className="font-semibold text-sky-900">
+                  Total Proposta ({includedItemsCount}/{draft.itens.length}{" "}
+                  {includedItemsCount === 1 ? "item" : "itens"}):
+                </span>
+                <span className="font-mono text-[12px] font-extrabold tabular-nums text-sky-950">
+                  R$ {formatNumberBR(calc.valorFinalComTaxas, 2)}
+                </span>
               </div>
-            ))}
-            <button
-              type="button"
-              onClick={handleAddItem}
-              title="Adicionar novo item ao orçamento"
-              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-sky-50 hover:text-sky-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-[155px_295px_1fr_115px]">
@@ -1737,14 +1837,23 @@ export function OrcamentoEditorView({
                     <div className="flex flex-col">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-blue-900">
-                          Preço de venda
+                          {draft.itens.length > 1
+                            ? `Venda Item ${String(safeItemIdx + 1).padStart(2, "0")}`
+                            : "Preço de venda"}
                         </span>
-                        {calc.hasTotalManualOverride && (
+                        {activeItemHasManualOverride && (
                           <button
                             type="button"
-                            onClick={() =>
-                              onChangeDraft({ ...draft, totalManualOverride: null })
-                            }
+                            onClick={() => {
+                              const nextItens = draft.itens.map((it, idx) =>
+                                idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                              );
+                              onChangeDraft({
+                                ...draft,
+                                totalManualOverride: null,
+                                itens: nextItens,
+                              });
+                            }}
                             className="text-[10.5px] font-semibold text-sky-700 underline"
                             title="Voltar para preço calculado automaticamente"
                           >
@@ -1753,11 +1862,15 @@ export function OrcamentoEditorView({
                         )}
                       </div>
                       <SafeTextInput
-                        value={formatNumberBR(calc.valorFinalComTaxas, 2)}
+                        value={formatNumberBR(activeItemValorVenda, 2)}
                         align="right"
-                        title="Preço de venda total (editável)"
+                        title={
+                          draft.itens.length > 1
+                            ? `Preço de venda do Item ${String(safeItemIdx + 1).padStart(2, "0")} (editável)`
+                            : "Preço de venda total (editável)"
+                        }
                         className={`h-8 w-full rounded-sm border px-1.5 font-mono text-[15px] font-bold tabular-nums outline-none focus:border-sky-600 focus:bg-amber-50 ${
-                          calc.hasTotalManualOverride
+                          activeItemHasManualOverride
                             ? "border-amber-500 bg-amber-50 text-amber-950"
                             : "border-slate-400 bg-white text-slate-950"
                         }`}
@@ -1772,7 +1885,7 @@ export function OrcamentoEditorView({
                       <SafeTextInput
                         value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                         align="right"
-                        title="Preço unitário (3 casas decimais — editável)"
+                        title="Preço unitário do item (3 casas decimais — editável)"
                         className="h-7 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[13px] font-bold tabular-nums text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
                         onCommit={commitPrecoUnitario}
                       />
@@ -1785,20 +1898,24 @@ export function OrcamentoEditorView({
                     <input
                       type="checkbox"
                       checked={draft.arredondarPrecoGe4 ?? true}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextItens = draft.itens.map((it, idx) =>
+                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                        );
                         onChangeDraft({
                           ...draft,
                           arredondarPrecoGe4: e.target.checked,
                           totalManualOverride: null,
-                        })
-                      }
+                          itens: nextItens,
+                        });
+                      }}
                       className="h-3.5 w-3.5 accent-orange-600"
                     />
                     Arredondar preço
                   </span>
                   {podeVerCustos && (
                     <span className="font-mono text-[11px] tabular-nums text-slate-600">
-                      C: {formatNumberBR(calc.custoTotal, 2)}
+                      C: {formatNumberBR(activeItemCustoTotal, 2)}
                     </span>
                   )}
                 </label>
@@ -1972,10 +2089,14 @@ export function OrcamentoEditorView({
                           className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] font-bold text-blue-900 outline-none focus:bg-amber-50"
                           onCommit={(raw) => {
                             const n = parseLocaleNumber(raw.replace("%", ""));
+                            const nextItens = draft.itens.map((it, idx) =>
+                              idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                            );
                             onChangeDraft({
                               ...draft,
                               margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
                               totalManualOverride: null,
+                              itens: nextItens,
                             });
                           }}
                         />
@@ -2031,7 +2152,7 @@ export function OrcamentoEditorView({
                       </td>
                       <td className="border-b border-r border-slate-200 bg-sky-50/70 p-0">
                         <SafeTextInput
-                          value={`${formatNumberBR(calc.margemRealSobreVendaPct, 2)} %`}
+                          value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
                           align="right"
                           className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] font-bold text-slate-900 outline-none focus:bg-amber-50"
                           onCommit={commitMargemReal}

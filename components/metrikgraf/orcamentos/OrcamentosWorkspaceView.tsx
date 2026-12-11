@@ -682,8 +682,19 @@ export function OrcamentosWorkspaceView({
       exigeEntrada:
         pdfPreviewTarget.condicaoPagamento === "sinal_50_50" ||
         pdfPreviewTarget.condicaoPagamento === "entrada_personalizada",
-      valorEntrada: 0,
-      valorSaldo: pdfPreviewTarget.valorTotalCalculado ?? 0,
+      valorEntrada:
+        pdfPreviewTarget.condicaoPagamento === "sinal_50_50"
+          ? Math.round((pdfPreviewTarget.valorTotalCalculado ?? 0) * 50) / 100
+          : pdfPreviewTarget.condicaoPagamento === "entrada_personalizada"
+            ? Math.round(
+                (pdfPreviewTarget.valorTotalCalculado ?? 0) *
+                  Math.max(0, Math.min(100, pdfPreviewTarget.entradaPct ?? 0)),
+              ) / 100
+            : 0,
+      valorSaldo:
+        pdfPreviewTarget.condicaoPagamento === "sinal_50_50"
+          ? Math.round((pdfPreviewTarget.valorTotalCalculado ?? 0) * 50) / 100
+          : (pdfPreviewTarget.valorTotalCalculado ?? 0),
       lucroLiquidoReal: 0,
       margemRealSobreVendaPct: 0,
       semaforoMargem: pdfPreviewTarget.semaforoMargem ?? "indigo_saudavel",
@@ -750,6 +761,7 @@ export function OrcamentosWorkspaceView({
 
       {pdfPreviewTarget && pdfCalculated && (
         <OrcamentoPdfA4Modal
+          key={pdfPreviewTarget.id}
           open={Boolean(pdfPreviewTarget)}
           onClose={() => {
             setPdfPreviewTarget(null);
@@ -759,6 +771,25 @@ export function OrcamentosWorkspaceView({
           calculado={pdfCalculated}
           empresa={tenantEmpresa}
           configFinanceira={configFinanceira}
+          onSyncSelectedItems={
+            activeDraft && pdfPreviewTarget.id === activeDraft.id
+              ? (selectedIds) => {
+                  const idSet = new Set(selectedIds);
+                  setActiveDraft((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          totalManualOverride: null,
+                          itens: prev.itens.map((it) => ({
+                            ...it,
+                            incluirNaProposta: idSet.has(it.id),
+                          })),
+                        }
+                      : prev,
+                  );
+                }
+              : undefined
+          }
         />
       )}
 

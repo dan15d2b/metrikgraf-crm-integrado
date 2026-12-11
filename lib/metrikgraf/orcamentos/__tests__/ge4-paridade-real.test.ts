@@ -947,4 +947,52 @@ describe("Paridade 1:1 GE4 — Gabarito Real ContCorte & 20 Cenários", () => {
     expect(f5MpWire?.precoUnitario).toBe(0.05);
     expect(f5MpWire?.custoTotal).toBe(17);
   });
+
+  it("24. Multi-itens: preço e override independentes por item, soma exata no total e filtro incluirNaProposta", () => {
+    const base = makeCartaoDraft();
+    const item1 = {
+      ...base.itens[0]!,
+      id: "item-01",
+      tituloServico: "Etiqueta Adesiva",
+      quantidade: 100,
+      valorManualOverride: 120,
+      incluirNaProposta: true,
+    };
+    const item2 = {
+      ...base.itens[0]!,
+      id: "item-02",
+      tituloServico: "Adesivo com Manta Magnética",
+      quantidade: 2,
+      valorManualOverride: 170,
+      incluirNaProposta: true,
+    };
+
+    // Ambos marcados na proposta: soma exata 120 + 170 = 290 (sem esmagar item 1!)
+    const resAmbos = calcularOrcamentoCompleto(
+      { ...base, totalManualOverride: null, itens: [item1, item2] },
+      catalog,
+      CONFIG_FIN_CONTCORTE,
+    );
+    expect(resAmbos.itens[0]!.valorVendaItemComTaxas).toBe(120);
+    expect(resAmbos.itens[0]!.valorUnitarioFinal).toBe(1.2);
+    expect(resAmbos.itens[1]!.valorVendaItemComTaxas).toBe(170);
+    expect(resAmbos.itens[1]!.valorUnitarioFinal).toBe(85);
+    expect(resAmbos.valorFinalComTaxas).toBe(290);
+
+    // Somente Item 2 incluído na proposta: total = 170, mas Item 1 continua calculado em calc.itens[0]
+    const resSoItem2 = calcularOrcamentoCompleto(
+      {
+        ...base,
+        totalManualOverride: null,
+        itens: [{ ...item1, incluirNaProposta: false }, item2],
+      },
+      catalog,
+      CONFIG_FIN_CONTCORTE,
+    );
+    expect(resSoItem2.itens[0]!.valorVendaItemComTaxas).toBe(120);
+    expect(resSoItem2.itens[0]!.incluirNaProposta).toBe(false);
+    expect(resSoItem2.itens[1]!.valorVendaItemComTaxas).toBe(170);
+    expect(resSoItem2.itens[1]!.incluirNaProposta).toBe(true);
+    expect(resSoItem2.valorFinalComTaxas).toBe(170);
+  });
 });

@@ -81,6 +81,8 @@ const EXACT_SENSITIVE_KEYS = new Set([
   "totalManualOverride",
   "total_manual_override",
   "hasTotalManualOverride",
+  "valorManualOverride",
+  "hasManualOverride",
   "tabela_cliques",
   "tabela_cliques_json",
   "rkwRows",

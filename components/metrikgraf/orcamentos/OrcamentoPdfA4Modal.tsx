@@ -24,6 +24,7 @@ interface OrcamentoPdfA4ModalProps {
   calculado: CalculatedOrcamentoResult;
   empresa: TenantEmpresaInfo;
   configFinanceira?: ConfigFinanceiraCompleta;
+  onSyncSelectedItems?: (selectedIds: string[]) => void;
 }
 
 export function OrcamentoPdfA4Modal({
@@ -33,6 +34,7 @@ export function OrcamentoPdfA4Modal({
   calculado,
   empresa,
   configFinanceira,
+  onSyncSelectedItems,
 }: OrcamentoPdfA4ModalProps) {
   const t = useT();
   const locale = useTagDeIdioma();
@@ -47,6 +49,75 @@ export function OrcamentoPdfA4Modal({
   const [selectedModeloId, setSelectedModeloId] = useState<string>(
     orcConfig.modelo_proposta_padrao_id || modelosProposta[0]?.id || "proposta-1",
   );
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() => {
+    const pre = orcamento.itens
+      .filter((it) => it.incluirNaProposta !== false)
+      .map((it) => it.id);
+    return pre.length > 0 ? pre : orcamento.itens.map((it) => it.id);
+  });
+
+  const validSelectedIds = useMemo(() => {
+    const allIds = new Set(orcamento.itens.map((it) => it.id));
+    const filtered = selectedItemIds.filter((id) => allIds.has(id));
+    if (filtered.length > 0) return filtered;
+    const defaults = orcamento.itens
+      .filter((it) => it.incluirNaProposta !== false)
+      .map((it) => it.id);
+    return defaults.length > 0 ? defaults : orcamento.itens.map((it) => it.id);
+  }, [orcamento.itens, selectedItemIds]);
+
+  const selectedEntries = useMemo(
+    () =>
+      orcamento.itens
+        .map((item, idx) => ({ item, calcItem: calculado.itens[idx] }))
+        .filter(({ item }) => validSelectedIds.includes(item.id)),
+    [orcamento.itens, calculado.itens, validSelectedIds],
+  );
+
+  const freteExtra = Math.max(0, Number(orcamento.freteValor ?? 0) || 0);
+  const totalSelecionado = useMemo(() => {
+    const somaItens = selectedEntries.reduce(
+      (sum, entry) => sum + (entry.calcItem?.valorVendaItemComTaxas ?? 0),
+      0,
+    );
+    const total = Math.round((somaItens + freteExtra) * 100) / 100;
+    return total > 0 || selectedEntries.length > 0 ? total : calculado.valorFinalComTaxas;
+  }, [selectedEntries, freteExtra, calculado.valorFinalComTaxas]);
+
+  const numParcelasEfetivo =
+    orcamento.formaPagamento === "CartaoCredito"
+      ? Math.max(1, Math.min(12, orcamento.parcelasCredito))
+      : 1;
+  const valorParcelaSelecionado =
+    Math.round((totalSelecionado / numParcelasEfetivo) * 100) / 100;
+  const pctEntradaEfetivo =
+    orcamento.condicaoPagamento === "sinal_50_50"
+      ? 50
+      : orcamento.condicaoPagamento === "entrada_personalizada"
+        ? Math.max(0, Math.min(100, orcamento.entradaPct ?? 0))
+        : 0;
+  const exigeEntradaSelecionado = pctEntradaEfetivo > 0;
+  const valorEntradaSelecionado = exigeEntradaSelecionado
+    ? Math.round(totalSelecionado * pctEntradaEfetivo) / 100
+    : 0;
+  const valorSaldoSelecionado =
+    Math.round(Math.max(0, totalSelecionado - valorEntradaSelecionado) * 100) / 100;
+
+  const handleToggleItemSelection = (itemId: string) => {
+    const exists = validSelectedIds.includes(itemId);
+    if (exists && validSelectedIds.length <= 1) return;
+    const next = exists
+      ? validSelectedIds.filter((id) => id !== itemId)
+      : [...validSelectedIds, itemId];
+    setSelectedItemIds(next);
+    onSyncSelectedItems?.(next);
+  };
+
+  const handleSelectAllItems = () => {
+    const all = orcamento.itens.map((it) => it.id);
+    setSelectedItemIds(all);
+    onSyncSelectedItems?.(all);
+  };
 
   const modeloAtivo = useMemo(
     () => modelosProposta.find((m) => m.id === selectedModeloId) ?? modelosProposta[0] ?? null,
@@ -82,7 +153,13 @@ export function OrcamentoPdfA4Modal({
     };
   }, [configFinanceira?.empresa_grafica_json, empresa]);
 
-  const prazoDiasPrincipal = orcamento.itens[0]?.prazoDiasUteis ?? 3;
+  const prazoDiasPrincipal =
+    selectedEntries.reduce(
+      (maxDias, e) => Math.max(maxDias, e.item.prazoDiasUteis ?? 0),
+      0,
+    ) ||
+    orcamento.itens[0]?.prazoDiasUteis ||
+    3;
   const templateVars = {
     validadeDias: orcamento.validadeDias,
     contatoNome: orcamento.cliente.solicitanteNome || orcamento.cliente.nomeRazao,
@@ -179,6 +256,57 @@ export function OrcamentoPdfA4Modal({
             </button>
           </div>
         </div>
+
+        {orcamento.itens.length > 1 && (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b px-5 py-2.5 text-xs print:hidden"
+            style={{
+              borderColor: "var(--crm-border)",
+              backgroundColor: "var(--crm-surface-muted)",
+            }}
+          >
+            <span className="font-bold uppercase tracking-wider text-[10.5px]" style={{ color: "var(--crm-text-subtle)" }}>
+              {t("Itens na Proposta")} ({validSelectedIds.length}/{orcamento.itens.length}):
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {orcamento.itens.map((it, idx) => {
+                const checked = validSelectedIds.includes(it.id);
+                const valItem = calculado.itens[idx]?.valorVendaItemComTaxas ?? 0;
+                return (
+                  <label
+                    key={it.id}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      checked
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-950"
+                        : "border-slate-300 bg-white/70 text-slate-500 hover:bg-white"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => handleToggleItemSelection(it.id)}
+                      className="h-3.5 w-3.5 accent-indigo-600"
+                    />
+                    <span className="font-mono">{String(idx + 1).padStart(2, "0")}</span>
+                    <span className="max-w-[160px] truncate">{it.tituloServico}</span>
+                    <span className="font-mono font-bold text-indigo-700">
+                      {formatBRL(valItem)}
+                    </span>
+                  </label>
+                );
+              })}
+              {validSelectedIds.length < orcamento.itens.length && (
+                <button
+                  type="button"
+                  onClick={handleSelectAllItems}
+                  className="rounded-lg border border-indigo-300 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                >
+                  {t("Selecionar todos")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="overflow-y-auto bg-slate-200/70 p-4 sm:p-6 print:overflow-visible print:bg-white print:p-0">
           <div className="metrik-a4-print-root mx-auto min-h-[270mm] w-full max-w-[210mm] rounded-lg bg-white p-8 text-slate-900 shadow-md print:max-w-none print:rounded-none print:p-0 print:shadow-none">
@@ -297,8 +425,7 @@ export function OrcamentoPdfA4Modal({
                   </tr>
                 </thead>
                 <tbody>
-                  {orcamento.itens.map((item, idx) => {
-                    const calcItem = calculado.itens[idx];
+                  {selectedEntries.map(({ item, calcItem }, idx) => {
                     const acabsChecked = item.acabamentos.filter((a) => a.checked);
 
                     return (
@@ -372,11 +499,11 @@ export function OrcamentoPdfA4Modal({
                   <strong>{orcamento.condicaoPagamentoTexto}</strong>
                   {orcamento.formaPagamento === "CartaoCredito" &&
                     orcamento.parcelasCredito > 1 &&
-                    ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(calculado.valorParcela)})`}
+                    ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
                 </div>
               </div>
               <div className="font-mono text-2xl font-extrabold tabular-nums text-indigo-800">
-                {formatBRL(calculado.valorFinalComTaxas)}
+                {formatBRL(totalSelecionado)}
               </div>
             </div>
 
@@ -388,15 +515,15 @@ export function OrcamentoPdfA4Modal({
                 <p>
                   • <strong>{t("Forma / Condição:")}</strong> {orcamento.condicaoPagamentoTexto}
                 </p>
-                {calculado.exigeEntrada ? (
+                {exigeEntradaSelecionado ? (
                   <>
                     <p>
                       • <strong>{t("Sinal / Entrada na Aprovação:")}</strong>{" "}
-                      <span className="font-mono font-bold">{formatBRL(calculado.valorEntrada)}</span>
+                      <span className="font-mono font-bold">{formatBRL(valorEntradaSelecionado)}</span>
                     </p>
                     <p>
                       • <strong>{t("Saldo na Entrega / Retirada:")}</strong>{" "}
-                      <span className="font-mono font-bold">{formatBRL(calculado.valorSaldo)}</span>
+                      <span className="font-mono font-bold">{formatBRL(valorSaldoSelecionado)}</span>
                     </p>
                   </>
                 ) : orcamento.condicaoPagamento === "faturado" ? (
@@ -408,12 +535,12 @@ export function OrcamentoPdfA4Modal({
                   orcamento.parcelasCredito > 1 ? (
                   <p>
                     • <strong>{t("Parcelamento:")}</strong> {orcamento.parcelasCredito}× {t("de")}{" "}
-                    <span className="font-mono font-bold">{formatBRL(calculado.valorParcela)}</span> {t("no Cartão de Crédito.")}
+                    <span className="font-mono font-bold">{formatBRL(valorParcelaSelecionado)}</span> {t("no Cartão de Crédito.")}
                   </p>
                 ) : (
                   <p>
                     • <strong>{t("Pagamento Integral:")}</strong>{" "}
-                    <span className="font-mono font-bold">{formatBRL(calculado.valorFinalComTaxas)}</span> ({t("À Vista")}).
+                    <span className="font-mono font-bold">{formatBRL(totalSelecionado)}</span> ({t("À Vista")}).
                   </p>
                 )}
               </div>
@@ -428,7 +555,7 @@ export function OrcamentoPdfA4Modal({
                   <>
                     <p>
                       •{" "}
-                      {calculado.exigeEntrada
+                      {exigeEntradaSelecionado
                         ? t("Início da produção condicionado à aprovação final da arte e confirmação do pagamento da entrada/sinal.")
                         : t("Início da produção condicionado à aprovação final da arte.")}
                     </p>

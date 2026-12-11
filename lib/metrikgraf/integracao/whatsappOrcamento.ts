@@ -73,7 +73,12 @@ function buildCustomerSafeWhatsAppMessage(
   const fallbackItens = Array.isArray(payloadJson.itens)
     ? (payloadJson.itens as Array<Record<string, unknown>>)
     : [];
-  const items = itensRows.length > 0 ? itensRows : fallbackItens;
+  const allItems = itensRows.length > 0 ? itensRows : fallbackItens;
+  const includedItems = allItems.filter((it) => {
+    const dados = parseJsonObj(it.dados_json ?? it);
+    return dados.incluirNaProposta !== false;
+  });
+  const items = includedItems.length > 0 ? includedItems : allItems;
 
   const linhasItens = items.map((it, idx) => {
     const dados = parseJsonObj(it.dados_json ?? it);
@@ -190,7 +195,12 @@ async function buildOrcamentoPdfInput(
   const fallbackItens = Array.isArray(payloadJson.itens)
     ? (payloadJson.itens as Array<Record<string, unknown>>)
     : [];
-  const rawItems = itensRows.length > 0 ? itensRows : fallbackItens;
+  const allRawItems = itensRows.length > 0 ? itensRows : fallbackItens;
+  const includedRawItems = allRawItems.filter((it) => {
+    const dados = parseJsonObj(it.dados_json ?? it);
+    return dados.incluirNaProposta !== false;
+  });
+  const rawItems = includedRawItems.length > 0 ? includedRawItems : allRawItems;
 
   const itens: OrcamentoPdfItemInfo[] = rawItems.map((it, idx) => {
     const dados = parseJsonObj(it.dados_json ?? it);

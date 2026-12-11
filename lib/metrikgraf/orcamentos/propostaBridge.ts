@@ -106,12 +106,17 @@ export async function gerarOuAtualizarPropostaDoOrcamento(
   }
 
   const payloadJson = parseJsonObj(orcRow.payload_json);
-  const rawItems: Array<Record<string, unknown>> =
+  const allRawItems: Array<Record<string, unknown>> =
     Array.isArray(itensRows) && itensRows.length > 0
       ? (itensRows as Array<Record<string, unknown>>)
       : Array.isArray(payloadJson.itens)
         ? (payloadJson.itens as Array<Record<string, unknown>>)
         : [];
+  const filteredRawItems = allRawItems.filter((it) => {
+    const dados = parseJsonObj(it.dados_json ?? it);
+    return dados.incluirNaProposta !== false;
+  });
+  const rawItems = filteredRawItems.length > 0 ? filteredRawItems : allRawItems;
 
   const { contactId, created: createdContact } = await resolveOrCreateContactForOrcamento(
     supabase,
