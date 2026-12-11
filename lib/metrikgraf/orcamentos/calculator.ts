@@ -2173,6 +2173,24 @@ function calcularAcabamentoAutomatico(
     const unCusto = String(pJson.ge4_uncusto ?? ge4Real?.uncusto ?? "h");
     const isTerc = Boolean(pJson.ge4_terc ?? ge4Real?.terc ?? false);
 
+    const calcAuto = Array.isArray(pJson.ge4_calcauto)
+      ? (pJson.ge4_calcauto as unknown[]).map(Boolean)
+      : (ge4Real?.calcauto ?? []);
+    const hasExplicitCem =
+      ac.cem1 !== undefined ||
+      ac.cem2 !== undefined ||
+      ac.cem3 !== undefined ||
+      ac.dificuldade !== undefined && ac.dificuldade !== null;
+    const cem1Val = hasExplicitCem
+      ? ((ac.cem1 ? 1 : 0) || (ac.dificuldade === "facil" ? 1 : 0))
+      : (calcAuto[0] ? 1 : 0);
+    const cem2Val = hasExplicitCem
+      ? ((ac.cem2 ? 1 : 0) || (ac.dificuldade === "media" ? 1 : 0))
+      : (calcAuto[1] ? 1 : 0);
+    const cem3Val = hasExplicitCem
+      ? ((ac.cem3 ? 1 : 0) || (ac.dificuldade === "dificil" ? 1 : 0))
+      : (calcAuto[2] ? 1 : 0);
+
     const evalRes = avaliarFormulaGe4(
       formulaStr,
       {
@@ -2200,9 +2218,9 @@ function calcularAcabamentoAutomatico(
         PAR2: par2,
         PAR3: par3,
         PAR4: par4,
-        CEM1: (ac.cem1 ? 1 : 0) || (ac.dificuldade === "facil" ? 1 : 0),
-        CEM2: (ac.cem2 ? 1 : 0) || (ac.dificuldade === "media" ? 1 : 0),
-        CEM3: (ac.cem3 ? 1 : 0) || (ac.dificuldade === "dificil" ? 1 : 0),
+        CEM1: cem1Val,
+        CEM2: cem2Val,
+        CEM3: cem3Val,
         custoHoraRkw: isTerc && rkwMaqHora === 0 ? 0 : rkwEff,
         precoMaterialPadrao: precoMat1,
         precoMaterial2Padrao: precoMat2,
@@ -2215,8 +2233,13 @@ function calcularAcabamentoAutomatico(
     const horasArred = round(evalRes.horas, 2);
     const custoHoraArred = evalRes.horas > 0 ? round(horasArred * (isTerc && rkwMaqHora === 0 ? 0 : rkwEff), 2) : 0;
     const qtdMat1 = round(evalRes.quantidadeMaterial, 2);
+    const prMat1Script = evalRes.variaveis?.PRMAT1;
+    const precoMat1Efetivo =
+      typeof prMat1Script === "number" && Number.isFinite(prMat1Script) && prMat1Script > 0
+        ? prMat1Script
+        : precoMat1;
     const custoMatTotal = round(
-      (qtdMat1 > 0 ? qtdMat1 * precoMat1 : 0) + (evalRes.custoMaterial2 ?? 0),
+      (qtdMat1 > 0 ? qtdMat1 * precoMat1Efetivo : 0) + (evalRes.custoMaterial2 ?? 0),
       2
     );
     const custoTotalFinal = round(custoHoraArred + custoMatTotal + evalRes.custoDireto, 2);
@@ -2243,9 +2266,9 @@ function calcularAcabamentoAutomatico(
       horasAplicadas: horasArred,
       custoHoraRkwAplicado: isTerc && rkwMaqHora === 0 ? 0 : rkwEff,
       quantidadeMaterial: qtdMat1,
-      precoMaterialUnitario: precoMat1,
+      precoMaterialUnitario: round(precoMat1Efetivo, 4),
       materialNome: mat1Meta?.nome ?? (qtdMat1 > 0 ? `Insumo (${ac.nome})` : null),
-      materialUnidade: mat1Meta?.un ?? (qtdMat1 > 0 ? "mt2" : null),
+      materialUnidade: mat1Meta?.un ?? (qtdMat1 > 0 ? "un" : null),
       custoDireto: evalRes.custoDireto,
       tipoF5: isTerc || (custoHoraArred === 0 && evalRes.custoDireto > 0) ? "3os" : "Prod",
       avisoOperador: evalRes.avisoOperador ?? null,

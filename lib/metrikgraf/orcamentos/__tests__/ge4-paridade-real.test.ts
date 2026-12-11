@@ -857,4 +857,94 @@ describe("Paridade 1:1 GE4 — Gabarito Real ContCorte & 20 Cenários", () => {
     expect(resA3Pb.itens[0]!.planos[0]!.clickFaixaLabel).toBe("A3");
     expect(resA3Pb.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(0.4);
   });
+
+  it("23. Wire-o (todos os tamanhos): calcula anéis × R$ 0,05/anel + mão de obra e exibe linha MP no F5-Cálculos", () => {
+    const wire38Finish: FinishRecord = {
+      id: "fin-wire38",
+      preset_origem_codigo: "GE-119-AWIRE38",
+      maquina_id: null,
+      nome: "Aplicar Wire-o 3/8",
+      categoria: "acabamento",
+      unidade_calculo: "unidade",
+      custo_insumo_unitario: 0.05,
+      custo_hora_rkw: 35.45,
+      tempo_setup_min: 10,
+      velocidade_hora: 200,
+      exige_operador: false,
+      quebra_variavel_pct: 0,
+      parametros_json: {
+        ge4_num: "119",
+        ge4_sigla: "AWIRE38",
+        ge4_tbvals: [10, 200, 350.19, 45000, 5, 15, 0.88],
+        ge4_parsdesc: ["Lado Wire-o (cm)", "Qt. Anéis por Un.", "Custo por Anel (R$)"],
+        ge4_parspd: ["", "", "0.05"],
+        ge4_matscod: ["0105"],
+        ge4_mats_info: { "0105": { cod: "WIREO", nome: "Wire-o (Anel)", un: "un", preco: 0.05 } },
+        ge4_calcauto: [true],
+        ge4_script:
+          "ACERTO=VTB[1]/60\nPROD=VTB[2]\n\nESP=VTB[7]\nSE ESP<=0 ENTAO ESP=0.88\nSE PAR1>0 ENTAO LADO=PAR1 SENAO LADO=L2/10\nSE PAR2>0 ENTAO QTANEIS=PAR2 SENAO QTANEIS=UPROUND(LADO/ESP)\n\nSE PAR3>0 ENTAO PRANEL=PAR3 SENAO PRANEL=PRMAT1\nSE PRANEL<=0 ENTAO PRANEL=0.05\nACRES=1\nSE CEM2=T ENTAO ACRES=1+(VTB[5]/100)\nSE CEM3=T ENTAO ACRES=1+(VTB[6]/100)\n\nPRMAT1=PRANEL*ACRES\nMAT1=QT*QTANEIS\n\nRESULT=ACERTO+(QT/PROD)",
+      },
+      ativo: true,
+    };
+
+    const base = makeCartaoDraft();
+    const p0 = base.itens[0]!.planos[0]!;
+    const draftWire = {
+      ...base,
+      itens: [
+        {
+          ...base.itens[0]!,
+          quantidade: 10,
+          planos: [
+            {
+              ...p0,
+              larguraCm: 21,
+              alturaCm: 29.7,
+              paginasOuVias: 1,
+              ehPaginado: false,
+            },
+          ],
+          acabamentos: [
+            {
+              id: "ac-wire-38",
+              acabamentoCodigo: "GE-119-AWIRE38",
+              nome: "Aplicar Wire-o 3/8",
+              categoria: "acabamento",
+              unidadeCalculo: "unidade",
+              checked: true,
+              custoInsumoAuto: 0.05,
+              custoHoraRkwAuto: 35.45,
+              tempoSetupMinAuto: 10,
+              velocidadeHoraAuto: 200,
+              exigeOperador: false,
+              tempoSetupMinOverride: null,
+              velocidadeHoraOverride: null,
+              custoManualOverride: null,
+              fornecedorObs: "",
+            },
+          ],
+        },
+      ],
+    };
+
+    const res = calcularOrcamentoCompleto(
+      draftWire,
+      { ...catalog, finishes: [...catalog.finishes, wire38Finish] },
+      CONFIG_FIN_CONTCORTE
+    );
+
+    const ac = res.itens[0]!.acabamentos[0]!;
+    // 10 cadernos A4 (altura 29,7cm / 0,88 passo 3:1 = ceil 34 anéis/un => 340 anéis × R$ 0,05 = R$ 17,00)
+    // Mão de obra: 10/60 + 10/200 = 0,2167h -> 0,22h × R$ 35,45 = R$ 7,80
+    expect(ac.quantidadeMaterial).toBe(340);
+    expect(ac.precoMaterialUnitario).toBe(0.05);
+    expect(ac.custoMaterial).toBe(17);
+    expect(ac.custoMaquina).toBe(7.8);
+    expect(ac.custoAplicado).toBe(24.8);
+    const f5MpWire = res.itens[0]!.f5Linhas?.find((l) => l.tipo === "MP" && l.descricao.includes("Wire-o"));
+    expect(f5MpWire).toBeDefined();
+    expect(f5MpWire?.quantidade).toBe(340);
+    expect(f5MpWire?.precoUnitario).toBe(0.05);
+    expect(f5MpWire?.custoTotal).toBe(17);
+  });
 });
