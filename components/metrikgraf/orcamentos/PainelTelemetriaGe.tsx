@@ -89,7 +89,7 @@ export function PainelTelemetriaGe({
 
   return (
     <div className="rounded-xl border border-[var(--crm-border)] bg-[var(--crm-surface)] overflow-hidden">
-      {/* Barra superior compacta com atalhos */}
+      {/* Barra superior compacta */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--crm-border)] bg-[var(--crm-surface-muted)]/60 px-3.5 py-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-[var(--crm-text)]">
@@ -97,20 +97,6 @@ export function PainelTelemetriaGe({
           </span>
           <span className="rounded bg-[var(--crm-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--crm-accent)]">
             {cores === "sem_impressao" || cores === "0x0" ? "Sem Impressão" : `${cores} • ${densidadeLabelGe(densidade)}`}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[var(--crm-text-muted)]">
-          <span className="rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 py-0.5">
-            F2 Gravar
-          </span>
-          <span className="rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 py-0.5">
-            F5 Cálculos
-          </span>
-          <span className="rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 py-0.5">
-            F7 Acabamentos
-          </span>
-          <span className="rounded border border-[var(--crm-border)] bg-[var(--crm-surface)] px-1.5 py-0.5">
-            F8 Outros Mat.
           </span>
         </div>
       </div>

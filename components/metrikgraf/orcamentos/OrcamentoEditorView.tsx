@@ -761,15 +761,53 @@ export function OrcamentoEditorView({
     return byTax?.id ?? condicoesPagamento[0]?.id ?? "pix";
   }, [calc.taxaPagamentoPct, condicoesPagamento, draft.condicaoPagamentoId]);
 
+  const buildPagtoTexto = (
+    baseNome: string,
+    modoEntrada: "sinal_50_50" | "a_vista" | "faturado",
+  ) => {
+    const limpo = baseNome.replace(/\s*—\s*(50% entrada.*|100% integral|Faturado.*)$/i, "").trim();
+    if (modoEntrada === "sinal_50_50") return `${limpo} — 50% entrada + 50% na entrega`;
+    if (modoEntrada === "faturado") return `${limpo} — Faturado (sem entrada)`;
+    return `${limpo} — 100% integral`;
+  };
+
+  const activeEntradaModo: "sinal_50_50" | "a_vista" | "faturado" =
+    draft.condicaoPagamento === "sinal_50_50" || draft.entradaPct === 50
+      ? "sinal_50_50"
+      : draft.condicaoPagamento === "faturado"
+        ? "faturado"
+        : "a_vista";
+
+  const handleChangeEntradaModo = (modo: "sinal_50_50" | "a_vista" | "faturado") => {
+    const cond = condicoesPagamento.find((c) => c.id === activeCondicaoId);
+    const baseNome = cond?.nome || draft.condicaoPagamentoTexto || "À vista / PIX";
+    onChangeDraft({
+      ...draft,
+      condicaoPagamento: modo,
+      entradaPct: modo === "sinal_50_50" ? 50 : modo === "faturado" ? 0 : 100,
+      condicaoPagamentoTexto: buildPagtoTexto(baseNome, modo),
+    });
+  };
+
   const handleChangePagto = (condId: string) => {
     const cond = condicoesPagamento.find((c) => c.id === condId);
     if (!cond) return;
+    const forma = mapCondicaoToForma(cond.forma_pagamento);
+    const isBoletoFaturado =
+      forma === "BoletoPJ" || /boleto|faturad/i.test(cond.nome);
+    const nextModo: "sinal_50_50" | "a_vista" | "faturado" = isBoletoFaturado
+      ? "faturado"
+      : activeEntradaModo === "faturado"
+        ? "a_vista"
+        : activeEntradaModo;
     onChangeDraft({
       ...draft,
       condicaoPagamentoId: cond.id,
-      formaPagamento: mapCondicaoToForma(cond.forma_pagamento),
+      formaPagamento: forma,
       parcelasCredito: Math.max(1, cond.parcelas || 1),
-      condicaoPagamentoTexto: cond.nome,
+      condicaoPagamento: nextModo,
+      entradaPct: nextModo === "sinal_50_50" ? 50 : nextModo === "faturado" ? 0 : 100,
+      condicaoPagamentoTexto: buildPagtoTexto(cond.nome, nextModo),
       taxaFinOverridePct: cond.taxa_fin_pct,
       totalManualOverride: null,
     });
@@ -1017,7 +1055,7 @@ export function OrcamentoEditorView({
             className="inline-flex h-7 items-center gap-1 rounded bg-[#e85d22] px-2.5 text-xs font-semibold text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-orange-600 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? "Gravando..." : "Gravar (F2)"}
+            {saving ? "Salvando..." : "Salvar"}
           </button>
         </div>
       </header>
@@ -1688,11 +1726,11 @@ export function OrcamentoEditorView({
                   <button
                     type="button"
                     onClick={() => onOpenMultiQtd(safeItemIdx)}
-                    title="Simular múltiplas quantidades (Atalho: F1)"
-                    className="flex w-9 shrink-0 flex-col items-center justify-center rounded border border-slate-400 bg-slate-200 text-[10.5px] font-bold text-slate-800 hover:bg-sky-700 hover:text-white"
+                    title="Simular múltiplas quantidades"
+                    className="flex w-9 shrink-0 flex-col items-center justify-center rounded border border-slate-400 bg-slate-200 text-[10px] font-bold text-slate-800 hover:bg-sky-700 hover:text-white"
                   >
                     <Calculator className="h-3.5 w-3.5" />
-                    <span>F1</span>
+                    <span>Qtds</span>
                   </button>
 
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -2104,7 +2142,7 @@ export function OrcamentoEditorView({
                       <td className={finLblCls} title="Prazo / Condição de Pagamento">
                         Pagto
                       </td>
-                      <td className="bg-white p-0">
+                      <td className="border-b border-slate-200 bg-white p-0">
                         <select
                           value={activeCondicaoId}
                           onChange={(e) => handleChangePagto(e.target.value)}
@@ -2116,6 +2154,78 @@ export function OrcamentoEditorView({
                             </option>
                           ))}
                         </select>
+                      </td>
+                    </tr>
+
+                    {/* Linha 6: Condição de Entrada (50% Entrada vs 100% Integral vs Faturado) */}
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="border-r border-slate-200 bg-slate-50/70 px-2 py-1 text-[10.5px] text-slate-600"
+                      >
+                        {activeEntradaModo === "sinal_50_50" ? (
+                          <span>
+                            Sinal 50%:{" "}
+                            <strong className="font-mono text-slate-900">
+                              R$ {formatNumberBR(round(calc.valorFinalComTaxas * 0.5, 2), 2)}
+                            </strong>{" "}
+                            entrada +{" "}
+                            <strong className="font-mono text-slate-900">
+                              R$ {formatNumberBR(round(calc.valorFinalComTaxas * 0.5, 2), 2)}
+                            </strong>{" "}
+                            na entrega
+                          </span>
+                        ) : activeEntradaModo === "faturado" ? (
+                          <span>Pagamento faturado sem exigência de entrada.</span>
+                        ) : (
+                          <span>
+                            Pagamento integral:{" "}
+                            <strong className="font-mono text-slate-900">
+                              100% (R$ {formatNumberBR(calc.valorFinalComTaxas, 2)})
+                            </strong>
+                          </span>
+                        )}
+                      </td>
+                      <td className="border-r border-slate-200 bg-[#edf7ea] px-1.5 py-1 text-[11px] font-semibold text-slate-700 whitespace-nowrap select-none">
+                        Entrada
+                      </td>
+                      <td className="bg-white px-1 py-0.5">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleChangeEntradaModo("sinal_50_50")}
+                            className={`h-5 flex-1 rounded px-1.5 text-[10.5px] font-semibold transition-colors ${
+                              activeEntradaModo === "sinal_50_50"
+                                ? "bg-sky-600 text-white"
+                                : "border border-slate-300 bg-slate-50 text-slate-700 hover:bg-sky-50"
+                            }`}
+                          >
+                            50% Entrada
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleChangeEntradaModo("a_vista")}
+                            className={`h-5 flex-1 rounded px-1.5 text-[10.5px] font-semibold transition-colors ${
+                              activeEntradaModo === "a_vista"
+                                ? "bg-emerald-600 text-white"
+                                : "border border-slate-300 bg-slate-50 text-slate-700 hover:bg-emerald-50"
+                            }`}
+                          >
+                            100%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleChangeEntradaModo("faturado")}
+                            className={`h-5 rounded px-1.5 text-[10px] font-semibold transition-colors ${
+                              activeEntradaModo === "faturado"
+                                ? "bg-slate-700 text-white"
+                                : "border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                            }`}
+                            title="Sem entrada (Boleto / Faturado)"
+                          >
+                            0%
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   </tbody>

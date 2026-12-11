@@ -596,26 +596,26 @@ export function Ge4PainelDireito({
 
   return (
     <div className="flex h-full flex-col gap-1.5">
-      {/* Barra de Abas estilo GE4: F7-AC/MO | F8-O.Mat | F9-OA/Obs | F5-Cálculos | F2-Gravar */}
+      {/* Barra de Abas do Painel Direito */}
       <div className="flex flex-wrap items-end justify-between gap-1 border-b border-slate-300">
         <div className="flex flex-wrap items-end gap-0.5">
           <button
             type="button"
             onClick={() => onChangeRightTab("acab")}
             className={tabBtnCls(rightTab === "acab")}
-            title="Acabamentos e Mão de Obra (Atalho: F7)"
+            title="Acabamentos e Mão de Obra"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>F7-AC/MO</span>
+            <span>Acabamentos</span>
           </button>
           <button
             type="button"
             onClick={() => onChangeRightTab("out")}
             className={tabBtnCls(rightTab === "out")}
-            title="Outros Materiais / Insumos / Facas (Atalho: F8)"
+            title="Outros Materiais / Insumos / Facas"
           >
             <Box className="h-3.5 w-3.5" />
-            <span>F8-O.Mat</span>
+            <span>Outros Mat.</span>
             {activeItem.insumosAvulsos.length > 0 && (
               <span className="ml-0.5 rounded bg-slate-900/15 px-1 text-[9.5px]">
                 {activeItem.insumosAvulsos.length}
@@ -626,29 +626,29 @@ export function Ge4PainelDireito({
             type="button"
             onClick={() => onChangeRightTab("obs")}
             className={tabBtnCls(rightTab === "obs")}
-            title="Observações / O.S. / Instalação (Atalho: F9)"
+            title="Observações / O.S. / Instalação"
           >
             <ClipboardList className="h-3.5 w-3.5" />
-            <span>F9-OA/Obs</span>
+            <span>Observações</span>
           </button>
           <button
             type="button"
             onClick={() => onChangeRightTab("mem")}
             className={tabBtnCls(rightTab === "mem")}
-            title="Planilha de Cálculos Completa (Atalho: F5)"
+            title="Planilha de Cálculos Completa"
           >
             <Calculator className="h-3.5 w-3.5" />
-            <span>F5-Cálculos</span>
+            <span>Cálculos</span>
           </button>
           <button
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
             className="flex items-center gap-1 rounded-t border border-b-0 border-emerald-400 bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800 transition-[background-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:bg-emerald-600 hover:text-white disabled:opacity-50"
-            title="Gravar Orçamento (Atalho: F2)"
+            title="Salvar Orçamento"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>{saving ? "Gravando..." : "F2-Gravar"}</span>
+            <span>{saving ? "Salvando..." : "Salvar"}</span>
           </button>
         </div>
 
@@ -711,7 +711,7 @@ export function Ge4PainelDireito({
             <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
               <div className="grid grid-cols-[26px_1fr_52px_66px_20px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
                 <span className="text-center">✓</span>
-                <span>AC=Acabamentos</span>
+                <span>Acabamentos</span>
                 <span className="text-center" title="Plano(s) onde o acabamento é aplicado">Pl.</span>
                 <span className="text-right">Custo</span>
                 <span />
