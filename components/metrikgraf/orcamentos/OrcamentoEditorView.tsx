@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Calculator,
+  ClipboardCheck,
   Eye,
   FileCheck2,
   MessageCircle,
@@ -74,6 +75,7 @@ export interface OrcamentoEditorViewProps {
   saving: boolean;
   savingContact?: boolean;
   generatingProposal?: boolean;
+  generatingOs?: boolean;
   sendingWhatsApp?: boolean;
   whatsAppSyncInfo?: {
     enviadoEm: string | null;
@@ -86,6 +88,7 @@ export interface OrcamentoEditorViewProps {
   onSaveAsContact: () => void;
   onOpenNewClientModal?: () => void;
   onGenerateProposal: () => void;
+  onGenerateOs?: () => void;
   onSendWhatsApp?: () => void;
   onOpenPdf: () => void;
   onOpenMemoria: () => void;
@@ -335,12 +338,14 @@ export function OrcamentoEditorView({
   saving,
   savingContact,
   generatingProposal,
+  generatingOs,
   sendingWhatsApp,
   onBackToList,
   onSave,
   onSaveAsContact,
   onOpenNewClientModal,
   onGenerateProposal,
+  onGenerateOs,
   onSendWhatsApp,
   onOpenPdf,
   onOpenMemoria,
@@ -975,6 +980,26 @@ export function OrcamentoEditorView({
             <FileCheck2 className="h-3.5 w-3.5" />
             {generatingProposal ? "Gerando..." : "Proposta"}
           </button>
+          {onGenerateOs && (
+            <button
+              type="button"
+              disabled={generatingOs || saving}
+              onClick={onGenerateOs}
+              title={
+                draft.status === "convertido_os"
+                  ? "Abrir Ordem de Serviço na Produção"
+                  : "Salvar e gerar Ordem de Serviço (O.S.) na Produção"
+              }
+              className="inline-flex h-7 items-center gap-1 rounded border border-indigo-500 bg-indigo-600 px-2.5 text-xs font-semibold text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              {generatingOs
+                ? "Gerando O.S...."
+                : draft.status === "convertido_os"
+                  ? "Abrir O.S."
+                  : "Gerar O.S."}
+            </button>
+          )}
           <button
             type="button"
             disabled={saving}

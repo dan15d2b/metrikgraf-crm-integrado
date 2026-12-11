@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Building2, Check, ShieldAlert, User, X } from "lucide-react";
+import { Building2, Check, Loader2, Search, ShieldAlert, User, X } from "lucide-react";
 import { toast } from "sonner";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
@@ -99,6 +99,60 @@ function FiscalClienteLinkForm({
   const t = useT();
   const [form, setForm] = useState<FormState>(() => buildInitialForm(details));
   const [saving, setSaving] = useState(false);
+  const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
+
+  const handleConsultarCnpj = async () => {
+    const digits = form.cpfCnpj.replace(/\D/g, "");
+    if (digits.length !== 14) {
+      toast.info(t("Digite um CNPJ com 14 números para consultar na Receita."));
+      return;
+    }
+    setLookingUpCnpj(true);
+    try {
+      const { data } = await apiClient.get<{
+        data?: {
+          cnpj?: string;
+          razao_social?: string;
+          nome_fantasia?: string | null;
+          telefone?: string | null;
+          email?: string | null;
+          inscricao_estadual?: string | null;
+          logradouro?: string | null;
+          numero?: string | null;
+          complemento?: string | null;
+          bairro?: string | null;
+          cep?: string | null;
+          cidade?: string | null;
+          uf?: string | null;
+        };
+      }>(`/api/v1/mg/clientes/cnpj/${digits}`);
+
+      if (data) {
+        setForm((f) => ({
+          ...f,
+          tipoPessoa: "PJ",
+          cpfCnpj: data.cnpj || f.cpfCnpj,
+          nomeRazao: data.razao_social || data.nome_fantasia || f.nomeRazao,
+          nomeFantasia: data.nome_fantasia ?? f.nomeFantasia,
+          inscricaoEstadual: data.inscricao_estadual || f.inscricaoEstadual,
+          telefone: f.telefone.trim() ? f.telefone : (data.telefone || ""),
+          email: data.email || f.email,
+          cep: data.cep || f.cep,
+          logradouro: data.logradouro || f.logradouro,
+          numero: data.numero || f.numero,
+          complemento: data.complemento || f.complemento,
+          bairro: data.bairro || f.bairro,
+          cidade: data.cidade || f.cidade,
+          uf: data.uf || f.uf,
+        }));
+        toast.success(t("Dados do CNPJ preenchidos automaticamente!"));
+      }
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Não foi possível consultar este CNPJ agora.")));
+    } finally {
+      setLookingUpCnpj(false);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -290,19 +344,52 @@ function FiscalClienteLinkForm({
 
             <label className="block text-[11px] font-semibold">
               {form.tipoPessoa === "PJ" ? "CNPJ *" : "CPF *"}
-              <input
-                required
-                value={form.cpfCnpj}
-                onChange={(e) => setForm((f) => ({ ...f, cpfCnpj: e.target.value }))}
-                placeholder={
-                  form.tipoPessoa === "PJ" ? "00.000.000/0001-00" : "000.000.000-00"
-                }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
-                style={{
-                  backgroundColor: "var(--crm-surface-muted)",
-                  borderColor: "var(--crm-border-strong)",
-                }}
-              />
+              <div className="mt-1 flex items-center gap-1.5">
+                <input
+                  required
+                  value={form.cpfCnpj}
+                  onChange={(e) => setForm((f) => ({ ...f, cpfCnpj: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      form.tipoPessoa === "PJ" &&
+                      form.cpfCnpj.replace(/\D/g, "").length === 14
+                    ) {
+                      e.preventDefault();
+                      void handleConsultarCnpj();
+                    }
+                  }}
+                  placeholder={
+                    form.tipoPessoa === "PJ" ? "00.000.000/0001-00" : "000.000.000-00"
+                  }
+                  className="h-9 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-xs"
+                  style={{
+                    backgroundColor: "var(--crm-surface-muted)",
+                    borderColor: "var(--crm-border-strong)",
+                  }}
+                />
+                {form.tipoPessoa === "PJ" && (
+                  <button
+                    type="button"
+                    disabled={lookingUpCnpj}
+                    onClick={() => void handleConsultarCnpj()}
+                    title={t("Buscar dados do CNPJ na Receita Federal")}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85 disabled:opacity-50"
+                    style={{
+                      borderColor: "var(--crm-accent)",
+                      backgroundColor: "var(--crm-accent-soft)",
+                      color: "var(--crm-accent)",
+                    }}
+                  >
+                    {lookingUpCnpj ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Search className="h-3.5 w-3.5" />
+                    )}
+                    {lookingUpCnpj ? t("Buscando...") : t("Buscar")}
+                  </button>
+                )}
+              </div>
             </label>
 
             <label className="block text-[11px] font-semibold">

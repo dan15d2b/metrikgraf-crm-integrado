@@ -73,6 +73,8 @@ export function OrcamentosWorkspaceView({
   const [saving, setSaving] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const [generatingProposal, setGeneratingProposal] = useState(false);
+  const [generatingOs, setGeneratingOs] = useState(false);
+  const [generatingOsId, setGeneratingOsId] = useState<string | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [whatsAppSyncById, setWhatsAppSyncById] = useState<
     Record<
@@ -409,6 +411,92 @@ export function OrcamentosWorkspaceView({
     }
   };
 
+  const handleGenerateOsFromEditor = async () => {
+    if (!activeDraft) return;
+    if (activeDraft.status === "convertido_os" && !activeDraft.isNew) {
+      router.push("/app/producao");
+      return;
+    }
+    if (activeDraft.cliente.nomeRazao.trim().length < 2) {
+      toast.error(t("Informe o nome do cliente antes de gerar a Ordem de Serviço."));
+      return;
+    }
+
+    setGeneratingOs(true);
+    try {
+      const savedRes = await persistOrcamento(activeDraft, false);
+      if (!savedRes) return;
+      const saved = savedRes.record;
+
+      const { data: osRes } = await apiClient.post<{
+        data: {
+          record: { id: string; codigoExibicao?: string; numeroSequencial?: number };
+          created: boolean;
+        };
+      }>("/api/v1/mg/ordens-servico", { orcamentoId: saved.id });
+
+      const updated: OrcamentoRecord = { ...saved, status: "convertido_os" };
+      setActiveDraft(updated);
+      setOrcamentos((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+
+      const codigoOs =
+        osRes.record?.codigoExibicao ||
+        (osRes.record?.numeroSequencial ? `OS-${osRes.record.numeroSequencial}` : "O.S.");
+
+      toast.success(
+        osRes.created
+          ? `${codigoOs} gerada na Produção com sucesso!`
+          : `${codigoOs} já existente vinculada a este orçamento.`,
+        {
+          action: {
+            label: t("Abrir Produção"),
+            onClick: () => router.push("/app/producao"),
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao gerar Ordem de Serviço.")));
+    } finally {
+      setGeneratingOs(false);
+    }
+  };
+
+  const handleGenerateOsFromList = async (orc: OrcamentoRecord) => {
+    setGeneratingOsId(orc.id);
+    try {
+      const { data: osRes } = await apiClient.post<{
+        data: {
+          record: { id: string; codigoExibicao?: string; numeroSequencial?: number };
+          created: boolean;
+        };
+      }>("/api/v1/mg/ordens-servico", { orcamentoId: orc.id });
+
+      setOrcamentos((prev) =>
+        prev.map((o) => (o.id === orc.id ? { ...o, status: "convertido_os" } : o)),
+      );
+
+      const codigoOs =
+        osRes.record?.codigoExibicao ||
+        (osRes.record?.numeroSequencial ? `OS-${osRes.record.numeroSequencial}` : "O.S.");
+
+      toast.success(
+        osRes.created
+          ? `${codigoOs} gerada na Produção com sucesso!`
+          : `${codigoOs} já existente vinculada a este orçamento.`,
+        {
+          action: {
+            label: t("Abrir Produção"),
+            onClick: () => router.push("/app/producao"),
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao gerar Ordem de Serviço.")));
+    } finally {
+      setGeneratingOsId(null);
+    }
+  };
+
   const handleSendWhatsApp = async () => {
     if (!activeDraft) return;
     if (activeDraft.cliente.nomeRazao.trim().length < 2) {
@@ -622,6 +710,8 @@ export function OrcamentosWorkspaceView({
           }}
           onDuplicate={handleDuplicate}
           onPreviewPdf={(o) => void handleOpenPdfPreview(o)}
+          onGenerateOs={(o) => void handleGenerateOsFromList(o)}
+          generatingOsId={generatingOsId}
           onChangeStatus={(o, st) => void handleChangeStatus(o, st)}
           onInactivate={(o) => void handleInactivate(o)}
         />
@@ -638,6 +728,7 @@ export function OrcamentosWorkspaceView({
           saving={saving}
           savingContact={savingContact}
           generatingProposal={generatingProposal}
+          generatingOs={generatingOs}
           sendingWhatsApp={sendingWhatsApp}
           whatsAppSyncInfo={whatsAppSyncById[activeDraft.id] ?? null}
           onBackToList={() => {
@@ -648,6 +739,7 @@ export function OrcamentosWorkspaceView({
           onSaveAsContact={() => void handleSaveAsContact()}
           onOpenNewClientModal={() => setNewClientModalOpen(true)}
           onGenerateProposal={() => void handleGenerateProposal()}
+          onGenerateOs={() => void handleGenerateOsFromEditor()}
           onSendWhatsApp={() => void handleSendWhatsApp()}
           onOpenPdf={() => void handleOpenPdfPreview(activeDraft)}
           onOpenMemoria={() => setMemoriaOpen(true)}

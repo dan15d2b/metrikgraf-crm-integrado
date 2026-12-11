@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   Database,
   FileText,
@@ -51,6 +52,8 @@ interface OrcamentosListViewProps {
   onOpenEditor: (orcamento: OrcamentoRecord) => void;
   onDuplicate: (orcamento: OrcamentoRecord) => void;
   onPreviewPdf: (orcamento: OrcamentoRecord) => void;
+  onGenerateOs?: (orcamento: OrcamentoRecord) => void;
+  generatingOsId?: string | null;
   onChangeStatus: (orcamento: OrcamentoRecord, status: OrcamentoStatus) => void;
   onInactivate: (orcamento: OrcamentoRecord) => void;
 }
@@ -67,6 +70,8 @@ export function OrcamentosListView({
   onOpenEditor,
   onDuplicate,
   onPreviewPdf,
+  onGenerateOs,
+  generatingOsId,
   onChangeStatus,
   onInactivate,
 }: OrcamentosListViewProps) {
@@ -508,6 +513,31 @@ export function OrcamentosListView({
                             <FileText className="h-3 w-3" />
                             {t("Visualizar")}
                           </button>
+
+                          {o.ativo && o.status === "convertido_os" ? (
+                            <Link
+                              href="/app/producao"
+                              title={t("Abrir Ordem de Serviço na Produção")}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                            >
+                              <ClipboardCheck className="h-3 w-3" />
+                              {t("Ver O.S.")}
+                            </Link>
+                          ) : (
+                            o.ativo &&
+                            onGenerateOs && (
+                              <button
+                                type="button"
+                                disabled={generatingOsId === o.id}
+                                onClick={() => onGenerateOs(o)}
+                                title={t("Gerar Ordem de Serviço na Produção")}
+                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-600 bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                <ClipboardCheck className="h-3 w-3" />
+                                {generatingOsId === o.id ? t("Gerando...") : t("Gerar O.S.")}
+                              </button>
+                            )
+                          )}
 
                           {o.status !== "aprovado" && o.status !== "convertido_os" && o.ativo && (
                             <button
