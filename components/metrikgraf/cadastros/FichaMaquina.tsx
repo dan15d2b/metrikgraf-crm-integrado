@@ -168,7 +168,11 @@ export function FichaMaquina({
 
   const insumoTipo = getStr(insumo, "tipo", "");
   const eficienciaPct = Math.round(machine.fator_eficiencia * 100);
-  const baseCliqueVal = getStr(params, "base_clique", "folha_maquina");
+  const baseCliqueVal = getStr(
+    params,
+    "base_clique",
+    familia === "digital_folha" ? "ge4_a4_a3_banner" : "folha_maquina",
+  );
 
   return (
     <div className="space-y-5">
@@ -337,26 +341,32 @@ export function FichaMaquina({
             </div>
 
             <FieldGroupLabel
-              label={t("Tabela de Cliques Digital (R$ / Clique)")}
+              label={t("Tabela de Cliques por Formato (A4 / A3 / Banner — R$ / Clique)")}
               badge={
-                baseCliqueVal === "equivalente_a4"
-                  ? t("Base A4 (SRA3/A3 = 2 cliques)")
-                  : baseCliqueVal === "duplo_banner"
-                    ? t("Base Folha (Banner >488mm = 2 cliques)")
-                    : t("Base Folha Máquina (SRA3/A3 = 1 clique)")
+                baseCliqueVal === "ge4_a4_a3_banner"
+                  ? t("A4 (≤33cm) • A3 (33,1–48,6cm) • Banner (≥48,7cm)")
+                  : baseCliqueVal === "equivalente_a4"
+                    ? t("Base A4 (SRA3/A3 = 2 cliques)")
+                    : baseCliqueVal === "duplo_banner"
+                      ? t("Base Folha (Banner >488mm = 2 cliques)")
+                      : t("Base Folha Máquina (SRA3/A3 = 1 clique)")
               }
             />
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-[260px] flex-1">
                 <SelectField
-                  label={t("Base de Cobrança do Clique (A4 vs A3/SRA3)")}
+                  label={t("Regra de Cobrança do Clique")}
                   value={baseCliqueVal}
                   onChange={(v) => setParam("base_clique", v)}
-                  hint={t("Define como o motor multiplica folhas × cliques")}
+                  hint={t("Padrão copiadoras: cobra por tamanho real da folha de corte (A4, A3 ou Banner)")}
                   options={[
                     {
+                      value: "ge4_a4_a3_banner",
+                      label: t("Tabela por Tamanho: A4 (≤33cm) / A3 (≤48,6cm) / Banner (≥48,7cm)"),
+                    },
+                    {
                       value: "folha_maquina",
-                      label: t("Por Face na Folha de Máquina (SRA3/A3 = 1 clique)"),
+                      label: t("Por Face na Folha de Máquina (preço único)"),
                     },
                     {
                       value: "equivalente_a4",
@@ -378,12 +388,69 @@ export function FichaMaquina({
                 {t("Calcular Custo Real (Toner + Peças)")}
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <CurrencyField label={t("Clique P&B (1×0)")} hint={t("R$ / clique")} value={getNum(insumo, "pb", 0.06)} step={0.01} onValueChange={(v) => setInsumo("pb", v)} />
-              <CurrencyField label={t("Cor Traço")} hint={t("R$ / clique")} value={getNum(insumo, "cor_traco", 0.18)} step={0.01} onValueChange={(v) => setInsumo("cor_traco", v)} />
-              <CurrencyField label={t("Cor Média")} hint={t("R$ / clique")} value={getNum(insumo, "cor_media", 0.28)} step={0.01} onValueChange={(v) => setInsumo("cor_media", v)} />
-              <CurrencyField label={t("Cor Pesada")} hint={t("R$ / clique")} value={getNum(insumo, "cor_pesada", 0.42)} step={0.01} onValueChange={(v) => setInsumo("cor_pesada", v)} />
-              <CurrencyField label={t("Cor Chapado")} hint={t("R$ / clique")} value={getNum(insumo, "cor_chapado", 0.55)} step={0.01} onValueChange={(v) => setInsumo("cor_chapado", v)} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <CurrencyField
+                label={t("A4 P&B (≤ 33 cm)")}
+                hint={t("R$ / clique P&B")}
+                value={getNum(insumo, "click_a4_pb", getNum(insumo, "pb", 0.15))}
+                step={0.01}
+                onValueChange={(v) => {
+                  onChange({
+                    ...machine,
+                    custo_insumo_json: {
+                      ...insumo,
+                      tipo: "clique_digital",
+                      click_a4_pb: v,
+                      pb: v,
+                    },
+                  });
+                }}
+              />
+              <CurrencyField
+                label={t("A3 P&B (33,1 – 48,6 cm)")}
+                hint={t("R$ / clique P&B")}
+                value={getNum(insumo, "click_a3_pb", getNum(insumo, "pb", 0.15) * 2)}
+                step={0.01}
+                onValueChange={(v) => setInsumo("click_a3_pb", v)}
+              />
+              <CurrencyField
+                label={t("Banner P&B (≥ 48,7 cm)")}
+                hint={t("R$ / clique P&B")}
+                value={getNum(insumo, "click_banner_pb", getNum(insumo, "click_a3_pb", 0.3) * 2)}
+                step={0.01}
+                onValueChange={(v) => setInsumo("click_banner_pb", v)}
+              />
+              <CurrencyField
+                label={t("A4 Colorido (≤ 33 cm)")}
+                hint={t("R$ / clique Cor")}
+                value={getNum(insumo, "click_a4_color", getNum(insumo, "cor_media", 0.4))}
+                step={0.01}
+                onValueChange={(v) => {
+                  onChange({
+                    ...machine,
+                    custo_insumo_json: {
+                      ...insumo,
+                      tipo: "clique_digital",
+                      click_a4_color: v,
+                      cor_media: v,
+                    },
+                  });
+                }}
+              />
+              <CurrencyField
+                label={t("A3 Colorido (33,1 – 48,6 cm)")}
+                hint={t("R$ / clique Cor")}
+                value={getNum(insumo, "click_a3_color", getNum(insumo, "cor_media", 0.4) * 2)}
+                step={0.01}
+                onValueChange={(v) => setInsumo("click_a3_color", v)}
+              />
+              <CurrencyField
+                label={t("Banner Colorido (≥ 48,7 cm)")}
+                hint={t("R$ / clique Cor")}
+                value={getNum(insumo, "click_banner_color", getNum(insumo, "click_a3_color", 0.8) * 2)}
+                step={0.01}
+                onValueChange={(v) => setInsumo("click_banner_color", v)}
+              />
             </div>
           </>
         )}
@@ -885,18 +952,59 @@ export function FichaMaquina({
       {/* DENSIDADES / COBERTURAS (DENS — PUXADAS AUTOMATICAMENTE NO ORÇAMENTO) */}
       {(machine.grupo_maquina ?? inferMachineGroup(machine.categoria)) === "impressao" && (() => {
         const densModes: MachineDensityMode[] = getMachineDensityModes(machine);
+        const isDigitalClickTable = familia === "digital_folha";
+        const defaultVtb: number[] = [
+          getNum(insumo, "click_a4_pb", getNum(insumo, "pb", 0.15)),
+          getNum(insumo, "click_a3_pb", getNum(insumo, "pb", 0.15) * 2),
+          getNum(insumo, "click_banner_pb", getNum(insumo, "click_a3_pb", 0.3) * 2),
+          getNum(insumo, "click_a4_color", getNum(insumo, "cor_media", 0.4)),
+          getNum(insumo, "click_a3_color", getNum(insumo, "cor_media", 0.4) * 2),
+          getNum(insumo, "click_banner_color", getNum(insumo, "click_a3_color", 0.8) * 2),
+        ];
         const saveDensModes = (nextModes: MachineDensityMode[]) => {
           onChange({ ...machine, modos_impressao_json: nextModes });
+        };
+        const getModeVtb = (dm: MachineDensityMode): number[] =>
+          Array.isArray(dm.vtb) && dm.vtb.length >= 6
+            ? dm.vtb.slice(0, 6).map((x) => Number(x) || 0)
+            : [
+                defaultVtb[0] ?? 0,
+                defaultVtb[1] ?? 0,
+                defaultVtb[2] ?? 0,
+                dm.custo_unitario || (defaultVtb[3] ?? 0),
+                defaultVtb[4] ?? (dm.custo_unitario * 2),
+                defaultVtb[5] ?? (dm.custo_unitario * 3),
+              ];
+        const updateModeVtb = (idx: number, dm: MachineDensityMode, pos: number, val: number) => {
+          const nextVtb = [...getModeVtb(dm)];
+          nextVtb[pos] = Number.isFinite(val) && val >= 0 ? val : 0;
+          const next = [...densModes];
+          next[idx] = {
+            ...dm,
+            vtb: nextVtb,
+            custo_unitario: pos === 3 ? nextVtb[3]! : dm.custo_unitario,
+          };
+          saveDensModes(next);
         };
         return (
           <SectionCard>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <FieldGroupLabel label={t("Densidades / Coberturas (DENS — ligadas ao Orçamento)")} />
+                <FieldGroupLabel
+                  label={
+                    isDigitalClickTable
+                      ? t("Densidades & Tabela de Cliques por Tamanho (A4 / A3 / Banner)")
+                      : t("Densidades / Coberturas (DENS — ligadas ao Orçamento)")
+                  }
+                />
                 <p className="text-[11px] text-slate-500">
-                  {t(
-                    "Ao escolher esta máquina em IMPRES no orçamento, o seletor DENS carrega exatamente estas opções com seu custo e velocidade.",
-                  )}
+                  {isDigitalClickTable
+                    ? t(
+                        "Cada modo (Leve / Médio / HQ) aplica automaticamente o preço de A4 (≤33cm), A3 (33,1–48,6cm) ou Banner (≥48,7cm) conforme o corte da folha no orçamento.",
+                      )
+                    : t(
+                        "Ao escolher esta máquina em IMPRES no orçamento, o seletor DENS carrega exatamente estas opções com seu custo e velocidade.",
+                      )}
                 </p>
               </div>
               <button
@@ -907,9 +1015,10 @@ export function FichaMaquina({
                     {
                       id: `dens_${Date.now().toString(36)}`,
                       label: `Densidade ${densModes.length + 1}`,
-                      custo_unitario: 0.6,
+                      custo_unitario: isDigitalClickTable ? (defaultVtb[3] ?? 0.4) : 0.6,
                       unidade: familia === "grande_formato" ? "m2" : "clq",
                       velocidade_nominal: machine.velocidade_nominal,
+                      ...(isDigitalClickTable ? { vtb: [...defaultVtb] } : {}),
                     },
                   ])
                 }
@@ -920,111 +1029,200 @@ export function FichaMaquina({
             </div>
 
             <div className="overflow-x-auto rounded border border-slate-200">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
-                    <th className="w-28 px-2 py-1.5 text-left">Código</th>
-                    <th className="px-2 py-1.5 text-left">Nome (exibido em DENS)</th>
-                    <th className="w-28 px-2 py-1.5 text-right">Custo (R$)</th>
-                    <th className="w-24 px-2 py-1.5 text-center">Unidade</th>
-                    <th className="w-28 px-2 py-1.5 text-right">Velocidade</th>
-                    <th className="w-9 px-1 py-1.5"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {densModes.map((dm, idx) => (
-                    <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={dm.id}
-                          onChange={(e) => {
-                            const next = [...densModes];
-                            next[idx] = { ...dm, id: e.target.value };
-                            saveDensModes(next);
-                          }}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 font-mono text-xs outline-none focus:border-sky-700"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="text"
-                          value={dm.label}
-                          onChange={(e) => {
-                            const next = [...densModes];
-                            next[idx] = { ...dm, label: e.target.value };
-                            saveDensModes(next);
-                          }}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          value={dm.custo_unitario}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value);
-                            const next = [...densModes];
-                            next[idx] = { ...dm, custo_unitario: Number.isFinite(v) && v >= 0 ? v : 0 };
-                            saveDensModes(next);
-                          }}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
-                        />
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <select
-                          value={dm.unidade}
-                          onChange={(e) => {
-                            const next = [...densModes];
-                            next[idx] = { ...dm, unidade: e.target.value };
-                            saveDensModes(next);
-                          }}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs outline-none focus:border-sky-700"
-                        >
-                          <option value="clq">clq</option>
-                          <option value="m2">m²</option>
-                        </select>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <input
-                          type="number"
-                          step="1"
-                          min={1}
-                          value={dm.velocidade_nominal ?? machine.velocidade_nominal}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value);
-                            const next = [...densModes];
-                            next[idx] = {
-                              ...dm,
-                              velocidade_nominal: Number.isFinite(v) && v > 0 ? v : undefined,
-                            };
-                            saveDensModes(next);
-                          }}
-                          className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-none focus:border-sky-700"
-                        />
-                      </td>
-                      <td className="px-1 py-1 text-center">
-                        <button
-                          type="button"
-                          onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
-                          className="text-sm font-bold text-slate-400 hover:text-red-600"
-                        >
-                          ×
-                        </button>
-                      </td>
+              {isDigitalClickTable ? (
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600">
+                      <th className="min-w-[140px] px-2 py-1.5 text-left">Modo / Qualidade</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-slate-600">A4 P&amp;B</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-slate-600">A3 P&amp;B</th>
+                      <th className="w-[78px] px-1 py-1.5 text-right text-slate-600">Banner P&amp;B</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-sky-800">A4 Cor</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-sky-800">A3 Cor</th>
+                      <th className="w-[78px] px-1 py-1.5 text-right text-sky-800">Banner Cor</th>
+                      <th className="w-[76px] px-1 py-1.5 text-right">Vel (fl/h)</th>
+                      <th className="w-8 px-1 py-1.5"></th>
                     </tr>
-                  ))}
-                  {densModes.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-400">
-                        Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
-                      </td>
+                  </thead>
+                  <tbody>
+                    {densModes.map((dm, idx) => {
+                      const vtb = getModeVtb(dm);
+                      return (
+                        <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
+                          <td className="px-1.5 py-1">
+                            <input
+                              type="text"
+                              value={dm.label}
+                              onChange={(e) => {
+                                const next = [...densModes];
+                                next[idx] = { ...dm, label: e.target.value };
+                                saveDensModes(next);
+                              }}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                            />
+                          </td>
+                          {[0, 1, 2, 3, 4, 5].map((pos) => (
+                            <td key={pos} className="px-1 py-1">
+                              <input
+                                type="number"
+                                step="0.01"
+                                min={0}
+                                value={vtb[pos] ?? 0}
+                                onChange={(e) => updateModeVtb(idx, dm, pos, parseFloat(e.target.value))}
+                                className={`h-7 w-full rounded border px-1 text-right font-mono text-[11px] font-semibold outline-none focus:border-sky-700 ${
+                                  pos >= 3
+                                    ? "border-sky-200 bg-sky-50/40 text-sky-950"
+                                    : "border-slate-200 bg-white text-slate-800"
+                                }`}
+                              />
+                            </td>
+                          ))}
+                          <td className="px-1 py-1">
+                            <input
+                              type="number"
+                              step="1"
+                              min={1}
+                              value={dm.velocidade_nominal ?? machine.velocidade_nominal}
+                              onChange={(e) => {
+                                const v = parseFloat(e.target.value);
+                                const next = [...densModes];
+                                next[idx] = {
+                                  ...dm,
+                                  velocidade_nominal: Number.isFinite(v) && v > 0 ? v : undefined,
+                                };
+                                saveDensModes(next);
+                              }}
+                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-right font-mono text-[11px] outline-none focus:border-sky-700"
+                            />
+                          </td>
+                          <td className="px-1 py-1 text-center">
+                            <button
+                              type="button"
+                              onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
+                              className="text-sm font-bold text-slate-400 hover:text-red-600"
+                            >
+                              ×
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {densModes.length === 0 && (
+                      <tr>
+                        <td colSpan={9} className="px-3 py-4 text-center text-xs text-slate-400">
+                          Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
+                      <th className="w-28 px-2 py-1.5 text-left">Código</th>
+                      <th className="px-2 py-1.5 text-left">Nome (exibido em DENS)</th>
+                      <th className="w-28 px-2 py-1.5 text-right">Custo (R$)</th>
+                      <th className="w-24 px-2 py-1.5 text-center">Unidade</th>
+                      <th className="w-28 px-2 py-1.5 text-right">Velocidade</th>
+                      <th className="w-9 px-1 py-1.5"></th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {densModes.map((dm, idx) => (
+                      <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={dm.id}
+                            onChange={(e) => {
+                              const next = [...densModes];
+                              next[idx] = { ...dm, id: e.target.value };
+                              saveDensModes(next);
+                            }}
+                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 font-mono text-xs outline-none focus:border-sky-700"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="text"
+                            value={dm.label}
+                            onChange={(e) => {
+                              const next = [...densModes];
+                              next[idx] = { ...dm, label: e.target.value };
+                              saveDensModes(next);
+                            }}
+                            className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            value={dm.custo_unitario}
+                            onChange={(e) => {
+                              const v = parseFloat(e.target.value);
+                              const next = [...densModes];
+                              next[idx] = { ...dm, custo_unitario: Number.isFinite(v) && v >= 0 ? v : 0 };
+                              saveDensModes(next);
+                            }}
+                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
+                          />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <select
+                            value={dm.unidade}
+                            onChange={(e) => {
+                              const next = [...densModes];
+                              next[idx] = { ...dm, unidade: e.target.value };
+                              saveDensModes(next);
+                            }}
+                            className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs outline-none focus:border-sky-700"
+                          >
+                            <option value="clq">clq</option>
+                            <option value="m2">m²</option>
+                          </select>
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <input
+                            type="number"
+                            step="1"
+                            min={1}
+                            value={dm.velocidade_nominal ?? machine.velocidade_nominal}
+                            onChange={(e) => {
+                              const v = parseFloat(e.target.value);
+                              const next = [...densModes];
+                              next[idx] = {
+                                ...dm,
+                                velocidade_nominal: Number.isFinite(v) && v > 0 ? v : undefined,
+                              };
+                              saveDensModes(next);
+                            }}
+                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-none focus:border-sky-700"
+                          />
+                        </td>
+                        <td className="px-1 py-1 text-center">
+                          <button
+                            type="button"
+                            onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
+                            className="text-sm font-bold text-slate-400 hover:text-red-600"
+                          >
+                            ×
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {densModes.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-400">
+                          Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
             </div>
           </SectionCard>
         );

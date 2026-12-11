@@ -697,6 +697,66 @@ function resolveActiveDensityMode(
   return modes[Math.min(1, modes.length - 1)] ?? modes[0] ?? null;
 }
 
+/**
+ * Resolve a tabela de 6 cliques por tamanho da copiadora:
+ * [A4 P&B, A3 P&B, Banner P&B, A4 Cor, A3 Cor, Banner Cor].
+ * Prioridade: `modoAtivo.vtb` -> `custo_insumo_json` (`click_a4_*`, `click_a3_*`, `click_banner_*`).
+ */
+export function resolveMachineClickVtb(
+  machine: MachineRecord,
+  modoAtivo: MachineDensityMode | null
+): number[] | null {
+  if (modoAtivo?.vtb && modoAtivo.vtb.length >= 6) {
+    return modoAtivo.vtb.slice(0, 6).map((x) => Math.max(0, Number(x) || 0));
+  }
+  const ins = (machine.custo_insumo_json ?? {}) as Record<string, unknown>;
+  const hasAnySizePrice =
+    ins.click_a4_pb !== undefined ||
+    ins.click_a3_pb !== undefined ||
+    ins.click_banner_pb !== undefined ||
+    ins.click_a4_color !== undefined ||
+    ins.click_a3_color !== undefined ||
+    ins.click_banner_color !== undefined;
+  if (!hasAnySizePrice) return null;
+
+  const num = (v: unknown): number | null => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+
+  const a4Pb = num(ins.click_a4_pb) ?? (num(ins.click_a3_pb) !== null ? round(num(ins.click_a3_pb)! / 2, 4) : num(ins.pb) ?? 0);
+  const a3Pb = num(ins.click_a3_pb) ?? round(a4Pb * 2, 4);
+  const bannerPb = num(ins.click_banner_pb) ?? round(a3Pb * 2, 4);
+
+  if (ins.somente_pb === true) {
+    return [a4Pb, a3Pb, bannerPb, a4Pb, a3Pb, bannerPb];
+  }
+
+  const a4Cor =
+    num(ins.click_a4_color) ??
+    (num(ins.click_a3_color) !== null ? round(num(ins.click_a3_color)! / 2, 4) : num(ins.cor_media) ?? a4Pb);
+  const a3Cor = num(ins.click_a3_color) ?? round(a4Cor * 2, 4);
+  const bannerCor = num(ins.click_banner_color) ?? round(a3Cor * 2, 4);
+
+  // Se o operador trocou para uma densidade específica sem vtb próprio, aplica a razão sobre o modo base (A4 Cor)
+  if (modoAtivo && modoAtivo.custo_unitario > 0 && a4Cor > 0) {
+    const refBase = num(ins.click_a4_color) ?? num(ins.cor_media) ?? a4Cor;
+    if (refBase > 0 && Math.abs(modoAtivo.custo_unitario - refBase) > 0.005) {
+      const ratio = modoAtivo.custo_unitario / refBase;
+      return [
+        round(a4Pb * ratio, 4),
+        round(a3Pb * ratio, 4),
+        round(bannerPb * ratio, 4),
+        round(a4Cor * ratio, 4),
+        round(a3Cor * ratio, 4),
+        round(bannerCor * ratio, 4),
+      ];
+    }
+  }
+
+  return [a4Pb, a3Pb, bannerPb, a4Cor, a3Cor, bannerCor];
+}
+
 function resolveConsumableValues(
   machine: MachineRecord,
   cores: string,
@@ -1528,12 +1588,9 @@ function evaluateSingleMachineOnPlano(params: {
 
   const baseClique = String(
     (machine.parametros_especificos_json as Record<string, unknown> | undefined)?.base_clique ??
-      "folha_maquina"
+      (machine.categoria === "digital_folha" ? "ge4_a4_a3_banner" : "folha_maquina")
   );
-  const clickVtb =
-    consumables.modoAtivo?.vtb && consumables.modoAtivo.vtb.length >= 6
-      ? consumables.modoAtivo.vtb
-      : null;
+  const clickVtb = resolveMachineClickVtb(machine, consumables.modoAtivo);
 
   // Calcula acréscimo real de folhas (flsac) e quebra % (pacrpap) dos acabamentos ativos conforme ORC-Maq.ZDF
   let acertoFixoAcabamentosFolhas = 0;

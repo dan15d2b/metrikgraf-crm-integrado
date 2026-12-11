@@ -274,9 +274,28 @@ export function Ge4PlanoTechGrid({
     return opts;
   }, [compatiblePrinters, isChapa, maqCode]);
 
-  const densityOptions = useMemo<SearchableSelectOption[]>(
-    () =>
-      activeDensityModes.map((dm) => ({
+  const densityOptions = useMemo<SearchableSelectOption[]>(() => {
+    const ldMaiorMm = Math.max(
+      (planoCalc?.corteMaqWCm ?? 0) * 10,
+      (planoCalc?.corteMaqHCm ?? 0) * 10,
+    );
+    const faixaAtual: "A4" | "A3" | "Banner" =
+      ldMaiorMm >= 487 ? "Banner" : ldMaiorMm > 330 ? "A3" : "A4";
+    const isPb = (plano.cores || "4x0").startsWith("1");
+
+    return activeDensityModes.map((dm) => {
+      if (Array.isArray(dm.vtb) && dm.vtb.length >= 6) {
+        const idxBase = faixaAtual === "Banner" ? 2 : faixaAtual === "A3" ? 1 : 0;
+        const precoFaixa = isPb ? (dm.vtb[idxBase] ?? 0) : (dm.vtb[idxBase + 3] ?? 0);
+        return {
+          value: dm.id,
+          label: dm.label,
+          subtitle: `A4 ${formatNumberBR(isPb ? dm.vtb[0]! : dm.vtb[3]!, 2)} • A3 ${formatNumberBR(isPb ? dm.vtb[1]! : dm.vtb[4]!, 2)} • Banner ${formatNumberBR(isPb ? dm.vtb[2]! : dm.vtb[5]!, 2)}`,
+          rightText: `${faixaAtual} • R$ ${formatNumberBR(precoFaixa, 2)}/clq`,
+          searchText: `${dm.label} ${dm.id} ${faixaAtual}`,
+        };
+      }
+      return {
         value: dm.id,
         label: dm.label,
         rightText:
@@ -284,9 +303,9 @@ export function Ge4PlanoTechGrid({
             ? `R$ ${formatNumberBR(dm.custo_unitario, 2)}/${dm.unidade || "un"}`
             : undefined,
         searchText: `${dm.label} ${dm.id}`,
-      })),
-    [activeDensityModes],
-  );
+      };
+    });
+  }, [activeDensityModes, planoCalc?.corteMaqWCm, planoCalc?.corteMaqHCm, plano.cores]);
 
   // Handlers de edição
   const handleCommitPm = (raw: string) => {
@@ -475,7 +494,17 @@ export function Ge4PlanoTechGrid({
         </div>
 
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[11px] font-semibold text-slate-600">Qualidade / Densidade</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-semibold text-slate-600">Qualidade / Densidade</span>
+            {planoCalc?.clickFaixaLabel && (planoCalc?.clickPrecoUnitario ?? 0) > 0 && (
+              <span
+                className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-900"
+                title="Faixa de clique calculada automaticamente pelo maior lado da folha de corte (A4 ≤33cm, A3 ≤48,6cm, Banner ≥48,7cm)"
+              >
+                {planoCalc.clickFaixaLabel} • R$ {formatNumberBR(planoCalc.clickPrecoUnitario ?? 0, 2)}/clq
+              </span>
+            )}
+          </div>
           {activeDensityModes.length > 0 ? (
             <SearchableSelect
               value={

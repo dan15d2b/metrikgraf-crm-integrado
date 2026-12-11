@@ -776,4 +776,85 @@ describe("Paridade 1:1 GE4 — Gabarito Real ContCorte & 20 Cenários", () => {
     const f5Bopp = resSoCapa.itens[0]!.f5Linhas?.find((l) => l.descricao.includes("BOPP"));
     expect(f5Bopp?.planoNumero).toBe(1);
   });
+
+  it("22. Copiadoras (C60, Konica, Versant): clique por tamanho A4 (<=33cm), A3 (<=48,6cm) e Banner (>=48,7cm)", () => {
+    // Testa Xerox C60 (tabela GE4 407: A4 PB 0,20 | A3 PB 0,40 | Banner PB 0,80 | A4 Cor 0,40 | A3 Cor 0,90 | Banner Cor 1,80)
+    const c60Machine: MachineRecord = {
+      ...MAQ_VERSANT,
+      id: "maq-c60",
+      preset_origem_codigo: "IMP-DIG-004",
+      nome: "Xerox Color C60",
+      custo_insumo_json: {
+        tipo: "clique_digital",
+        click_a4_pb: 0.2,
+        click_a3_pb: 0.4,
+        click_banner_pb: 0.8,
+        click_a4_color: 0.4,
+        click_a3_color: 0.9,
+        click_banner_color: 1.8,
+      },
+      modos_impressao_json: [
+        { id: "media", label: "Padrão (C60)", custo_unitario: 0.4, unidade: "clq", velocidade_nominal: 2000 },
+      ],
+      parametros_especificos_json: { base_clique: "ge4_a4_a3_banner" },
+    };
+
+    const catC60 = { ...catalog, machines: [c60Machine] };
+    const makeC60Cut = (cutW: number, cutH: number, parts: number, cores: string) => {
+      const base = makeCartaoDraft();
+      const p0 = base.itens[0]!.planos[0]!;
+      return {
+        ...base,
+        itens: [
+          {
+            ...base.itens[0]!,
+            quantidade: 100,
+            planos: [
+              {
+                ...p0,
+                maquinaCodigo: "IMP-DIG-004",
+                densidadeModoId: "media",
+                larguraCm: 10,
+                alturaCm: 10,
+                cores,
+                cutMode: "manual" as const,
+                manualCutWCm: cutW,
+                manualCutHCm: cutH,
+                manualCutParts: parts,
+                montagemManualOverride: 1,
+                tiroRetiro: false,
+                montagemTexto: null,
+              },
+            ],
+            acabamentos: [],
+          },
+        ],
+      };
+    };
+
+    // A4 (33x32 -> ldMaior=330mm <= 330): Cor 4x4 => R$ 0,40/clq
+    const resA4Cor = calcularOrcamentoCompleto(makeC60Cut(33, 32, 6, "4x4"), catC60, CONFIG_FIN_CONTCORTE);
+    expect(resA4Cor.itens[0]!.planos[0]!.clickFaixaLabel).toBe("A4");
+    expect(resA4Cor.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(0.4);
+
+    // A3 (33x48 -> ldMaior=480mm > 330 e < 487): Cor 4x4 => R$ 0,90/clq
+    const resA3Cor = calcularOrcamentoCompleto(makeC60Cut(33, 48, 4, "4x4"), catC60, CONFIG_FIN_CONTCORTE);
+    expect(resA3Cor.itens[0]!.planos[0]!.clickFaixaLabel).toBe("A3");
+    expect(resA3Cor.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(0.9);
+
+    // Banner (32x66 -> ldMaior=660mm >= 487): Cor 4x4 => R$ 1,80/clq
+    const resBanCor = calcularOrcamentoCompleto(makeC60Cut(32, 66, 3, "4x4"), catC60, CONFIG_FIN_CONTCORTE);
+    expect(resBanCor.itens[0]!.planos[0]!.clickFaixaLabel).toBe("Banner");
+    expect(resBanCor.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(1.8);
+
+    // A3 Misto 4x1 (frente Cor 0,90 + verso PB 0,40 => média 0,65/clq)
+    const resA3Misto = calcularOrcamentoCompleto(makeC60Cut(33, 48, 4, "4x1"), catC60, CONFIG_FIN_CONTCORTE);
+    expect(resA3Misto.itens[0]!.planos[0]!.clickFaixaLabel).toBe("A3");
+    expect(resA3Misto.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(0.65);
+
+    // A3 P&B 1x1 => R$ 0,40/clq
+    const resA3Pb = calcularOrcamentoCompleto(makeC60Cut(33, 48, 4, "1x1"), catC60, CONFIG_FIN_CONTCORTE);
+    expect(resA3Pb.itens[0]!.planos[0]!.clickFaixaLabel).toBe("A3");
+    expect(resA3Pb.itens[0]!.planos[0]!.clickPrecoUnitario).toBe(0.4);
+  });
 });
