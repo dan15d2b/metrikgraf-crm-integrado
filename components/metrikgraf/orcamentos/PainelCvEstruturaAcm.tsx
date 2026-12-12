@@ -181,7 +181,11 @@ export function PainelCvEstruturaAcm({
                   onChange={(e) =>
                     onUpdatePlano((pl) => ({
                       ...pl,
-                      metalonConfig: { ...mCfg, enabled: e.target.checked },
+                      metalonConfig: {
+                        ...mCfg,
+                        enabled: e.target.checked,
+                        recuoPerimetralCm: mCfg.recuoPerimetralCm ?? compensacaoAcmCm,
+                      },
                     }))
                   }
                   className="h-4 w-4 accent-orange-600"

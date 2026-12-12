@@ -120,13 +120,10 @@ export function FichaSubstrato({
 
   const bulkPresetPills = useMemo(
     () =>
-      BULK_PRESET_ORDER.map((item) => {
+      BULK_PRESET_ORDER.flatMap((item) => {
         const found = BULK_PADRAO_FAMILIA.find((f) => f.id === item.id);
-        return found ? { id: found.id, shortLabel: item.shortLabel, bulk: found.bulk } : null;
-      }).filter(
-        (item): item is { id: (typeof BULK_PADRAO_FAMILIA)[number]["id"]; shortLabel: string; bulk: number } =>
-          item !== null,
-      ),
+        return found ? [{ id: found.id, shortLabel: item.shortLabel, bulk: found.bulk }] : [];
+      }),
     [],
   );
 

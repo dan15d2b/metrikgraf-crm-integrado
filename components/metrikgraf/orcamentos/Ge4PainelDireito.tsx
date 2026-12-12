@@ -577,7 +577,7 @@ export function Ge4PainelDireito({
       catalog.substrates.filter(
         (s) =>
           s.ativo !== false &&
-          (s.formato_tipo === "barra" ||
+          ((s.formato_tipo as string) === "barra" ||
             s.categoria === "fachadas_metalon" ||
             s.nome.toLowerCase().includes("metalon")),
       ),
