@@ -790,6 +790,15 @@ export function OrcamentosWorkspaceView({
                 }
               : undefined
           }
+          onSyncExibirValorTotal={
+            activeDraft && pdfPreviewTarget.id === activeDraft.id
+              ? (exibir) => {
+                  setActiveDraft((prev) =>
+                    prev ? { ...prev, exibirValorTotalProposta: exibir } : prev,
+                  );
+                }
+              : undefined
+          }
         />
       )}
 

@@ -26,6 +26,10 @@ import {
   type OrcamentoPdfDocumentInput,
   type OrcamentoPdfItemInfo,
 } from "@/lib/metrikgraf/orcamentos/orcamentoPdfBuffer";
+import {
+  formatCoresLabel,
+  sanitizeTextoSemTerceirizacao,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
 import { gerarOuAtualizarPropostaDoOrcamento } from "@/lib/metrikgraf/orcamentos/propostaBridge";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
@@ -80,9 +84,14 @@ function buildCustomerSafeWhatsAppMessage(
   });
   const items = includedItems.length > 0 ? includedItems : allItems;
 
+  const exibirValorTotal = payloadJson.exibirValorTotalProposta !== false;
+
   const linhasItens = items.map((it, idx) => {
     const dados = parseJsonObj(it.dados_json ?? it);
-    const titulo = String(it.titulo_servico ?? dados.tituloServico ?? "Serviço Gráfico").trim();
+    const titulo = sanitizeTextoSemTerceirizacao(
+      String(it.titulo_servico ?? dados.tituloServico ?? "Serviço Gráfico"),
+      "Serviço Gráfico",
+    );
     const qty = Math.max(1, Number(it.quantidade ?? dados.quantidade ?? 1));
     const unidade = String(it.unidade_comercial ?? dados.unidadeComercial ?? "Un").trim();
     const valorItem = Math.max(
@@ -94,7 +103,11 @@ function buildCustomerSafeWhatsAppMessage(
       1,
       Math.trunc(Number(it.prazo_dias_uteis ?? dados.prazoDiasUteis ?? 4)),
     );
-    return `• ${qty.toLocaleString("pt-BR")} ${unidade} — ${titulo}: ${formatBRL(valorItem)} (${formatBRL(valorUnit)}/${unidade.toLowerCase()}, ${prazo} dias úteis)`;
+    const pagtoItem =
+      typeof dados.condicaoPagamentoTextoItem === "string" && dados.condicaoPagamentoTextoItem.trim()
+        ? ` • ${dados.condicaoPagamentoTextoItem.trim()}`
+        : "";
+    return `• ${qty.toLocaleString("pt-BR")} ${unidade} — ${titulo}: ${formatBRL(valorItem)} (${formatBRL(valorUnit)}/${unidade.toLowerCase()}, ${prazo} ${prazo === 1 ? "dia útil" : "dias úteis"}${pagtoItem})`;
   });
 
   const condicao = String(orcRow.condicao_pagamento_texto ?? "A combinar").trim();
@@ -106,7 +119,7 @@ function buildCustomerSafeWhatsAppMessage(
     "",
     ...linhasItens,
     "",
-    `Total: ${formatBRL(valorTotal)}`,
+    ...(exibirValorTotal ? [`Total: ${formatBRL(valorTotal)}`] : []),
     `Condição de pagamento: ${condicao}`,
     `Validade da proposta: ${validadeDias} dias.`,
   ];
@@ -204,9 +217,11 @@ async function buildOrcamentoPdfInput(
 
   const itens: OrcamentoPdfItemInfo[] = rawItems.map((it, idx) => {
     const dados = parseJsonObj(it.dados_json ?? it);
-    const tituloServico = String(
-      it.titulo_servico ?? dados.tituloServico ?? "Serviço Gráfico",
-    ).trim();
+    const ehTerceirizado = Boolean(dados.ehTerceirizado);
+    const tituloServico = sanitizeTextoSemTerceirizacao(
+      String(it.titulo_servico ?? dados.tituloServico ?? "Serviço Gráfico"),
+      "Serviço Gráfico",
+    );
     const quantidade = Math.max(1, Number(it.quantidade ?? dados.quantidade ?? 1));
     const unidadeComercial = String(
       it.unidade_comercial ?? dados.unidadeComercial ?? "Un",
@@ -228,27 +243,43 @@ async function buildOrcamentoPdfInput(
     const planos = Array.isArray(dados.planos)
       ? (dados.planos as Array<Record<string, unknown>>)
       : [];
-    const especificacao = planos
-      .map((pl) => {
-        const w = Number(pl.larguraCm ?? 0);
-        const h = Number(pl.alturaCm ?? 0);
-        const dim = w > 0 && h > 0 ? `${formatNumberBR(w, 0, 1)}×${formatNumberBR(h, 0, 1)} cm` : "";
-        const cor = pl.cores ? String(pl.cores) : "";
-        const sub = pl.substratoNome ? String(pl.substratoNome) : "";
-        const pags = Number(pl.paginasOuVias ?? 1) > 1 ? `${pl.paginasOuVias} págs` : "";
-        return [dim, cor, pags, sub].filter(Boolean).join(" • ");
-      })
-      .filter(Boolean)
-      .join(" | ");
+    const especificacao = ehTerceirizado
+      ? planos
+          .map((pl) => {
+            const w = Number(pl.larguraCm ?? 0);
+            const h = Number(pl.alturaCm ?? 0);
+            return w > 0 && h > 0 ? `Medida: ${formatNumberBR(w, 0, 1)}×${formatNumberBR(h, 0, 1)} cm` : "";
+          })
+          .filter(Boolean)
+          .join(" | ")
+      : planos
+          .map((pl) => {
+            const w = Number(pl.larguraCm ?? 0);
+            const h = Number(pl.alturaCm ?? 0);
+            const dim = w > 0 && h > 0 ? `${formatNumberBR(w, 0, 1)}×${formatNumberBR(h, 0, 1)} cm` : "";
+            const cor = pl.cores ? formatCoresLabel(String(pl.cores)) : "";
+            const sub = pl.substratoNome ? String(pl.substratoNome) : "";
+            const pags = Number(pl.paginasOuVias ?? 1) > 1 ? `${pl.paginasOuVias} págs` : "";
+            return [dim, cor, pags, sub].filter(Boolean).join(" • ");
+          })
+          .filter(Boolean)
+          .join(" | ");
 
-    const acabamentos = Array.isArray(dados.acabamentos)
-      ? (dados.acabamentos as Array<Record<string, unknown>>)
-      : [];
+    const acabamentos = ehTerceirizado
+      ? []
+      : Array.isArray(dados.acabamentos)
+        ? (dados.acabamentos as Array<Record<string, unknown>>)
+        : [];
     const acabamentosTexto = acabamentos
       .filter((a) => a.checked !== false && a.nome)
       .map((a) => String(a.nome).trim())
       .filter(Boolean)
       .join(", ");
+
+    const condicaoPagamentoTextoItem =
+      typeof dados.condicaoPagamentoTextoItem === "string" && dados.condicaoPagamentoTextoItem.trim()
+        ? dados.condicaoPagamentoTextoItem.trim()
+        : null;
 
     return {
       ordem: idx + 1,
@@ -258,6 +289,7 @@ async function buildOrcamentoPdfInput(
       especificacao,
       acabamentosTexto,
       prazoDiasUteis,
+      condicaoPagamentoTexto: condicaoPagamentoTextoItem,
       valorUnitario,
       valorTotal: valorItem,
     };
@@ -277,6 +309,7 @@ async function buildOrcamentoPdfInput(
       : null,
     freteValor: Number(payloadJson.freteValor ?? 0) || 0,
     valorTotal,
+    exibirValorTotal: payloadJson.exibirValorTotalProposta !== false,
     empresa,
     cliente: {
       nomeRazao: String(cliSnap.nomeRazao ?? orcRow.cliente_nome ?? "Cliente").trim(),

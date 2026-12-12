@@ -235,40 +235,42 @@ export function FiscalSettingsView() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PillNav<FiscalSettingsTab>
-          ariaLabel={t("Abas de configurações fiscais")}
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "fiscal", label: t("Emissor Fiscal (NF-e / NFS-e)") },
-            { id: "boletos", label: t("Cobrança & Pix") },
-            { id: "empresa", label: t("Empresa & Cabeçalho A4") },
-            { id: "mapa", label: t("Mapa O.S. → Funil CRM") },
-          ]}
-        />
+    <div className="space-y-5">
+      {/* Cabeçalho da Página */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
+        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+      >
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+            {t("Configurações Fiscais & Integrações")}
+          </h1>
+          <p className="text-sm text-[var(--crm-text-muted)]">
+            {t("Emissor fiscal NF-e/NFS-e, cobrança bancária, dados da gráfica e sincronização O.S. → CRM")}
+          </p>
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             disabled={loading}
             onClick={() => void hydrate()}
             aria-label={t("Recarregar configurações fiscais")}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-semibold"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
             }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            {t("Atualizar")}
           </button>
 
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSaveAll()}
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold shadow-xs disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition hover:brightness-95 disabled:opacity-60 sm:text-sm"
             style={{
               backgroundColor: "var(--crm-accent)",
               color: "var(--crm-accent-fg)",
@@ -280,12 +282,27 @@ export function FiscalSettingsView() {
         </div>
       </div>
 
+      {/* Navegação por Abas */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <PillNav<FiscalSettingsTab>
+          ariaLabel={t("Abas de configurações fiscais")}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "fiscal", label: t("Emissor Fiscal (NF-e / NFS-e)") },
+            { id: "boletos", label: t("Cobrança & Pix") },
+            { id: "empresa", label: t("Empresa & Cabeçalho A4") },
+            { id: "mapa", label: t("Mapa O.S. → Funil CRM") },
+          ]}
+        />
+      </div>
+
       {/* ABA 1: EMISSOR FISCAL */}
       {tab === "fiscal" && (
         <div className="space-y-4">
           {integracoes.fiscalProvedor === "sefaz_a1_direto" && (
             <div
-              className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
+              className="flex items-start gap-3 rounded-xl border p-4 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-amber-soft)",
                 borderColor: "var(--crm-amber-fg)",
@@ -293,13 +310,13 @@ export function FiscalSettingsView() {
               }}
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <div className="font-bold">
                   {t(
                     "Sefaz Direto A1 ativo — ideal para vendas locais via NF-e (Modelo 55).",
                   )}
                 </div>
-                <div>
+                <div className="leading-relaxed">
                   {t(
                     "Aviso NFS-e Municipal: prefeituras usam padrões RPS/ISS próprios. Em Homologação você emite pré-visualizações A4 imediatamente; para transmitir NFS-e municipal em produção oficial, utilize Focus NFe ou PlugNotas.",
                   )}
@@ -309,18 +326,18 @@ export function FiscalSettingsView() {
           )}
 
           <div
-            className="space-y-4 rounded-2xl border p-5"
+            className="space-y-5 rounded-xl border p-4 shadow-xs sm:p-5"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border)",
             }}
           >
-            <div className="flex items-center gap-2 text-sm font-bold">
+            <div className="flex items-center gap-2 text-base font-bold tracking-tight">
               <FileKey2 className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
               {t("Parâmetros de NF-e (SEFAZ) & NFS-e Municipal")}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="text-xs font-semibold">
                 {t("Provedor Fiscal")}
                 <select
@@ -332,7 +349,7 @@ export function FiscalSettingsView() {
                         .value as IntegracoesSegurasView["fiscalProvedor"],
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -360,7 +377,7 @@ export function FiscalSettingsView() {
                       fiscalAmbiente: e.target.value as "homologacao" | "producao",
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -374,14 +391,14 @@ export function FiscalSettingsView() {
               </label>
 
               <label className="text-xs font-semibold">
-                <span className="flex items-center justify-between">
+                <span className="flex items-center justify-between gap-2">
                   <span>{t("Token API (Focus NFe / PlugNotas)")}</span>
                   {integracoes.hasFiscalApiToken && (
                     <span
-                      className="inline-flex items-center gap-0.5 text-[10px]"
+                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold"
                       style={{ color: "var(--crm-accent)" }}
                     >
-                      <ShieldCheck className="h-3 w-3" /> {t("Configurado")}
+                      <ShieldCheck className="h-3.5 w-3.5" /> {t("Configurado")}
                     </span>
                   )}
                 </span>
@@ -394,7 +411,7 @@ export function FiscalSettingsView() {
                       ? "••••••••"
                       : t("Cole novo token para configurar")
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -413,7 +430,7 @@ export function FiscalSettingsView() {
                       sefazUf: e.target.value.toUpperCase(),
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs uppercase"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px] uppercase"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -430,7 +447,7 @@ export function FiscalSettingsView() {
                   onValueChange={(v) =>
                     setIntegracoes({ ...integracoes, sefazSerieNfe: v || 1 })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -447,7 +464,7 @@ export function FiscalSettingsView() {
                   onValueChange={(v) =>
                     setIntegracoes({ ...integracoes, sefazProximoNumeroNfe: v || 1 })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -462,7 +479,7 @@ export function FiscalSettingsView() {
                   onChange={(e) =>
                     setIntegracoes({ ...integracoes, nfseSerie: e.target.value })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -479,7 +496,7 @@ export function FiscalSettingsView() {
                   onValueChange={(v) =>
                     setIntegracoes({ ...integracoes, nfseProximoNumero: v || 1 })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -487,7 +504,7 @@ export function FiscalSettingsView() {
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs font-semibold">
                   {t("Cód. Serv. LC116")}
                   <input
@@ -498,7 +515,7 @@ export function FiscalSettingsView() {
                         nfseCodigoServicoPadrao: e.target.value,
                       })
                     }
-                    className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                    className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                     style={{
                       backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border-strong)",
@@ -515,7 +532,7 @@ export function FiscalSettingsView() {
                     onValueChange={(v) =>
                       setIntegracoes({ ...integracoes, nfseAliquotaIssPct: v })
                     }
-                    className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                    className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                     style={{
                       backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border-strong)",
@@ -526,21 +543,21 @@ export function FiscalSettingsView() {
             </div>
 
             <div
-              className="grid grid-cols-1 gap-3 rounded-xl border p-4 text-xs sm:grid-cols-3"
+              className="grid grid-cols-1 gap-4 rounded-xl border p-4 text-[13px] sm:grid-cols-3 sm:p-5"
               style={{
                 borderColor: "var(--crm-border)",
                 backgroundColor: "var(--crm-surface-muted)",
               }}
             >
-              <div className="space-y-1.5">
-                <div className="font-bold">
+              <div className="space-y-2">
+                <div className="text-xs font-bold">
                   {t("Certificado Digital A1 (.pfx / .p12)")}
                 </div>
-                <div className="font-mono text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                <div className="font-mono text-xs" style={{ color: "var(--crm-text-muted)" }}>
                   {integracoes.certificadoA1Nome || t("Nenhum certificado anexado")}
                 </div>
                 <label
-                  className="inline-block cursor-pointer rounded border px-2.5 py-1 text-[11px] font-bold"
+                  className="inline-flex h-9 cursor-pointer items-center rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
                   style={{
                     borderColor: "var(--crm-border-strong)",
                     backgroundColor: "var(--crm-surface)",
@@ -559,11 +576,11 @@ export function FiscalSettingsView() {
               </div>
 
               <label className="text-xs font-semibold">
-                <span className="flex items-center justify-between">
+                <span className="flex items-center justify-between gap-2">
                   <span>{t("Senha do Certificado A1")}</span>
                   {integracoes.hasCertificadoA1Senha && (
                     <span
-                      className="text-[10px]"
+                      className="text-[11px] font-semibold"
                       style={{ color: "var(--crm-accent)" }}
                     >
                       {t("Salva")}
@@ -579,7 +596,7 @@ export function FiscalSettingsView() {
                       ? "••••••••"
                       : t("Digite a senha do PFX")
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface)",
                     borderColor: "var(--crm-border-strong)",
@@ -598,7 +615,7 @@ export function FiscalSettingsView() {
                       certificadoA1Validade: e.target.value || null,
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface)",
                     borderColor: "var(--crm-border-strong)",
@@ -613,18 +630,18 @@ export function FiscalSettingsView() {
       {/* ABA 2: COBRANÇA & PIX */}
       {tab === "boletos" && (
         <div
-          className="space-y-4 rounded-2xl border p-5"
+          className="space-y-5 rounded-xl border p-4 shadow-xs sm:p-5"
           style={{
             backgroundColor: "var(--crm-surface)",
             borderColor: "var(--crm-border)",
           }}
         >
-          <div className="flex items-center gap-2 text-sm font-bold">
+          <div className="flex items-center gap-2 text-base font-bold tracking-tight">
             <FileSpreadsheet className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
             {t("Provedor Bancário (Boletos FEBRABAN + QRCode Pix)")}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="text-xs font-semibold">
               {t("Provedor de Cobrança")}
               <select
@@ -636,7 +653,7 @@ export function FiscalSettingsView() {
                       .value as IntegracoesSegurasView["boletoProvedor"],
                   })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -662,7 +679,7 @@ export function FiscalSettingsView() {
                     boletoAmbiente: e.target.value as "homologacao" | "producao",
                   })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -681,7 +698,7 @@ export function FiscalSettingsView() {
                   setIntegracoes({ ...integracoes, boletoChavePix: e.target.value })
                 }
                 placeholder={t("CNPJ ou Chave Aleatória")}
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -690,10 +707,10 @@ export function FiscalSettingsView() {
             </label>
 
             <label className="text-xs font-semibold">
-              <span className="flex items-center justify-between">
+              <span className="flex items-center justify-between gap-2">
                 <span>{t("Token API (Asaas)")}</span>
                 {integracoes.hasBoletoApiToken && (
-                  <span className="text-[10px]" style={{ color: "var(--crm-accent)" }}>
+                  <span className="text-[11px] font-semibold" style={{ color: "var(--crm-accent)" }}>
                     {t("Configurado")}
                   </span>
                 )}
@@ -705,7 +722,7 @@ export function FiscalSettingsView() {
                 placeholder={
                   integracoes.hasBoletoApiToken ? "••••••••" : t("Novo token")
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -720,7 +737,7 @@ export function FiscalSettingsView() {
                 onChange={(e) =>
                   setIntegracoes({ ...integracoes, boletoClientId: e.target.value })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -729,10 +746,10 @@ export function FiscalSettingsView() {
             </label>
 
             <label className="text-xs font-semibold">
-              <span className="flex items-center justify-between">
+              <span className="flex items-center justify-between gap-2">
                 <span>Client Secret (OAuth2)</span>
                 {integracoes.hasBoletoClientSecret && (
-                  <span className="text-[10px]" style={{ color: "var(--crm-accent)" }}>
+                  <span className="text-[11px] font-semibold" style={{ color: "var(--crm-accent)" }}>
                     {t("Salvo")}
                   </span>
                 )}
@@ -744,7 +761,7 @@ export function FiscalSettingsView() {
                 placeholder={
                   integracoes.hasBoletoClientSecret ? "••••••••" : t("Novo secret")
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -762,7 +779,7 @@ export function FiscalSettingsView() {
                 onValueChange={(v) =>
                   setIntegracoes({ ...integracoes, boletoMultaPct: v })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -780,7 +797,7 @@ export function FiscalSettingsView() {
                 onValueChange={(v) =>
                   setIntegracoes({ ...integracoes, boletoJurosMesPct: v })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -790,7 +807,7 @@ export function FiscalSettingsView() {
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-3 rounded-xl border p-3.5 text-xs"
+            className="flex flex-wrap items-center gap-3 rounded-xl border p-4 text-[13px]"
             style={{
               borderColor: "var(--crm-border)",
               backgroundColor: "var(--crm-surface-muted)",
@@ -798,7 +815,7 @@ export function FiscalSettingsView() {
           >
             <span className="font-bold">{t("Certificados mTLS (Inter / Cora / Efí)")}:</span>
             <label
-              className="cursor-pointer rounded border px-2.5 py-1 text-[11px] font-bold"
+              className="inline-flex h-9 cursor-pointer items-center rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface)",
@@ -817,7 +834,7 @@ export function FiscalSettingsView() {
               />
             </label>
             <label
-              className="cursor-pointer rounded border px-2.5 py-1 text-[11px] font-bold"
+              className="inline-flex h-9 cursor-pointer items-center rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface)",
@@ -842,13 +859,13 @@ export function FiscalSettingsView() {
       {/* ABA 3: EMPRESA & CABEÇALHO A4 */}
       {tab === "empresa" && (
         <div
-          className="grid grid-cols-1 gap-4 rounded-2xl border p-5 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-4 rounded-xl border p-4 shadow-xs sm:grid-cols-3 sm:p-5"
           style={{
             backgroundColor: "var(--crm-surface)",
             borderColor: "var(--crm-border)",
           }}
         >
-          <div className="col-span-full flex items-center gap-2 text-sm font-bold">
+          <div className="col-span-full flex items-center gap-2 text-base font-bold tracking-tight">
             <Building2 className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
             {t("Dados Oficiais da Gráfica (Orçamento A4, O.S. A4, DANFE & Boletos)")}
           </div>
@@ -860,7 +877,7 @@ export function FiscalSettingsView() {
               onChange={(e) =>
                 setEmpresa({ ...empresa, nomeFantasia: e.target.value })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -874,7 +891,7 @@ export function FiscalSettingsView() {
               onChange={(e) =>
                 setEmpresa({ ...empresa, razaoSocial: e.target.value })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -886,7 +903,7 @@ export function FiscalSettingsView() {
             <input
               value={empresa.cnpj}
               onChange={(e) => setEmpresa({ ...empresa, cnpj: e.target.value })}
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -901,7 +918,7 @@ export function FiscalSettingsView() {
                 setEmpresa({ ...empresa, inscricaoEstadual: e.target.value })
               }
               placeholder={t("ISENTO")}
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -915,7 +932,7 @@ export function FiscalSettingsView() {
               onChange={(e) =>
                 setEmpresa({ ...empresa, inscricaoMunicipal: e.target.value })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -930,7 +947,7 @@ export function FiscalSettingsView() {
                 setEmpresa({ ...empresa, enderecoCompleto: e.target.value })
               }
               placeholder={t("Rua, número, bairro e complemento")}
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -948,7 +965,7 @@ export function FiscalSettingsView() {
                     .value as TenantEmpresaConfig["regimeTributario"],
                 })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -965,7 +982,7 @@ export function FiscalSettingsView() {
             <input
               value={empresa.cnae}
               onChange={(e) => setEmpresa({ ...empresa, cnae: e.target.value })}
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -980,7 +997,7 @@ export function FiscalSettingsView() {
               onChange={(e) =>
                 setEmpresa({ ...empresa, emailComercial: e.target.value })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -992,14 +1009,14 @@ export function FiscalSettingsView() {
             <input
               value={empresa.cidade}
               onChange={(e) => setEmpresa({ ...empresa, cidade: e.target.value })}
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
               }}
             />
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <label className="text-xs font-semibold">
               UF
               <input
@@ -1008,7 +1025,7 @@ export function FiscalSettingsView() {
                 onChange={(e) =>
                   setEmpresa({ ...empresa, uf: e.target.value.toUpperCase() })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs uppercase"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px] uppercase"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -1020,7 +1037,7 @@ export function FiscalSettingsView() {
               <input
                 value={empresa.cep}
                 onChange={(e) => setEmpresa({ ...empresa, cep: e.target.value })}
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -1038,7 +1055,7 @@ export function FiscalSettingsView() {
               onValueChange={(v) =>
                 setEmpresa({ ...empresa, alertaVencimentoDias: Math.max(0, v) })
               }
-              className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+              className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 borderColor: "var(--crm-border-strong)",
@@ -1051,37 +1068,37 @@ export function FiscalSettingsView() {
       {/* ABA 4: MAPA ETAPA O.S. → ETAPA DO FUNIL CRM */}
       {tab === "mapa" && (
         <div
-          className="space-y-4 rounded-2xl border p-5"
+          className="space-y-4 rounded-xl border p-4 shadow-xs sm:p-5"
           style={{
             backgroundColor: "var(--crm-surface)",
             borderColor: "var(--crm-border)",
           }}
         >
-          <div>
-            <div className="flex items-center gap-2 text-sm font-bold">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-base font-bold tracking-tight">
               <GitBranch className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
               {t("Mapa Etapa da O.S. → Etapa do Funil CRM")}
             </div>
-            <p className="mt-1 text-xs" style={{ color: "var(--crm-text-muted)" }}>
+            <p className="text-sm text-[var(--crm-text-muted)]">
               {t(
                 "Quando uma Ordem de Serviço avançar para cada coluna da produção, o negócio vinculado no CRM acompanha automaticamente para a etapa configurada abaixo.",
               )}
             </p>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {OS_KANBAN_COLUMNS.map((col) => (
               <div
                 key={col.id}
-                className="grid grid-cols-1 items-center gap-3 rounded-xl border p-3 sm:grid-cols-2"
+                className="grid grid-cols-1 items-center gap-3 rounded-xl border p-3.5 sm:grid-cols-2"
                 style={{
                   borderColor: "var(--crm-border)",
                   backgroundColor: "var(--crm-surface-muted)",
                 }}
               >
                 <div>
-                  <div className="text-xs font-bold">{t(col.label)}</div>
-                  <div className="font-mono text-[10.5px]" style={{ color: "var(--crm-text-subtle)" }}>
+                  <div className="text-[13px] font-bold">{t(col.label)}</div>
+                  <div className="font-mono text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                     {col.id}
                   </div>
                 </div>
@@ -1097,7 +1114,7 @@ export function FiscalSettingsView() {
                       },
                     }))
                   }
-                  className="h-9 w-full rounded-lg border px-2.5 text-xs"
+                  className="h-10 w-full rounded-xl border px-3 text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface)",
                     borderColor: "var(--crm-border-strong)",

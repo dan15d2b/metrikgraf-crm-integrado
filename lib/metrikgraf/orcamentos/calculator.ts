@@ -35,6 +35,15 @@ import {
   type SubstrateVariationCandidate,
 } from "@/lib/metrikgraf/catalog/substrateVariations";
 import type { ConfigFinanceiraCompleta } from "@/lib/metrikgraf/orcamentos/defaults";
+import {
+  calcularEspessuraFolhaMm,
+  calcularLombadaEditorial,
+} from "@/lib/metrikgraf/engine/papelEspessura";
+import {
+  calcularCompensacaoAcmCmPorLado,
+  isSemImpressao,
+  sanitizeTextoSemTerceirizacao,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
 import type {
   FormaPagamentoOrcamento,
   OrcamentoAcabamentoDraft,
@@ -167,6 +176,8 @@ export interface CalculatedPlanoResult {
   aparaPct?: number;
   pesoEstimadoKg?: number;
   lombadaMm?: number;
+  espessuraFolhaMm?: number;
+  bulkUsado?: number;
   alertasTecnicos?: string[];
   densidadeModoId?: string | null;
   densidadeModoLabel?: string | null;
@@ -286,6 +297,17 @@ export interface CalculatedItemResult {
   valorUnitarioFinal: number;
   hasManualOverride?: boolean;
   incluirNaProposta?: boolean;
+  ehTerceirizado?: boolean;
+  lombadaMm?: number;
+  wireoBitolaSugerida?: string | null;
+  acabamentosComPendencia?: string[];
+  formaPagamentoItem?: FormaPagamentoOrcamento;
+  condicaoPagamentoItem?: string;
+  condicaoPagamentoTextoItem?: string;
+  entradaPctItem?: number;
+  valorEntradaItem?: number;
+  valorSaldoItem?: number;
+  valorParcelaItem?: number;
 }
 
 export interface OverrideAuditEntry {
@@ -1083,11 +1105,25 @@ function evaluateSingleMachineOnPlano(params: {
   let barrasMetalon = 0;
   let pesoMetalonKg = 0;
   if (plano.metalonConfig?.enabled) {
+    const isBandejaOuTotemAcm =
+      plano.chapaConfig?.tipoServico === "bandeja_acm" ||
+      plano.chapaConfig?.tipoServico === "totem_3d" ||
+      substrate.nome.toLowerCase().includes("acm");
+    const recuoAutoAcmCm = isBandejaOuTotemAcm
+      ? calcularCompensacaoAcmCmPorLado({
+          espessuraAcmMm: plano.chapaConfig?.espessuraAcmMm ?? (substrate.espessura_mm || 3),
+          folgaEncaixeMm: plano.chapaConfig?.folgaEncaixeMm ?? 2,
+        })
+      : 0;
+    const recuoEfetivoCm =
+      plano.metalonConfig.recuoPerimetralCm && plano.metalonConfig.recuoPerimetralCm > 0
+        ? plano.metalonConfig.recuoPerimetralCm
+        : recuoAutoAcmCm;
     const met = calcularEstruturaMetalon({
       larguraCm: plano.larguraCm,
       alturaCm: plano.alturaCm,
       profundidadeCm: plano.metalonConfig.profundidadeCm ?? 0,
-      recuoPerimetralCm: plano.metalonConfig.recuoPerimetralCm ?? 0,
+      recuoPerimetralCm: recuoEfetivoCm,
       perfilLarguraMm: plano.metalonConfig.perfilLarguraMm,
       perfilAlturaMm: plano.metalonConfig.perfilAlturaMm,
       espacamentoVerticalMaxCm: plano.metalonConfig.espacamentoVerticalMaxCm,
@@ -1279,12 +1315,17 @@ function evaluateSingleMachineOnPlano(params: {
     );
 
     const semImpressao =
-      plano.cores === "sem_impressao" ||
-      plano.cores === "0x0" ||
+      isSemImpressao(plano.cores) ||
       machine.id === "no-print-chapa";
+    const ehMaquinaCorteOuCnc =
+      machine.id !== "no-print-chapa" &&
+      (machine.categoria === "router_cnc" ||
+        machine.categoria === "laser" ||
+        machine.tipo_alimentacao === "corte_cnc" ||
+        machine.unidade_velocidade === "mm/min");
     const velEff = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
-    let horasCalc = semImpressao ? 0 : speedCfg.tempoAcertoMin / 60;
-    if (!semImpressao) {
+    let horasCalc = semImpressao && !ehMaquinaCorteOuCnc ? 0 : speedCfg.tempoAcertoMin / 60;
+    if (!semImpressao || ehMaquinaCorteOuCnc) {
       if (machine.unidade_velocidade === "mm/min") {
         const perimTotalMm = chapaRes.bandejas.reduce(
           (acc, b) => acc + 2 * (b.larguraPlanificadaCm + b.alturaPlanificadaCm) * 10,
@@ -1414,7 +1455,7 @@ function evaluateSingleMachineOnPlano(params: {
     );
     const horasAplic = billedBob.horas;
 
-    const semImpressao = plano.cores === "sem_impressao";
+    const semImpressao = isSemImpressao(plano.cores);
     const custoImpressaoInsumos = semImpressao
       ? 0
       : round(m2Totais * (consumables.base + consumables.extra) * techRules.multiplicadorTinta, 2);
@@ -1760,10 +1801,10 @@ function evaluateSingleMachineOnPlano(params: {
   const wMaqMm = bestNesting?.corteMae.larguraMaquinaMm ?? machine.formato_max_w_mm;
   const hMaqMm = bestNesting?.corteMae.alturaMaquinaMm ?? machine.formato_max_h_mm;
   const { ncf, ncv } = parseCoresFrenteVerso(plano.cores);
-  const numLados = plano.cores === "sem_impressao" ? 0 : ncv > 0 ? 2 : 1;
+  const numLados = isSemImpressao(plano.cores) ? 0 : ncv > 0 ? 2 : 1;
   const fatorClique = calcularFatorCliqueDigital(wMaqMm, hMaqMm, baseClique);
   const insumoDetalhe =
-    plano.cores === "sem_impressao"
+    isSemImpressao(plano.cores)
       ? `Sem Impressão (Somente Corte) • ${machine.nome}`
       : consumables.tipoInsumo === "clique_digital"
         ? (() => {
@@ -1952,7 +1993,8 @@ function calcularAcabamentoAutomatico(
     itemPlanos: OrcamentoPlanoDraft[];
   },
   finishesCatalog: FinishRecord[],
-  machinesCatalog: MachineRecord[]
+  machinesCatalog: MachineRecord[],
+  substratesCatalog: SubstrateRecord[] = [],
 ): {
   valor: number;
   detalhe: string;
@@ -2023,6 +2065,178 @@ function calcularAcabamentoAutomatico(
     codUpper === "GE-372-GUILHOT" ||
     codUpper === "GUILHOT" ||
     ac.nome.toLowerCase().startsWith("guilhotina");
+
+  const isMetalonFinish =
+    codUpper === "GE-335-METALON" ||
+    codUpper.includes("METALON") ||
+    ac.nome.toLowerCase().includes("metalon");
+
+  // 1B) MOTOR NATIVO — METALON COMO ACABAMENTO (perímetro + travessas/barras de meio + desconto ACM 3mm + perfil do cadastro de substratos)
+  if (isMetalonFinish) {
+    const espModo = ac.metalonEspacamentoModo ?? "100";
+    const espCm =
+      espModo === "120"
+        ? 120
+        : espModo === "150"
+          ? 150
+          : espModo === "custom"
+            ? Math.max(20, Math.round((Number(ac.metalonEspacamentoCustomM ?? 1) || 1) * 100))
+            : 100;
+
+    // Resolve perfil de Metalon a partir dos substratos cadastrados (fachadas_metalon / barra)
+    const metalonSubstrates = substratesCatalog.filter(
+      (s) =>
+        s.ativo !== false &&
+        (s.formato_tipo === "barra" ||
+          s.categoria === "fachadas_metalon" ||
+          s.nome.toLowerCase().includes("metalon")),
+    );
+    const chosenSub =
+      (ac.metalonSubstratoCodigo
+        ? metalonSubstrates.find(
+            (s) =>
+              s.id === ac.metalonSubstratoCodigo ||
+              s.preset_origem_codigo === ac.metalonSubstratoCodigo,
+          ) ??
+          substratesCatalog.find(
+            (s) =>
+              s.id === ac.metalonSubstratoCodigo ||
+              s.preset_origem_codigo === ac.metalonSubstratoCodigo,
+          )
+        : undefined) ?? metalonSubstrates[0];
+
+    const parseMetalonDimMm = (nome: string | undefined): { w: number; h: number } => {
+      if (!nome) return { w: 20, h: 20 };
+      const m = /(\d{2})\s*[xX×]\s*(\d{2})/.exec(nome);
+      if (m) {
+        return { w: Math.max(10, Number(m[1])), h: Math.max(10, Number(m[2])) };
+      }
+      return { w: 20, h: 20 };
+    };
+
+    const dimMm = chosenSub
+      ? parseMetalonDimMm(chosenSub.nome)
+      : ac.cem3
+        ? { w: 50, h: 30 }
+        : ac.cem2
+          ? { w: 20, h: 20 }
+          : { w: 16, h: 16 };
+    const custoPorBarra =
+      chosenSub && chosenSub.custo_unitario > 0
+        ? chosenSub.custo_unitario
+        : ac.cem3
+          ? 95
+          : ac.cem2
+            ? 40
+            : insumoUnit > 0
+              ? insumoUnit
+              : 40;
+    const barraCompCm =
+      chosenSub && chosenSub.altura_mm && chosenSub.altura_mm >= 1000
+        ? Math.round(chosenSub.altura_mm / 10)
+        : 600;
+    const perfilNome =
+      chosenSub?.nome ??
+      `Metalon ${dimMm.w}×${dimMm.h}mm (Barra ${(barraCompCm / 100).toFixed(0)}m)`;
+
+    let totalBarras = 0;
+    let totalMetros = 0;
+    let totalPesoKg = 0;
+    let descontoAcmAplicadoCm = 0;
+
+    for (const pair of activePairs) {
+      const pW = Math.max(10, pair.draft?.larguraCm ?? 0);
+      const pH = Math.max(10, pair.draft?.alturaCm ?? 0);
+      if (!pair.draft || pair.draft.larguraCm <= 0 || pair.draft.alturaCm <= 0) continue;
+
+      const isAcmPlano =
+        pair.draft.chapaConfig?.tipoServico === "bandeja_acm" ||
+        pair.draft.chapaConfig?.tipoServico === "totem_3d" ||
+        (pair.calc.substrate?.nome ?? "").toLowerCase().includes("acm");
+      const recuoAcmCm = isAcmPlano
+        ? calcularCompensacaoAcmCmPorLado({
+            espessuraAcmMm:
+              pair.draft.chapaConfig?.espessuraAcmMm ??
+              (pair.calc.substrate?.espessura_mm || 3),
+            folgaEncaixeMm: pair.draft.chapaConfig?.folgaEncaixeMm ?? 2,
+          })
+        : 0;
+      if (recuoAcmCm > descontoAcmAplicadoCm) descontoAcmAplicadoCm = recuoAcmCm;
+
+      const metRes = calcularEstruturaMetalon({
+        larguraCm: pW,
+        alturaCm: pH,
+        profundidadeCm: pair.draft.metalonConfig?.profundidadeCm ?? 0,
+        recuoPerimetralCm: recuoAcmCm,
+        perfilLarguraMm: dimMm.w,
+        perfilAlturaMm: dimMm.h,
+        espacamentoVerticalMaxCm: espCm,
+        espacamentoHorizontalMaxCm: espCm,
+        comprimentoBarraEstoqueCm: barraCompCm,
+        kerfSerraMm: 2,
+        quantidadeEstruturas: params.qty,
+        custoPorBarra,
+      });
+
+      totalBarras += metRes.totalBarrasEstoque;
+      totalMetros = round(totalMetros + metRes.metrosLinearesTotais, 2);
+      totalPesoKg = round(totalPesoKg + metRes.pesoTotalKg, 2);
+    }
+
+    // Override opcional via par1 (metros manuais)
+    if (ac.par1 && ac.par1 > 0) {
+      totalMetros = round(ac.par1 * params.qty, 2);
+      totalBarras = Math.max(1, Math.ceil((totalMetros * 100) / barraCompCm));
+    }
+
+    const custoMaterial = round(totalBarras * custoPorBarra, 2);
+    const tempoSoldaMin =
+      ac.tempoSetupMinOverride !== null && ac.tempoSetupMinOverride !== undefined
+        ? Math.max(0, ac.tempoSetupMinOverride)
+        : setupMin > 0
+          ? setupMin
+          : 0;
+    const horasSolda = round(tempoSoldaMin / 60, 2);
+    const custoMaquina = horasSolda > 0 && rkwMaqHora > 0 ? round(horasSolda * rkwMaqHora, 2) : 0;
+    const custoTotal = round(custoMaterial + custoMaquina, 2);
+
+    const espLabel = `${(espCm / 100).toFixed(2).replace(".", ",")} m`;
+    const avisoMetalon =
+      totalBarras === 0
+        ? "Configuração necessária: informe largura e altura do item para calcular o Metalon."
+        : null;
+
+    const detalheParts = [
+      perfilNome,
+      `Reforço a cada ${espLabel}`,
+      totalMetros > 0 ? `${totalMetros.toFixed(2).replace(".", ",")} m (${totalBarras} ${totalBarras === 1 ? "barra" : "barras"} ${(barraCompCm / 100).toFixed(0)}m)` : null,
+      descontoAcmAplicadoCm > 0
+        ? `Compensação ACM: -${descontoAcmAplicadoCm.toFixed(2).replace(".", ",")} cm/lado`
+        : null,
+      totalPesoKg > 0 ? `${totalPesoKg.toFixed(1).replace(".", ",")} kg` : null,
+    ].filter(Boolean);
+
+    return {
+      valor: custoTotal,
+      detalhe: detalheParts.join(" • "),
+      tempoSetupMinAplicado: tempoSoldaMin,
+      velocidadeHoraAplicada: velHora,
+      tempoMin: tempoSoldaMin,
+      exigeOperador: false,
+      custoMaterial,
+      custoMaoDeObra: 0,
+      custoMaquina,
+      horasAplicadas: horasSolda,
+      custoHoraRkwAplicado: rkwMaqHora,
+      quantidadeMaterial: totalBarras,
+      precoMaterialUnitario: custoPorBarra,
+      materialNome: perfilNome,
+      materialUnidade: `barra ${(barraCompCm / 100).toFixed(0)}m`,
+      custoDireto: 0,
+      tipoF5: custoMaquina > 0 ? "Prod" : "MP",
+      avisoOperador: avisoMetalon,
+    };
+  }
 
   // 1) MOTOR NATIVO GE4 — GUILHOTINA AUTOMÁTICA (Corte de Entrada + Refile Final)
   if (isGuilhotina) {
@@ -2247,12 +2461,38 @@ function calcularAcabamentoAutomatico(
     const custoTotalFinal = round(custoHoraArred + custoMatTotal + evalRes.custoDireto, 2);
     const tempoMin = round(horasArred * 60, 1);
 
+    const parsDescCheck = Array.isArray(pJson.ge4_parsdesc) ? (pJson.ge4_parsdesc as string[]) : [];
+    const parsPdCheck = Array.isArray(pJson.ge4_parspd) ? (pJson.ge4_parspd as string[]) : [];
+    const temParSemPadrao = parsDescCheck.some(
+      (desc, idx) => Boolean(desc && desc.trim()) && (!parsPdCheck[idx] || !String(parsPdCheck[idx]).trim()),
+    );
+    const parValores = [ac.par1, ac.par2, ac.par3, ac.par4];
+    const faltaParObrigatorio =
+      temParSemPadrao &&
+      parsDescCheck.some(
+        (desc, idx) =>
+          Boolean(desc && desc.trim()) &&
+          (!parsPdCheck[idx] || !String(parsPdCheck[idx]).trim()) &&
+          (parValores[idx] === null || parValores[idx] === undefined),
+      );
+    const calcDescCheck = Array.isArray(pJson.ge4_calcdesc) ? (pJson.ge4_calcdesc as string[]) : [];
+    const faltaDificuldadeOuOpcao =
+      calcDescCheck.length > 0 && !ac.cem1 && !ac.cem2 && !ac.cem3 && !ac.dificuldade;
+
+    const avisoFinalGe4 =
+      evalRes.avisoOperador ??
+      (custoTotalFinal <= 0 && (faltaParObrigatorio || faltaDificuldadeOuOpcao)
+        ? `Configuração obrigatória: preencha ${faltaParObrigatorio ? "os parâmetros (tempo/medida)" : "a opção/dificuldade"} para calcular "${ac.nome}".`
+        : custoTotalFinal <= 0
+          ? `Atenção: "${ac.nome}" está zerado — configure tempo, parâmetros ou dificuldade para entrar no orçamento.`
+          : null);
+
     const partes = [
       horasArred > 0 ? `${horasArred.toFixed(2).replace(".", ",")}h (${Math.round(tempoMin)} min)` : null,
       custoHoraArred > 0 ? `RKW R$ ${custoHoraArred.toFixed(2).replace(".", ",")}` : null,
       custoMatTotal > 0 ? `Mat. R$ ${custoMatTotal.toFixed(2).replace(".", ",")}` : null,
       evalRes.custoDireto > 0 ? `Direto R$ ${evalRes.custoDireto.toFixed(2).replace(".", ",")}` : null,
-      evalRes.avisoOperador ? `⚠ ${evalRes.avisoOperador}` : null,
+      avisoFinalGe4 ? `⚠ ${avisoFinalGe4}` : null,
     ].filter(Boolean);
 
     return {
@@ -2273,7 +2513,7 @@ function calcularAcabamentoAutomatico(
       materialUnidade: mat1Meta?.un ?? (qtdMat1 > 0 ? "un" : null),
       custoDireto: evalRes.custoDireto,
       tipoF5: isTerc || (custoHoraArred === 0 && evalRes.custoDireto > 0) ? "3os" : "Prod",
-      avisoOperador: evalRes.avisoOperador ?? null,
+      avisoOperador: avisoFinalGe4,
     };
   }
 
@@ -2324,6 +2564,11 @@ function calcularAcabamentoAutomatico(
     custoMaterial > 0 ? `Mat.: R$ ${custoMaterial.toFixed(2)}` : null,
   ].filter(Boolean);
 
+  const avisoFallback =
+    valor <= 0
+      ? `Configuração necessária: informe tempo (minutos), parâmetros ou custo manual para calcular "${ac.nome}".`
+      : null;
+
   return {
     valor,
     detalhe: partesDetalhe.join(" • "),
@@ -2342,7 +2587,7 @@ function calcularAcabamentoAutomatico(
     materialUnidade: unidade,
     custoDireto: 0,
     tipoF5: custoMaquina === 0 && custoMaterial > 0 ? "MP" : "Prod",
-    avisoOperador: null,
+    avisoOperador: avisoFallback,
   };
 }
 
@@ -2361,7 +2606,7 @@ export function calcularComparadorMaquinasPlano(params: {
   finishes?: FinishRecord[];
   selectedMachineCode: string | null;
 }): PlanoComparadorMaquinaRow[] {
-  const exigeImpressao = params.plano.cores !== "sem_impressao";
+  const exigeImpressao = !isSemImpressao(params.plano.cores);
   const exigeCor = exigeImpressao && !params.plano.cores.startsWith("1");
 
   const candidates = params.machines.filter((m) => {
@@ -2508,6 +2753,121 @@ export function calcularItemOrcamento(
   parcelasCredito: number,
   custoHoraHomemPadrao = 0,
 ): CalculatedItemResult {
+  const formaItemEfetiva: FormaPagamentoTipo = item.formaPagamentoItem
+    ? mapFormaPagamentoToEngine(item.formaPagamentoItem)
+    : formaPagamento;
+  const parcelasItemEfetivas =
+    item.formaPagamentoItem === "CartaoCredito"
+      ? Math.max(1, Math.min(12, item.parcelasCreditoItem ?? parcelasCredito))
+      : item.formaPagamentoItem
+        ? 1
+        : parcelasCredito;
+  const itemPricingConfig: ConfigFinanceiraHierarquia = {
+    ...pricingConfig,
+    margemTipoOrcamentoPct: item.margemTipoPct ?? pricingConfig.margemTipoOrcamentoPct,
+    impostosTipoOrcamentoPct: item.impostosTipoPct ?? pricingConfig.impostosTipoOrcamentoPct,
+    taxaFinTelaOverridePct:
+      item.taxaFinItemPct !== null && item.taxaFinItemPct !== undefined
+        ? item.taxaFinItemPct
+        : pricingConfig.taxaFinTelaOverridePct,
+  };
+
+  // MODO TERCEIRIZAÇÃO: apenas medida (L × A) + valor de custo (sem substrato/máquina e sem exibir "terceirização" ao cliente)
+  if (item.ehTerceirizado) {
+    const custoTerc = round(Math.max(0, Number(item.custoTerceirizado ?? 0)), 2);
+    const precoTerc = calcularPrecoFinal({
+      quantidadeItem: Math.max(1, item.quantidade || 1),
+      custoMaterial: 0,
+      custoMaquinaRkw: 0,
+      custoAcabamentos: custoTerc,
+      custoInstalacao: 0,
+      config: itemPricingConfig,
+      formaPagamento: formaItemEfetiva,
+      parcelasCredito: parcelasItemEfetivas,
+    });
+    const p0 = item.planos[0];
+    const wCm = Math.max(0, Number(p0?.larguraCm ?? 0));
+    const hCm = Math.max(0, Number(p0?.alturaCm ?? 0));
+    const areaTercM2 = round(((wCm * hCm) / 10000) * Math.max(1, item.quantidade || 1), 3);
+    const perimTercM = round(((2 * (wCm + hCm)) / 100) * Math.max(1, item.quantidade || 1), 3);
+    const tituloLimpo = sanitizeTextoSemTerceirizacao(item.tituloServico, "Serviço Gráfico");
+    const f5Imp = round(
+      precoTerc.valorVendaFinalComTaxas * (precoTerc.impostosAplicadosPct / 100),
+      2,
+    );
+    const f5Com = round(
+      precoTerc.valorVendaFinalComTaxas * (precoTerc.comissaoAplicadaPct / 100),
+      2,
+    );
+    const f5CmVal = round(precoTerc.valorVendaFinalComTaxas - custoTerc - f5Imp - f5Com, 2);
+    const f5CmPct =
+      precoTerc.valorVendaFinalComTaxas > 0
+        ? round((f5CmVal / precoTerc.valorVendaFinalComTaxas) * 100, 1)
+        : 0;
+
+    return {
+      itemId: item.id,
+      tituloServico: tituloLimpo,
+      quantidade: Math.max(1, item.quantidade || 1),
+      unidadeComercial: item.unidadeComercial,
+      prazoDiasUteis: item.prazoDiasUteis,
+      ehTerceirizado: true,
+      planos: [],
+      acabamentos: [],
+      acabamentosComPendencia: [],
+      custoSubstratoTotal: 0,
+      custoImpressaoTotal: 0,
+      custoMaquinaRkwTotal: 0,
+      custoMetalonTotal: 0,
+      custoAcabamentosTotal: custoTerc,
+      custoInsumosAvulsosTotal: 0,
+      custoInstalacaoTotal: 0,
+      custoMatrizesTotal: 0,
+      custoTotalItem: custoTerc,
+      rkwRows: [
+        {
+          componente: "Serviço Externo / Produção",
+          detalhe: wCm > 0 && hCm > 0 ? `${tituloLimpo} (${wCm}×${hCm} cm)` : tituloLimpo,
+          custo: custoTerc,
+          pct: "100,0%",
+        },
+      ],
+      f5Linhas:
+        custoTerc > 0
+          ? [
+              {
+                ordem: 1,
+                planoNumero: 1,
+                descricao: tituloLimpo,
+                quantidade: Math.max(1, item.quantidade || 1),
+                unidade: item.unidadeComercial || "un",
+                precoUnitario: round(custoTerc / Math.max(1, item.quantidade || 1), 4),
+                custoTotal: custoTerc,
+                tipo: "3os",
+              },
+            ]
+          : [],
+      f5Resumo: {
+        materiaPrima: 0,
+        servicos3os: custoTerc,
+        producao: 0,
+        custoTotal: custoTerc,
+        comissoes: f5Com,
+        contribuicaoMarginalValor: f5CmVal,
+        contribuicaoMarginalPct: f5CmPct,
+        cfAtingidoPct: 0,
+        cfAtingidoValor: 0,
+      },
+      areaTotalM2: areaTercM2,
+      perimetroTotalM: perimTercM,
+      folhasBrutasTotal: 0,
+      lombadaMm: 0,
+      wireoBitolaSugerida: null,
+      valorVendaItemComTaxas: precoTerc.valorVendaFinalComTaxas,
+      valorUnitarioFinal: precoTerc.valorUnitarioFinal,
+    };
+  }
+
   const overridesSeen: boolean[] = [];
   const subGroups = buildSubstrateProfileGroups(catalog.substrates);
 
@@ -2835,6 +3195,22 @@ export function calcularItemOrcamento(
     });
 
     const selectedTechRules = evaluatePlanoTechnicalRules(substrate, selectedMachine, plano);
+    const bulkRegra = Number(
+      (substrate.regras_calculo_json as Record<string, unknown> | undefined)?.bulk_cm3_g ?? 0,
+    );
+    const espCalc = calcularEspessuraFolhaMm({
+      gramaturaG: substrate.gramatura_g,
+      bulk: bulkRegra > 0 ? bulkRegra : null,
+      espessuraMmManual: substrate.espessura_mm > 0 ? substrate.espessura_mm : null,
+      nome: substrate.nome,
+      categoria: substrate.categoria,
+    });
+    const lombadaPlanoAuto =
+      selectedTechRules.lombadaMm && selectedTechRules.lombadaMm > 0
+        ? selectedTechRules.lombadaMm
+        : plano.paginasOuVias > 2 && espCalc.espessuraMm > 0
+          ? round(Math.ceil(plano.paginasOuVias / 2) * espCalc.espessuraMm, 2)
+          : 0;
 
     return {
       planoId: plano.id,
@@ -2860,7 +3236,9 @@ export function calcularItemOrcamento(
       linhas: evaluated.linhas,
       aparaPct: evaluated.aparaPct,
       pesoEstimadoKg: evaluated.pesoEstimadoKg,
-      lombadaMm: selectedTechRules.lombadaMm,
+      lombadaMm: lombadaPlanoAuto,
+      espessuraFolhaMm: espCalc.espessuraMm,
+      bulkUsado: espCalc.bulkUsado,
       alertasTecnicos: selectedTechRules.alertasTecnicos,
       densidadeModoId: evaluated.densidadeModoId,
       densidadeModoLabel: evaluated.densidadeModoLabel,
@@ -2939,7 +3317,8 @@ export function calcularItemOrcamento(
         itemPlanos: item.planos,
       },
       catalog.finishes,
-      catalog.machines
+      catalog.machines,
+      catalog.substrates,
     );
     const hasManualOverride = ac.custoManualOverride !== null && ac.custoManualOverride !== undefined;
     const custoAplicado = hasManualOverride ? round(ac.custoManualOverride!, 2) : auto.valor;
@@ -2984,10 +3363,20 @@ export function calcularItemOrcamento(
     planosCalc.reduce((s, p) => s + p.custoMaquinaRkw + (p.custoHoraHomem ?? 0), 0),
     2
   );
-  const custoMetalonTotal = round(
-    planosCalc.reduce((s, p) => s + p.custoMetalon, 0),
-    2
+  const temAcabamentoMetalonAtivo = acabamentosCalc.some(
+    (a) =>
+      a.checked &&
+      (a.nome.toLowerCase().includes("metalon") ||
+        (item.acabamentos.find((x) => x.id === a.id)?.acabamentoCodigo ?? "")
+          .toUpperCase()
+          .includes("METALON")),
   );
+  const custoMetalonTotal = temAcabamentoMetalonAtivo
+    ? 0
+    : round(
+        planosCalc.reduce((s, p) => s + p.custoMetalon, 0),
+        2,
+      );
   const custoAcabamentosTotal = round(
     acabamentosCalc.filter((a) => a.checked).reduce((s, a) => s + a.custoAplicado, 0),
     2
@@ -3030,14 +3419,22 @@ export function calcularItemOrcamento(
     custoMaquinaRkw: custoMaquinaRkwTotal,
     custoAcabamentos: custoAcabamentosAgrupado,
     custoInstalacao: custoInstalacaoTotal,
-    config: {
-      ...pricingConfig,
-      margemTipoOrcamentoPct: item.margemTipoPct ?? pricingConfig.margemTipoOrcamentoPct,
-      impostosTipoOrcamentoPct: item.impostosTipoPct ?? pricingConfig.impostosTipoOrcamentoPct,
-    },
-    formaPagamento,
-    parcelasCredito,
+    config: itemPricingConfig,
+    formaPagamento: formaItemEfetiva,
+    parcelasCredito: parcelasItemEfetivas,
   });
+
+  const lombadaEditorial = calcularLombadaEditorial(
+    item.planos.map((pl, pIdx) => ({
+      nome: pl.nome,
+      paginasOuVias: pl.paginasOuVias,
+      ehPaginado: pl.ehPaginado,
+      espessuraFolhaMm: planosCalc[pIdx]?.espessuraFolhaMm ?? 0,
+    })),
+  );
+  const acabamentosComPendencia = acabamentosCalc
+    .filter((a) => a.checked && !a.hasManualOverride && Boolean(a.avisoOperador))
+    .map((a) => a.nome);
 
   const denomPct = Math.max(0.01, custoTotalItem);
   const pct = (val: number) => `${((val / denomPct) * 100).toFixed(1).replace(".", ",")}%`;
@@ -3354,6 +3751,9 @@ export function calcularItemOrcamento(
     areaTotalM2,
     perimetroTotalM,
     folhasBrutasTotal,
+    lombadaMm: lombadaEditorial.lombadaMm,
+    wireoBitolaSugerida: lombadaEditorial.wireoBitolaSugerida,
+    acabamentosComPendencia,
     valorVendaItemComTaxas: precoItem.valorVendaFinalComTaxas,
     valorUnitarioFinal: precoItem.valorUnitarioFinal,
   };
@@ -3609,6 +4009,7 @@ export function calcularOrcamentoCompleto(
     hasLegacyQuoteOverride && sumIncludedRaw > 0 ? valorFinalComTaxas / sumIncludedRaw : 1;
 
   const itensAjustados: CalculatedItemResult[] = itensCalc.map((it, idx) => {
+    const rawItem = orcamento.itens[idx];
     const isIncluded = itemIncludedFlags[idx] ?? true;
     const isManual = itemManualFlags[idx] ?? false;
     const val = hasLegacyQuoteOverride && isIncluded
@@ -3622,12 +4023,37 @@ export function calcularOrcamentoCompleto(
       ? round(val - it.f5Resumo.materiaPrima - it.f5Resumo.servicos3os - f5Imp - f5Com, 2)
       : 0;
     const f5CmPct = val > 0 ? round((f5CmVal / val) * 100, 1) : 0;
+
+    // Condição de pagamento individual do item (com fallback para a do orçamento)
+    const formaItem = rawItem?.formaPagamentoItem ?? orcamento.formaPagamento;
+    const condItem = rawItem?.condicaoPagamentoItem ?? cond;
+    const pctEntItem =
+      condItem === "sinal_50_50"
+        ? 50
+        : condItem === "entrada_personalizada"
+          ? Math.max(0, Math.min(100, rawItem?.entradaPctItem ?? orcamento.entradaPct ?? 0))
+          : 0;
+    const parcItem =
+      formaItem === "CartaoCredito"
+        ? Math.max(1, Math.min(12, rawItem?.parcelasCreditoItem ?? orcamento.parcelasCredito))
+        : 1;
+    const valorEntradaItem = pctEntItem > 0 ? round(val * (pctEntItem / 100), 2) : 0;
+    const valorSaldoItem = round(Math.max(0, val - valorEntradaItem), 2);
+    const valorParcelaItem = round(val / parcItem, 2);
+
     return {
       ...it,
       valorVendaItemComTaxas: val,
       valorUnitarioFinal: round(val / Math.max(1, it.quantidade), 4),
       hasManualOverride: isManual,
       incluirNaProposta: isIncluded,
+      formaPagamentoItem: formaItem,
+      condicaoPagamentoItem: condItem,
+      condicaoPagamentoTextoItem: rawItem?.condicaoPagamentoTextoItem,
+      entradaPctItem: pctEntItem,
+      valorEntradaItem,
+      valorSaldoItem,
+      valorParcelaItem,
       f5Resumo: it.f5Resumo
         ? {
             ...it.f5Resumo,

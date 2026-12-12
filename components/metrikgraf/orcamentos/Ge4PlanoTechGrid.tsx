@@ -117,7 +117,9 @@ export interface Ge4PlanoTechGridProps {
   onToggleMatriz?: () => void;
 }
 
-const COR_OPCOES = ["4x0", "4x4", "4x1", "1x0", "1x1", "0x0"] as const;
+import { isSemImpressao } from "@/lib/metrikgraf/orcamentos/cvRules";
+
+const COR_OPCOES = ["4x0", "4x4", "4x1", "1x0", "1x1", "sem_impressao"] as const;
 
 export function Ge4PlanoTechGrid({
   plano,
@@ -245,13 +247,23 @@ export function Ge4PlanoTechGrid({
       : hAcerto * 60;
 
   const machineOptions = useMemo<SearchableSelectOption[]>(() => {
-    const opts: SearchableSelectOption[] = [];
-    if (isChapa || !maqCode) {
+    const opts: SearchableSelectOption[] = [
+      {
+        value: "__auto__",
+        label: planoCalc?.machine?.nome && !maqCode
+          ? `Automática — ${planoCalc.machine.nome} (menor custo)`
+          : "Automática (menor custo compatível)",
+        group: "Seleção Inteligente",
+        subtitle: "Escolhe automaticamente a máquina mais barata para o substrato",
+        searchText: "automatica menor custo mais barata auto",
+      },
+    ];
+    if (isChapa || isSemImpressao(plano.cores)) {
       opts.push({
         value: "__none__",
-        label: "Sem impressão direta (somente chapa / corte)",
-        group: "Sem Impressora",
-        subtitle: "Ideal para chapas recortadas ou sem estampa direta",
+        label: "Sem máquina de impressão (somente substrato)",
+        group: "Sem Impressão",
+        subtitle: "Sem custo de impressão direta",
         searchText: "sem impressao direta chapa router recorte",
       });
     }
@@ -261,7 +273,7 @@ export function Ge4PlanoTechGrid({
       opts.push({
         value: val,
         label: m.nome,
-        group: m.categoria || "Impressoras",
+        group: m.categoria || "Máquinas",
         subtitle: m.velocidade_nominal
           ? `${formatNumberBR(m.velocidade_nominal, 0)} ${velUnit}`
           : undefined,
@@ -272,7 +284,7 @@ export function Ge4PlanoTechGrid({
       });
     }
     return opts;
-  }, [compatiblePrinters, isChapa, maqCode]);
+  }, [compatiblePrinters, isChapa, maqCode, plano.cores, planoCalc?.machine?.nome]);
 
   const densityOptions = useMemo<SearchableSelectOption[]>(() => {
     const ldMaiorMm = Math.max(
@@ -473,32 +485,47 @@ export function Ge4PlanoTechGrid({
   const numVias = Math.max(1, plano.numVias ?? 1);
   const folhasPorBloco = Math.max(1, plano.folhasPorBloco ?? 50);
 
+  const normalizedCores = isSemImpressao(plano.cores)
+    ? "sem_impressao"
+    : COR_OPCOES.includes(plano.cores as (typeof COR_OPCOES)[number])
+      ? plano.cores
+      : "4x0";
+
   return (
-    <div className="space-y-2 rounded-md border border-slate-300 bg-white p-2 shadow-2xs">
-      {/* BARRA SUPERIOR DO PLANO: Máquina + Qualidade + Verso/Cores + Chapa */}
-      <div className="grid grid-cols-1 gap-2 rounded border border-slate-200 bg-[#f6f9fc] p-2 md:grid-cols-[minmax(220px,1.5fr)_minmax(140px,1fr)_auto]">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[11px] font-semibold text-blue-900">Máquina de Impressão</span>
+    <div className="space-y-3 rounded-xl border border-slate-300 bg-white p-3 shadow-2xs">
+      {/* BARRA SUPERIOR DO PLANO: Máquina + Qualidade + Verso/Cores */}
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-[#f6f9fc] p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs font-semibold text-blue-900">
+              {isSemImpressao(plano.cores) ? "Máquina / Equipamento" : "Máquina de Impressão"}
+            </span>
+            {!maqCode && planoCalc?.machine?.nome && (
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800">
+                Auto: menor custo
+              </span>
+            )}
+          </div>
           <SearchableSelect
-            value={maqCode || "__none__"}
-            onChange={(val) => onChangeMachine(val === "__none__" ? "" : val)}
+            value={maqCode || "__auto__"}
+            onChange={(val) => onChangeMachine(val === "__auto__" || val === "__none__" ? "" : val)}
             options={machineOptions}
-            placeholder="Buscar máquina..."
-            searchPlaceholder="Digite o nome da impressora..."
+            placeholder="Automática (mais barata)..."
+            searchPlaceholder="Digite o nome da máquina..."
             hideIcon
-            minMenuWidth={300}
+            minMenuWidth={320}
             ariaLabel="Máquina de Impressão"
-            triggerClassName="flex h-8 w-full items-center justify-between gap-1.5 rounded border border-slate-300 bg-white px-2 text-left text-[12px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
+            triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
             triggerStyle={{}}
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-semibold text-slate-600">Qualidade / Densidade</span>
+            <span className="text-xs font-semibold text-slate-700">Qualidade / Densidade</span>
             {planoCalc?.clickFaixaLabel && (planoCalc?.clickPrecoUnitario ?? 0) > 0 && (
               <span
-                className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-900"
+                className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-900"
                 title="Faixa de clique calculada automaticamente pelo maior lado da folha de corte (A4 ≤33cm, A3 ≤48,6cm, Banner ≥48,7cm)"
               >
                 {planoCalc.clickFaixaLabel} • R$ {formatNumberBR(planoCalc.clickPrecoUnitario ?? 0, 2)}/clq
@@ -518,33 +545,33 @@ export function Ge4PlanoTechGrid({
               placeholder="Selecionar modo..."
               searchPlaceholder="Buscar modo..."
               hideIcon
-              minMenuWidth={220}
+              minMenuWidth={240}
               ariaLabel="Modo e Qualidade de Impressão"
-              triggerClassName="flex h-8 w-full items-center justify-between gap-1.5 rounded border border-sky-200 bg-sky-50/70 px-2 text-left text-[12px] font-semibold text-sky-950 outline-none transition hover:border-sky-400"
+              triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 text-left text-[13px] font-semibold text-sky-950 outline-none transition hover:border-sky-400"
               triggerStyle={{}}
             />
           ) : (
-            <div className="flex h-8 items-center rounded border border-slate-200 bg-slate-100 px-2 text-[12px] text-slate-500">
+            <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[13px] text-slate-500">
               Padrão ({plano.densidade || "Média"})
             </div>
           )}
         </div>
 
         <div className="flex items-end gap-1.5">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-semibold text-slate-600">Cores (F/V)</span>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-slate-700">Cores (F/V)</span>
             <select
               aria-label="Cores Frente e Verso"
-              value={COR_OPCOES.includes(plano.cores as (typeof COR_OPCOES)[number]) ? plano.cores : "4x0"}
+              value={normalizedCores}
               onChange={(e) => onChangePlano((pl) => ({ ...pl, cores: e.target.value }))}
-              className="h-8 rounded border border-slate-300 bg-white px-2 font-mono text-[12px] font-semibold text-slate-900 outline-none focus:border-sky-500"
+              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-[13px] font-semibold text-slate-900 outline-none focus:border-sky-500"
             >
               <option value="4x0">4x0 (Só Frente)</option>
               <option value="4x4">4x4 (Frente e Verso)</option>
               <option value="4x1">4x1 (Cor / PB)</option>
               <option value="1x0">1x0 (PB Frente)</option>
               <option value="1x1">1x1 (PB F/V)</option>
-              <option value="0x0">0x0 (Sem Impressão)</option>
+              <option value="sem_impressao">Sem impressão</option>
             </select>
           </div>
         </div>

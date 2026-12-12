@@ -10,6 +10,10 @@ import {
   renderPropostaTemplate,
 } from "@/lib/metrikgraf/config-geral/defaults";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
+import {
+  formatCoresLabel,
+  sanitizeTextoSemTerceirizacao,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
 import type { CalculatedOrcamentoResult } from "@/lib/metrikgraf/orcamentos/calculator";
 import type {
   ConfigFinanceiraCompleta,
@@ -25,6 +29,7 @@ interface OrcamentoPdfA4ModalProps {
   empresa: TenantEmpresaInfo;
   configFinanceira?: ConfigFinanceiraCompleta;
   onSyncSelectedItems?: (selectedIds: string[]) => void;
+  onSyncExibirValorTotal?: (exibir: boolean) => void;
 }
 
 export function OrcamentoPdfA4Modal({
@@ -35,6 +40,7 @@ export function OrcamentoPdfA4Modal({
   empresa,
   configFinanceira,
   onSyncSelectedItems,
+  onSyncExibirValorTotal,
 }: OrcamentoPdfA4ModalProps) {
   const t = useT();
   const locale = useTagDeIdioma();
@@ -48,6 +54,9 @@ export function OrcamentoPdfA4Modal({
   );
   const [selectedModeloId, setSelectedModeloId] = useState<string>(
     orcConfig.modelo_proposta_padrao_id || modelosProposta[0]?.id || "proposta-1",
+  );
+  const [exibirValorTotal, setExibirValorTotal] = useState<boolean>(
+    orcamento.exibirValorTotalProposta !== false,
   );
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>(() => {
     const pre = orcamento.itens
@@ -257,56 +266,77 @@ export function OrcamentoPdfA4Modal({
           </div>
         </div>
 
-        {orcamento.itens.length > 1 && (
-          <div
-            className="flex flex-wrap items-center gap-2 border-b px-5 py-2.5 text-xs print:hidden"
-            style={{
-              borderColor: "var(--crm-border)",
-              backgroundColor: "var(--crm-surface-muted)",
-            }}
-          >
-            <span className="font-bold uppercase tracking-wider text-[10.5px]" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Itens na Proposta")} ({validSelectedIds.length}/{orcamento.itens.length}):
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {orcamento.itens.map((it, idx) => {
-                const checked = validSelectedIds.includes(it.id);
-                const valItem = calculado.itens[idx]?.valorVendaItemComTaxas ?? 0;
-                return (
-                  <label
-                    key={it.id}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                      checked
-                        ? "border-indigo-500 bg-indigo-50 text-indigo-950"
-                        : "border-slate-300 bg-white/70 text-slate-500 hover:bg-white"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => handleToggleItemSelection(it.id)}
-                      className="h-3.5 w-3.5 accent-indigo-600"
-                    />
-                    <span className="font-mono">{String(idx + 1).padStart(2, "0")}</span>
-                    <span className="max-w-[160px] truncate">{it.tituloServico}</span>
-                    <span className="font-mono font-bold text-indigo-700">
-                      {formatBRL(valItem)}
-                    </span>
-                  </label>
-                );
-              })}
-              {validSelectedIds.length < orcamento.itens.length && (
-                <button
-                  type="button"
-                  onClick={handleSelectAllItems}
-                  className="rounded-lg border border-indigo-300 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
-                >
-                  {t("Selecionar todos")}
-                </button>
-              )}
-            </div>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-2.5 text-xs print:hidden"
+          style={{
+            borderColor: "var(--crm-border)",
+            backgroundColor: "var(--crm-surface-muted)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {orcamento.itens.length > 1 && (
+              <>
+                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+                  {t("Itens na Proposta")} ({validSelectedIds.length}/{orcamento.itens.length}):
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {orcamento.itens.map((it, idx) => {
+                    const checked = validSelectedIds.includes(it.id);
+                    const valItem = calculado.itens[idx]?.valorVendaItemComTaxas ?? 0;
+                    const tituloLimpo = sanitizeTextoSemTerceirizacao(it.tituloServico, "Serviço Gráfico");
+                    return (
+                      <label
+                        key={it.id}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                          checked
+                            ? "border-indigo-500 bg-indigo-50 text-indigo-950"
+                            : "border-slate-300 bg-white/70 text-slate-500 hover:bg-white"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleItemSelection(it.id)}
+                          className="h-3.5 w-3.5 accent-indigo-600"
+                        />
+                        <span className="font-mono">{String(idx + 1).padStart(2, "0")}</span>
+                        <span className="max-w-[160px] truncate">{tituloLimpo}</span>
+                        <span className="font-mono font-bold text-indigo-700">
+                          {formatBRL(valItem)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                  {validSelectedIds.length < orcamento.itens.length && (
+                    <button
+                      type="button"
+                      onClick={handleSelectAllItems}
+                      className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                    >
+                      {t("Selecionar todos")}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
-        )}
+
+          <label
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs select-none"
+            title="Desmarque para orçamento comparativo (ex.: 100 / 200 / 300 un.) onde o cliente escolhe apenas uma opção"
+          >
+            <input
+              type="checkbox"
+              checked={exibirValorTotal}
+              onChange={(e) => {
+                setExibirValorTotal(e.target.checked);
+                onSyncExibirValorTotal?.(e.target.checked);
+              }}
+              className="h-4 w-4 accent-indigo-600"
+            />
+            <span>{t("Exibir Valor Total dos Itens")}</span>
+          </label>
+        </div>
 
         <div className="overflow-y-auto bg-slate-200/70 p-4 sm:p-6 print:overflow-visible print:bg-white print:p-0">
           <div className="metrik-a4-print-root mx-auto min-h-[270mm] w-full max-w-[210mm] rounded-lg bg-white p-8 text-slate-900 shadow-md print:max-w-none print:rounded-none print:p-0 print:shadow-none">
@@ -438,27 +468,47 @@ export function OrcamentoPdfA4Modal({
                         </td>
                         <td className="px-2.5 py-2.5">
                           <div className="text-xs font-bold text-slate-900">
-                            {item.tituloServico}
+                            {sanitizeTextoSemTerceirizacao(item.tituloServico, t("Serviço Gráfico"))}
                           </div>
-                          {item.planos.map((pl, pIdx) => {
-                            const subName =
-                              calcItem?.planos[pIdx]?.substrate?.nome ??
-                              pl.substratoNome ??
-                              t("Substrato padrão");
-                            return (
-                              <div key={pl.id} className="mt-0.5 text-[10.5px] text-slate-700">
-                                {pl.nome} • {pl.paginasOuVias > 1 ? `${pl.paginasOuVias} ${t("pág/vias")} • ` : ""}
-                                {formatNumberBR(pl.larguraCm, 0, 2)}×
-                                {formatNumberBR(pl.alturaCm, 0, 2)} cm •{" "}
-                                {pl.cores === "sem_impressao" ? t("Sem Impressão") : `${pl.cores} ${t("cores")}`} •{" "}
-                                {subName}
-                              </div>
-                            );
-                          })}
-                          {acabsChecked.length > 0 && (
-                            <div className="mt-0.5 text-[10.5px] italic text-slate-600">
-                              <span className="font-semibold not-italic">{t("Acabamentos")}:</span>{" "}
-                              {acabsChecked.map((a) => a.nome.split("(")[0]!.trim()).join(" + ")}
+                          {item.ehTerceirizado ? (
+                            item.planos.map((pl) =>
+                              pl.larguraCm > 0 && pl.alturaCm > 0 ? (
+                                <div key={pl.id} className="mt-0.5 text-[10.5px] text-slate-700">
+                                  {t("Medida")}: {formatNumberBR(pl.larguraCm, 0, 2)}×
+                                  {formatNumberBR(pl.alturaCm, 0, 2)} cm
+                                </div>
+                              ) : null,
+                            )
+                          ) : (
+                            <>
+                              {item.planos.map((pl, pIdx) => {
+                                const subName =
+                                  calcItem?.planos[pIdx]?.substrate?.nome ??
+                                  pl.substratoNome ??
+                                  t("Substrato padrão");
+                                const coresTxt = formatCoresLabel(pl.cores);
+                                return (
+                                  <div key={pl.id} className="mt-0.5 text-[10.5px] text-slate-700">
+                                    {item.planos.length > 1 ? `${pl.nome} • ` : ""}
+                                    {pl.paginasOuVias > 1 ? `${pl.paginasOuVias} ${t("pág/vias")} • ` : ""}
+                                    {formatNumberBR(pl.larguraCm, 0, 2)}×
+                                    {formatNumberBR(pl.alturaCm, 0, 2)} cm •{" "}
+                                    {coresTxt === "Sem impressão" ? coresTxt : `${coresTxt} ${t("cores")}`} •{" "}
+                                    {subName}
+                                  </div>
+                                );
+                              })}
+                              {acabsChecked.length > 0 && (
+                                <div className="mt-0.5 text-[10.5px] italic text-slate-600">
+                                  <span className="font-semibold not-italic">{t("Acabamentos")}:</span>{" "}
+                                  {acabsChecked.map((a) => a.nome.split("(")[0]!.trim()).join(" + ")}
+                                </div>
+                              )}
+                            </>
+                          )}
+                          {item.condicaoPagamentoTextoItem && (
+                            <div className="mt-0.5 text-[10.5px] font-medium text-indigo-800">
+                              {t("Pagamento:")} {item.condicaoPagamentoTextoItem}
                             </div>
                           )}
                           {item.observacoesComerciais && (
@@ -489,23 +539,25 @@ export function OrcamentoPdfA4Modal({
               </table>
             </div>
 
-            <div className="mt-4 flex items-center justify-between rounded-lg border-2 border-indigo-700 bg-indigo-50/70 px-4 py-3">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-800">
-                  {t("VALOR TOTAL DO ORÇAMENTO")}
+            {exibirValorTotal && (
+              <div className="mt-4 flex items-center justify-between rounded-lg border-2 border-indigo-700 bg-indigo-50/70 px-4 py-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-800">
+                    {t("VALOR TOTAL DO ORÇAMENTO")}
+                  </div>
+                  <div className="mt-0.5 text-xs font-medium text-slate-700">
+                    {t("Condição selecionada:")}{" "}
+                    <strong>{orcamento.condicaoPagamentoTexto}</strong>
+                    {orcamento.formaPagamento === "CartaoCredito" &&
+                      orcamento.parcelasCredito > 1 &&
+                      ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-xs font-medium text-slate-700">
-                  {t("Condição selecionada:")}{" "}
-                  <strong>{orcamento.condicaoPagamentoTexto}</strong>
-                  {orcamento.formaPagamento === "CartaoCredito" &&
-                    orcamento.parcelasCredito > 1 &&
-                    ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
+                <div className="font-mono text-2xl font-extrabold tabular-nums text-indigo-800">
+                  {formatBRL(totalSelecionado)}
                 </div>
               </div>
-              <div className="font-mono text-2xl font-extrabold tabular-nums text-indigo-800">
-                {formatBRL(totalSelecionado)}
-              </div>
-            </div>
+            )}
 
             <div className="mt-5 grid grid-cols-2 gap-6 border-t border-slate-200 pt-4 text-[10.5px] leading-relaxed text-slate-700">
               <div>
@@ -515,7 +567,12 @@ export function OrcamentoPdfA4Modal({
                 <p>
                   • <strong>{t("Forma / Condição:")}</strong> {orcamento.condicaoPagamentoTexto}
                 </p>
-                {exigeEntradaSelecionado ? (
+                {!exibirValorTotal ? (
+                  <p>
+                    • <strong>{t("Proposta por opção:")}</strong>{" "}
+                    {t("Valores apresentados individualmente por item/tiragem (sem soma consolidada).")}
+                  </p>
+                ) : exigeEntradaSelecionado ? (
                   <>
                     <p>
                       • <strong>{t("Sinal / Entrada na Aprovação:")}</strong>{" "}

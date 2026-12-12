@@ -120,40 +120,45 @@ export function OrcamentosListView({
   }, [orcamentos, searchQ, statusFilter, showInactive]);
 
   return (
-    <div className="mx-auto max-w-[1520px] space-y-4">
+    <div className="mx-auto max-w-[1520px] space-y-5">
+      {/* Cabeçalho da Página */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-xs"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-            style={{
-              backgroundColor: "var(--crm-accent-soft)",
-              color: "var(--crm-accent)",
-            }}
-          >
-            <Database className="h-3.5 w-3.5" />
-            {loading ? t("Sincronizando...") : t("Conectado ao CRM")}
-          </span>
-
-          <span className="text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+              {t("Orçamentos")}
+            </h1>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: "var(--crm-accent-soft)",
+                color: "var(--crm-accent)",
+              }}
+            >
+              <Database className="h-3.5 w-3.5" />
+              {loading ? t("Sincronizando...") : t("Conectado ao CRM")}
+            </span>
+          </div>
+          <p className="text-sm text-[var(--crm-text-muted)]">
             {t("Orçamentos integrados com Contatos, Negócios, Propostas, Catálogo e Motor Técnico")}
-          </span>
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {podeVerCustos && (
             <Link
               href="/app/cadastros-tecnicos"
-              className="crm-pressable inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+              className="crm-pressable inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-[border-color,color] duration-150 hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface)",
                 color: "var(--crm-text-muted)",
               }}
             >
-              <Sliders className="h-3.5 w-3.5" />
+              <Sliders className="h-4 w-4" />
               {t("Cadastros Técnicos")}
             </Link>
           )}
@@ -161,40 +166,43 @@ export function OrcamentosListView({
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-[border-color,color] duration-[150ms] ease-[var(--ease-out)] hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-[border-color,color] duration-[150ms] ease-[var(--ease-out)] hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
               color: "var(--crm-text)",
             }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             {t("Atualizar")}
           </button>
 
           <button
             type="button"
             onClick={onNewOrcamento}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition-[filter,opacity] duration-[150ms] ease-[var(--ease-out)] hover:brightness-95"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition-[filter,opacity] duration-[150ms] ease-[var(--ease-out)] hover:brightness-95 sm:text-sm"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             {t("Novo Orçamento")}
           </button>
         </div>
       </div>
 
-      <div className={`crm-stagger-grid grid grid-cols-2 gap-4 ${podeVerCustos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+      {/* Cards de KPIs */}
+      <div
+        className={`crm-stagger-grid grid grid-cols-1 gap-4 sm:grid-cols-2 ${podeVerCustos ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
+      >
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
             {t("Em Aberto (Rascunho + Enviado)")}
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-xl font-extrabold tabular-nums">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-extrabold tabular-nums">
               <CountUp value={kpis.valorAberto} format="currency" />
             </span>
             <span
-              className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
               style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
             >
               {kpis.qtdAberto} {t("un.")}
@@ -202,19 +210,19 @@ export function OrcamentosListView({
           </div>
         </SpotlightCard>
 
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
             {t("Aprovados / O.S.")}
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <span
-              className="font-mono text-xl font-extrabold tabular-nums"
+              className="font-mono text-2xl font-extrabold tabular-nums"
               style={{ color: "var(--crm-accent)" }}
             >
               <CountUp value={kpis.valorAprovado} format="currency" />
             </span>
             <span
-              className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
               style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
             >
               {kpis.qtdAprovados} {t("aprov.")}
@@ -223,16 +231,16 @@ export function OrcamentosListView({
         </SpotlightCard>
 
         {podeVerCustos && (
-          <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-            <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+          <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+            <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
               {t("Margem Média Líquida")}
             </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-xl font-extrabold tabular-nums">
+            <div className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-2xl font-extrabold tabular-nums">
                 <CountUp value={kpis.margemMedia} format="percent" decimals={1} />
               </span>
               <span
-                className="rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums"
+                className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
                 style={{
                   backgroundColor:
                     kpis.margemMedia >= margemMinimaAlertaPct
@@ -250,31 +258,32 @@ export function OrcamentosListView({
           </SpotlightCard>
         )}
 
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
             {t("Total na Carteira Ativa")}
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-xl font-extrabold tabular-nums">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-extrabold tabular-nums">
               <CountUp value={kpis.totalAtivos} suffix={` ${t("orçamentos")}`} />
             </span>
-            <span className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+            <span className="text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
               {t("Carteira")}
             </span>
           </div>
         </SpotlightCard>
       </div>
 
+      {/* Filtros + Tabela */}
       <section
-        className="overflow-hidden rounded-2xl border shadow-xs"
+        className="overflow-hidden rounded-xl border shadow-xs"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
         <div
-          className="flex flex-wrap items-center justify-between gap-3 border-b p-4"
+          className="flex flex-wrap items-center justify-between gap-2.5 border-b p-4 sm:px-5"
           style={{ borderColor: "var(--crm-border)" }}
         >
           <div
-            className="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border px-3 py-2"
+            className="flex h-10 min-w-[240px] flex-1 items-center gap-2.5 rounded-xl border px-3.5"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface-muted)",
@@ -291,7 +300,7 @@ export function OrcamentosListView({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <PillNav
               size="sm"
               ariaLabel={t("Filtrar orçamentos por status")}
@@ -307,8 +316,12 @@ export function OrcamentosListView({
             />
 
             <label
-              className="ml-2 flex cursor-pointer items-center gap-1.5 text-xs font-medium"
-              style={{ color: "var(--crm-text-muted)" }}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold"
+              style={{
+                borderColor: "var(--crm-border)",
+                backgroundColor: "var(--crm-surface-muted)",
+                color: "var(--crm-text-muted)",
+              }}
             >
               <input
                 type="checkbox"
@@ -322,26 +335,26 @@ export function OrcamentosListView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-[13px]">
             <thead>
               <tr
-                className="border-b text-xs font-bold uppercase tracking-wider"
+                className="border-b text-[11px] font-semibold uppercase tracking-wider"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border)",
                   color: "var(--crm-text-subtle)",
                 }}
               >
-                <th className="px-3.5 py-3">{t("N° / Rev.")}</th>
-                <th className="px-3.5 py-3">{t("Cliente & Solicitante")}</th>
-                <th className="px-3.5 py-3">{t("Serviços")}</th>
-                {podeVerCustos && <th className="px-3 py-3 text-right">{t("Custo")}</th>}
-                <th className="px-3 py-3 text-right">{t("Total")}</th>
-                <th className="px-3 py-3 text-right">
+                <th className="px-4 py-3">{t("N° / Rev.")}</th>
+                <th className="px-4 py-3">{t("Cliente & Solicitante")}</th>
+                <th className="px-4 py-3">{t("Serviços")}</th>
+                {podeVerCustos && <th className="px-4 py-3 text-right">{t("Custo")}</th>}
+                <th className="px-4 py-3 text-right">{t("Total")}</th>
+                <th className="px-4 py-3 text-right">
                   {podeVerCustos ? t("Margem") : t("Semáforo")}
                 </th>
-                <th className="px-3 py-3">{t("Status")}</th>
-                <th className="px-3.5 py-3 text-right">{t("Ações")}</th>
+                <th className="px-4 py-3">{t("Status")}</th>
+                <th className="px-4 py-3 text-right">{t("Ações")}</th>
               </tr>
             </thead>
             <tbody>
@@ -382,36 +395,36 @@ export function OrcamentosListView({
                       key={o.id}
                       onDoubleClick={() => onOpenEditor(o)}
                       title={t("Duplo clique para abrir o orçamento")}
-                      className="crm-row-hover cursor-pointer border-b last:border-b-0"
+                      className="crm-row-hover cursor-pointer border-b transition-colors last:border-b-0 hover:bg-[var(--crm-surface-muted)]/50"
                       style={{
                         borderColor: "var(--crm-border)",
                         opacity: o.ativo ? 1 : 0.55,
                       }}
                     >
-                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">
                         <button
                           type="button"
                           onClick={() => onOpenEditor(o)}
-                          className="font-mono text-xs font-extrabold hover:underline"
+                          className="font-mono text-[13px] font-bold hover:underline"
                           style={{ color: "var(--crm-accent)" }}
                         >
                           {o.codigoExibicao}
                         </button>
-                        <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                        <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                           {o.atualizadoEm && !Number.isNaN(new Date(o.atualizadoEm).getTime())
                             ? new Date(o.atualizadoEm).toLocaleDateString(locale)
                             : "—"}
                         </div>
                       </td>
 
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="max-w-[210px] truncate font-bold" style={{ color: "var(--crm-text)" }}>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="max-w-[220px] truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
                             {o.cliente?.nomeRazao ?? "Sem cliente"}
                           </span>
                           {!o.contactId && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
+                              className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
                               style={{
                                 backgroundColor: "var(--crm-surface-muted)",
                                 color: "var(--crm-text-subtle)",
@@ -421,17 +434,17 @@ export function OrcamentosListView({
                             </span>
                           )}
                         </div>
-                        <div className="max-w-[210px] truncate text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                        <div className="mt-0.5 max-w-[220px] truncate text-xs" style={{ color: "var(--crm-text-muted)" }}>
                           {o.cliente?.solicitanteNome ? `${o.cliente.solicitanteNome} • ` : ""}
                           {o.cliente?.telefoneSolicitante ?? ""}
                         </div>
                       </td>
 
-                      <td className="px-3 py-2.5">
-                        <div className="max-w-[220px] truncate font-medium">
+                      <td className="px-4 py-3">
+                        <div className="max-w-[240px] truncate text-[13px] font-medium" style={{ color: "var(--crm-text)" }}>
                           {o.itens?.[0]?.tituloServico ?? "—"}
                         </div>
-                        <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                        <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                           {o.itens?.length ?? 0} {(o.itens?.length ?? 0) === 1 ? t("item") : t("itens")} •{" "}
                           {Number(o.itens?.[0]?.quantidade ?? 0).toLocaleString("pt-BR")}{" "}
                           {o.itens?.[0]?.unidadeComercial ?? ""} • {o.formaPagamento ?? "—"}
@@ -439,23 +452,23 @@ export function OrcamentosListView({
                       </td>
 
                       {podeVerCustos && (
-                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-mono tabular-nums" style={{ color: "var(--crm-text-muted)" }}>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-[13px] tabular-nums" style={{ color: "var(--crm-text-muted)" }}>
                           {formatBRL(o.custoTotalCalculado ?? 0)}
                         </td>
                       )}
 
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-mono text-xs font-extrabold tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-sm font-bold tabular-nums">
                         {formatBRL(o.valorTotalCalculado ?? 0)}
                       </td>
 
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
                         {podeVerCustos ? (
-                          <span className="font-mono font-bold tabular-nums" style={{ color: margemColor }}>
+                          <span className="font-mono text-[13px] font-bold tabular-nums" style={{ color: margemColor }}>
                             {formatNumberBR(margemPct, 1, 2)}%
                           </span>
                         ) : (
                           <span
-                            className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                             style={{ backgroundColor: margemBg, color: margemColor }}
                           >
                             {t(SEMAFORO_LABELS[sem])}
@@ -463,17 +476,17 @@ export function OrcamentosListView({
                         )}
                       </td>
 
-                      <td className="whitespace-nowrap px-2.5 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-3">
                         <div className="flex flex-col items-start gap-1">
                           <span
-                            className="inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                             style={{ backgroundColor: st.bg, color: st.color }}
                           >
                             {t(STATUS_LABELS[o.status] ?? "Rascunho")}
                           </span>
                           {o.enviadoWhatsappEm && (
                             <span
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold"
                               style={{ color: "var(--crm-accent)" }}
                             >
                               <MessageCircle className="h-3 w-3" />
@@ -483,19 +496,19 @@ export function OrcamentosListView({
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onOpenEditor(o)}
                             title={t("Abrir Editor")}
-                            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition hover:opacity-85"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
                             style={{
                               borderColor: "var(--crm-border-strong)",
                               backgroundColor: "var(--crm-surface)",
                             }}
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3.5 w-3.5" />
                             {t("Editar")}
                           </button>
 
@@ -503,24 +516,24 @@ export function OrcamentosListView({
                             type="button"
                             onClick={() => onPreviewPdf(o)}
                             title={t("Visualizar Orçamento A4")}
-                            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition hover:opacity-85"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85"
                             style={{
                               borderColor: "var(--crm-border-strong)",
                               backgroundColor: "var(--crm-surface)",
                               color: "var(--crm-accent)",
                             }}
                           >
-                            <FileText className="h-3 w-3" />
-                            {t("Visualizar")}
+                            <FileText className="h-3.5 w-3.5" />
+                            {t("PDF")}
                           </button>
 
                           {o.ativo && o.status === "convertido_os" ? (
                             <Link
                               href="/app/producao"
                               title={t("Abrir Ordem de Serviço na Produção")}
-                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
                             >
-                              <ClipboardCheck className="h-3 w-3" />
+                              <ClipboardCheck className="h-3.5 w-3.5" />
                               {t("Ver O.S.")}
                             </Link>
                           ) : (
@@ -531,48 +544,54 @@ export function OrcamentosListView({
                                 disabled={generatingOsId === o.id}
                                 onClick={() => onGenerateOs(o)}
                                 title={t("Gerar Ordem de Serviço na Produção")}
-                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-600 bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-600 bg-indigo-600 px-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
                               >
-                                <ClipboardCheck className="h-3 w-3" />
+                                <ClipboardCheck className="h-3.5 w-3.5" />
                                 {generatingOsId === o.id ? t("Gerando...") : t("Gerar O.S.")}
                               </button>
                             )
-                          )}
-
-                          {o.status !== "aprovado" && o.status !== "convertido_os" && o.ativo && (
-                            <button
-                              type="button"
-                              onClick={() => onChangeStatus(o, "aprovado")}
-                              title={t("Marcar como Aprovado")}
-                              className="rounded-lg border p-1.5 transition hover:opacity-85"
-                              style={{
-                                borderColor: "var(--crm-accent)",
-                                color: "var(--crm-accent)",
-                              }}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                            </button>
                           )}
 
                           <button
                             type="button"
                             onClick={() => onDuplicate(o)}
                             title={t("Duplicar Orçamento")}
-                            className="rounded-lg border p-1.5 transition hover:opacity-80"
-                            style={{ borderColor: "var(--crm-border)" }}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+                            style={{
+                              borderColor: "var(--crm-border)",
+                              color: "var(--crm-text-muted)",
+                            }}
                           >
-                            <Copy className="h-3.5 w-3.5" style={{ color: "var(--crm-text-muted)" }} />
+                            <Copy className="h-3.5 w-3.5" />
+                            {t("Duplicar")}
                           </button>
+
+                          {o.status !== "aprovado" && o.status !== "convertido_os" && o.ativo && (
+                            <button
+                              type="button"
+                              onClick={() => onChangeStatus(o, "aprovado")}
+                              title={t("Marcar como Aprovado")}
+                              aria-label={t("Marcar como Aprovado")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-85"
+                              style={{
+                                borderColor: "var(--crm-accent)",
+                                color: "var(--crm-accent)",
+                              }}
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                            </button>
+                          )}
 
                           {podeVerCustos && o.ativo && (
                             <button
                               type="button"
                               onClick={() => onInactivate(o)}
                               title={t("Inativar Orçamento")}
-                              className="rounded-lg border p-1.5 transition hover:opacity-80"
+                              aria-label={t("Inativar Orçamento")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-80"
                               style={{ borderColor: "var(--crm-border)" }}
                             >
-                              <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--crm-coral-fg)" }} />
+                              <Trash2 className="h-4 w-4" style={{ color: "var(--crm-coral-fg)" }} />
                             </button>
                           )}
                         </div>

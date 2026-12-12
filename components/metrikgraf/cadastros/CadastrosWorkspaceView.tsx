@@ -9,9 +9,9 @@ import {
   ChevronRight,
   Database,
   Download,
-  FileSpreadsheet,
   FunctionSquare,
   Layers,
+  Package,
   Plus,
   RefreshCw,
   Scissors,
@@ -31,7 +31,7 @@ import {
   resolveSubstrateFamily,
   SUBSTRATE_FAMILIES,
 } from "@/lib/metrikgraf/catalog/categories";
-import { formatBRL } from "@/lib/metrikgraf/format";
+import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import {
   FinishSchema,
   FormulaSchema,
@@ -46,7 +46,6 @@ import { PresetPickerModal } from "./PresetPickerModal";
 import { TabConfiguracoesGerais } from "./TabConfiguracoesGerais";
 import { TabFormulas } from "./TabFormulas";
 import { TabTiposOrcamento, type TipoOrcamentoItem } from "./TabTiposOrcamento";
-import { Package } from "lucide-react";
 import {
   createBlankFormula,
   createFinishDefaults,
@@ -119,7 +118,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
         <Layers className="h-8 w-8" style={{ color: "var(--crm-text-subtle)" }} />
-        <p className="max-w-sm text-xs" style={{ color: "var(--crm-text-muted)" }}>
+        <p className="max-w-sm text-sm" style={{ color: "var(--crm-text-muted)" }}>
           {emptyTitle}
         </p>
         {emptyAction}
@@ -128,7 +127,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-3">
       {groups.map((group) => {
         const gItems = grouped.get(group.id) ?? [];
         if (gItems.length === 0) return null;
@@ -143,7 +142,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
             <button
               type="button"
               onClick={() => setExpanded((prev) => ({ ...prev, [group.id]: !(prev[group.id] ?? true) }))}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider transition-opacity duration-[140ms] ease-[var(--ease-out)] hover:opacity-85"
+              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-bold uppercase tracking-wider transition-opacity duration-[140ms] ease-[var(--ease-out)] hover:opacity-85"
               style={{
                 backgroundColor: "var(--crm-surface-muted)",
                 color: "var(--crm-text-muted)",
@@ -151,18 +150,18 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
             >
               <span className="flex items-center gap-2">
                 {isExpanded ? (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                  <ChevronDown className="h-4 w-4 shrink-0" />
                 ) : (
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                  <ChevronRight className="h-4 w-4 shrink-0" />
                 )}
                 <span
-                  className="h-2 w-2 shrink-0 rounded-full"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: FAMILY_COLORS[group.id] ?? "var(--crm-accent)" }}
                 />
                 <span>{t(group.shortLabel)}</span>
               </span>
               <span
-                className="rounded-sm px-1.5 py-0.5 text-[10px]"
+                className="rounded-md px-2 py-0.5 text-xs font-semibold"
                 style={{ backgroundColor: "var(--crm-surface)", color: "var(--crm-text-subtle)" }}
               >
                 {gItems.length}
@@ -170,8 +169,8 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
             </button>
 
             {isExpanded && (
-              <div>
-                <table className="w-full table-auto text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full table-auto text-[13px]">
                   <thead>
                     <tr className="border-b" style={{ borderColor: "var(--crm-border)" }}>
                       {columns.map((col, idx) => (
@@ -181,7 +180,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                             color: "var(--crm-text-subtle)",
                             textAlign: col.align ?? "left",
                           }}
-                          className={`px-2 py-1.5 whitespace-nowrap text-[10px] font-bold uppercase tracking-wider ${
+                          className={`whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wider ${
                             idx === 0 ? "w-full" : ""
                           }`}
                         >
@@ -199,7 +198,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                           onClick={() => (onOpen ? onOpen(item) : onSelect(item))}
                           onDoubleClick={() => (onOpen ? onOpen(item) : onSelect(item))}
                           title={t("Clique para editar as configurações completas")}
-                          className="crm-row-hover cursor-pointer border-b last:border-b-0 text-sm"
+                          className="crm-row-hover cursor-pointer border-b text-sm last:border-b-0"
                           style={{
                             borderColor: "var(--crm-border)",
                             backgroundColor: active ? "var(--crm-accent-soft)" : "transparent",
@@ -210,7 +209,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                             <td
                               key={col.key}
                               style={{ textAlign: col.align ?? "left" }}
-                              className={`px-3 py-2.5 align-middle ${idx === 0 ? "max-w-0" : "whitespace-nowrap"}`}
+                              className={`px-4 py-3 align-middle ${idx === 0 ? "min-w-[220px]" : "whitespace-nowrap"}`}
                             >
                               {col.render(item)}
                             </td>
@@ -499,6 +498,7 @@ function CadastrosWorkspaceInner() {
   const handleNewFinish = () => {
     const base = createFinishDefaults("corte_dobra_vinco");
     setDraftFinish({ ...base, id: `new-acab-${Date.now()}`, isNew: true });
+    setFichaOpen(true);
   };
 
   const handleSaveFinish = async () => {
@@ -718,18 +718,18 @@ function CadastrosWorkspaceInner() {
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-5">
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-4">
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-3.5 text-sm"
           style={{
             backgroundColor: loadError ? "var(--crm-coral-soft)" : "var(--crm-surface)",
             borderColor: loadError ? "var(--crm-coral)" : "var(--crm-border)",
             color: loadError ? "var(--crm-coral-fg)" : "var(--crm-text-muted)",
           }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Database
-              className="h-3.5 w-3.5 shrink-0"
+              className="h-4 w-4 shrink-0"
               style={{ color: loadError ? "var(--crm-coral)" : "var(--crm-accent)" }}
             />
             {loading ? (
@@ -747,14 +747,14 @@ function CadastrosWorkspaceInner() {
             type="button"
             onClick={() => void loadAll(showInactive)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-85"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-semibold transition hover:opacity-85"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
               color: "var(--crm-text)",
             }}
           >
-            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             {t("Atualizar")}
           </button>
         </div>
@@ -769,10 +769,10 @@ function CadastrosWorkspaceInner() {
               id: "tipos_orcamento",
               label: t("Tipos de Orçamento"),
               shortLabel: t("Tipos de Orçamento"),
-              icon: <Package className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Package className="h-4 w-4 shrink-0" />,
               badge: (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px]"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                   style={{
                     backgroundColor: activeTab === "tipos_orcamento" ? "var(--crm-surface)" : "rgba(0,0,0,0.05)",
                     color: activeTab === "tipos_orcamento" ? "var(--crm-accent)" : "var(--crm-text-subtle)",
@@ -786,10 +786,10 @@ function CadastrosWorkspaceInner() {
               id: "maquinas",
               label: t("Máquinas"),
               shortLabel: t("Máquinas"),
-              icon: <Activity className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Activity className="h-4 w-4 shrink-0" />,
               badge: (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px]"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                   style={{
                     backgroundColor: activeTab === "maquinas" ? "var(--crm-surface)" : "rgba(0,0,0,0.05)",
                     color: activeTab === "maquinas" ? "var(--crm-accent)" : "var(--crm-text-subtle)",
@@ -803,10 +803,10 @@ function CadastrosWorkspaceInner() {
               id: "substratos",
               label: t("Substratos & Chapas"),
               shortLabel: t("Substratos"),
-              icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Layers className="h-4 w-4 shrink-0" />,
               badge: (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px]"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                   style={{
                     backgroundColor: activeTab === "substratos" ? "var(--crm-surface)" : "rgba(0,0,0,0.05)",
                     color: activeTab === "substratos" ? "var(--crm-accent)" : "var(--crm-text-subtle)",
@@ -820,10 +820,10 @@ function CadastrosWorkspaceInner() {
               id: "acabamentos",
               label: t("Acabamentos & Processos"),
               shortLabel: t("Acabamentos"),
-              icon: <Scissors className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Scissors className="h-4 w-4 shrink-0" />,
               badge: (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px]"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                   style={{
                     backgroundColor: activeTab === "acabamentos" ? "var(--crm-surface)" : "rgba(0,0,0,0.05)",
                     color: activeTab === "acabamentos" ? "var(--crm-accent)" : "var(--crm-text-subtle)",
@@ -837,10 +837,10 @@ function CadastrosWorkspaceInner() {
               id: "formulas",
               label: t("Fórmulas Técnicas"),
               shortLabel: t("Fórmulas"),
-              icon: <FunctionSquare className="h-3.5 w-3.5 shrink-0" />,
+              icon: <FunctionSquare className="h-4 w-4 shrink-0" />,
               badge: (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px]"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold"
                   style={{
                     backgroundColor: activeTab === "formulas" ? "var(--crm-surface)" : "rgba(0,0,0,0.05)",
                     color: activeTab === "formulas" ? "var(--crm-accent)" : "var(--crm-text-subtle)",
@@ -854,13 +854,13 @@ function CadastrosWorkspaceInner() {
               id: "calculadora_custo",
               label: t("Calculadora de Máquinas"),
               shortLabel: t("Calc. Custo Real"),
-              icon: <Calculator className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Calculator className="h-4 w-4 shrink-0" />,
             },
             {
               id: "config_geral",
               label: t("Configurações Gerais"),
               shortLabel: t("Config. Gerais"),
-              icon: <Settings2 className="h-3.5 w-3.5 shrink-0" />,
+              icon: <Settings2 className="h-4 w-4 shrink-0" />,
             },
           ]}
         />
@@ -922,19 +922,19 @@ function CadastrosWorkspaceInner() {
         />
       ) : !fichaOpen ? (
         <div
-          className="flex flex-col rounded-2xl border p-5 shadow-xs"
+          className="flex flex-col rounded-xl border p-5 shadow-xs sm:p-6"
           style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold" style={{ color: "var(--crm-text)" }}>
+              <h3 className="text-lg font-bold" style={{ color: "var(--crm-text)" }}>
                 {activeTab === "maquinas"
                   ? t("Parque de Máquinas")
                   : activeTab === "substratos"
                     ? t("Substratos, Chapas & Materiais")
                     : t("Acabamentos & Processos")}
               </h3>
-              <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+              <p className="mt-0.5 text-[13px]" style={{ color: "var(--crm-text-muted)" }}>
                 {t("Clique em qualquer item ou no botão Editar para abrir todas as configurações.")}
               </p>
             </div>
@@ -949,7 +949,7 @@ function CadastrosWorkspaceInner() {
                       ? handleNewSubstrate
                       : handleNewFinish
                 }
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold shadow-xs transition hover:opacity-90"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-bold shadow-xs transition hover:opacity-90"
                 style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
               >
                 <Plus className="h-4 w-4" />
@@ -962,9 +962,9 @@ function CadastrosWorkspaceInner() {
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
             <div
-              className="flex flex-1 min-w-[220px] items-center gap-2 rounded-xl border px-3 py-2"
+              className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-xl border px-3.5"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface-muted)",
@@ -980,7 +980,7 @@ function CadastrosWorkspaceInner() {
                 style={{ color: "var(--crm-text)" }}
               />
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium" style={{ color: "var(--crm-text-muted)" }}>
               <input
                 type="checkbox"
                 checked={showInactive}
@@ -989,13 +989,13 @@ function CadastrosWorkspaceInner() {
                   setShowInactive(next);
                   void loadAll(next);
                 }}
-                className="accent-[var(--crm-accent)]"
+                className="h-4 w-4 accent-[var(--crm-accent)]"
               />
               {t("Exibir inativos")}
             </label>
           </div>
 
-          <div className="mt-4">
+          <div className="mt-5">
             {activeTab === "maquinas" && (
               <GroupedListTable
                 items={filteredMachines}
@@ -1014,10 +1014,10 @@ function CadastrosWorkspaceInner() {
                         type="button"
                         disabled={importingBatch}
                         onClick={() => void handleBatchImportToDb("maquina")}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold"
                         style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className="h-4 w-4" />
                         {t("Importar 58 Máquinas do Catálogo Mestre")}
                       </button>
                     ) : undefined
@@ -1028,10 +1028,10 @@ function CadastrosWorkspaceInner() {
                       label: t("EQUIPAMENTO"),
                       render: (m) => (
                         <div className="min-w-0">
-                          <div className="truncate font-semibold" style={{ color: "var(--crm-text)" }}>
+                          <div className="truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
                             {m.nome}
                           </div>
-                          <div className="truncate text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
+                          <div className="truncate text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
                             {m.tipo_alimentacao.replace(/_/g, " ")} • {m.velocidade_nominal} {m.unidade_velocidade}
                           </div>
                         </div>
@@ -1041,7 +1041,7 @@ function CadastrosWorkspaceInner() {
                       key: "formato",
                       label: t("FORMATO"),
                       render: (m) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
                           {m.formato_max_w_mm}×{m.formato_max_h_mm}
                         </span>
                       ),
@@ -1050,7 +1050,7 @@ function CadastrosWorkspaceInner() {
                       key: "pinca",
                       label: t("PINÇA"),
                       render: (m) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
                           {m.pinca_mm}mm
                         </span>
                       ),
@@ -1060,8 +1060,8 @@ function CadastrosWorkspaceInner() {
                       label: "RKW/H",
                       align: "right",
                       render: (m) => (
-                        <div className="inline-flex items-center gap-2">
-                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="whitespace-nowrap font-mono text-[13px] font-bold tabular-nums">
                             {formatBRL(m.custo_hora_rkw_efetivo)}
                           </span>
                           <button
@@ -1071,7 +1071,7 @@ function CadastrosWorkspaceInner() {
                               setDraftMachine({ ...m, isNew: false });
                               setFichaOpen(true);
                             }}
-                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition hover:opacity-85"
                             style={{
                               borderColor: "var(--crm-border-strong)",
                               backgroundColor: "var(--crm-surface)",
@@ -1105,10 +1105,10 @@ function CadastrosWorkspaceInner() {
                         type="button"
                         disabled={importingBatch}
                         onClick={() => void handleBatchImportToDb("substrato")}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold"
                         style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className="h-4 w-4" />
                         {t("Importar 99 Substratos do Catálogo Mestre")}
                       </button>
                     ) : undefined
@@ -1124,19 +1124,19 @@ function CadastrosWorkspaceInner() {
                         return (
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="truncate font-semibold" style={{ color: "var(--crm-text)" }}>
+                              <span className="truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
                                 {s.nome}
                               </span>
                               {extras > 0 && (
                                 <span
-                                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold"
+                                  className="shrink-0 rounded-md px-2 py-0.5 text-xs font-bold"
                                   style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
                                 >
                                   {extras + 1} {t("variações")}
                                 </span>
                               )}
                             </div>
-                            <div className="truncate text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                            <div className="truncate text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
                               {s.formato_tipo} • {s.unidade_compra} → {s.unidade_consumo}
                             </div>
                           </div>
@@ -1147,7 +1147,7 @@ function CadastrosWorkspaceInner() {
                       key: "dim",
                       label: t("MEDIDA"),
                       render: (s) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
                           {s.formato_tipo === "bobina"
                             ? `${s.largura_mm}×${Math.round(s.altura_mm / 1000)}m`
                             : `${s.largura_mm}×${s.altura_mm}`}
@@ -1158,18 +1158,41 @@ function CadastrosWorkspaceInner() {
                       key: "gram",
                       label: "ESP/GR",
                       render: (s) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
                           {s.gramatura_g ? `${s.gramatura_g}g` : s.espessura_mm ? `${s.espessura_mm}mm` : "—"}
                         </span>
                       ),
+                    },
+                    {
+                      key: "estoque",
+                      label: t("ESTOQUE"),
+                      align: "right",
+                      render: (s) => {
+                        const isNeg = s.estoque_atual < 0;
+                        const isLow = s.estoque_minimo > 0 && s.estoque_atual <= s.estoque_minimo;
+                        return (
+                          <span
+                            className="whitespace-nowrap font-mono text-[13px] font-bold tabular-nums"
+                            style={{
+                              color: isNeg
+                                ? "var(--crm-coral-fg)"
+                                : isLow
+                                  ? "var(--crm-amber-fg)"
+                                  : "var(--crm-text)",
+                            }}
+                          >
+                            {formatNumberBR(s.estoque_atual, 0, 2)} {s.unidade_consumo}
+                          </span>
+                        );
+                      },
                     },
                     {
                       key: "custo",
                       label: t("CUSTO"),
                       align: "right",
                       render: (s) => (
-                        <div className="inline-flex items-center gap-2">
-                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="whitespace-nowrap font-mono text-[13px] font-bold tabular-nums">
                             {formatBRL(s.custo_unitario)}
                           </span>
                           <button
@@ -1179,7 +1202,7 @@ function CadastrosWorkspaceInner() {
                               setDraftSubstrate({ ...s, isNew: false });
                               setFichaOpen(true);
                             }}
-                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition hover:opacity-85"
                             style={{
                               borderColor: "var(--crm-border-strong)",
                               backgroundColor: "var(--crm-surface)",
@@ -1216,10 +1239,10 @@ function CadastrosWorkspaceInner() {
                         type="button"
                         disabled={importingBatch}
                         onClick={() => void handleBatchImportToDb("acabamento")}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold"
                         style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        <Download className="h-4 w-4" />
                         {t("Importar 72 Acabamentos do Catálogo Mestre")}
                       </button>
                     ) : undefined
@@ -1230,10 +1253,10 @@ function CadastrosWorkspaceInner() {
                       label: t("PROCESSO"),
                       render: (f) => (
                         <div className="min-w-0">
-                          <div className="truncate font-semibold" style={{ color: "var(--crm-text)" }}>
+                          <div className="truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
                             {f.nome}
                           </div>
-                          <div className="truncate text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
+                          <div className="truncate text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
                             {f.tipo_aplicacao.replace(/_/g, " ")} • {formatBRL(f.custo_insumo_unitario)}
                           </div>
                         </div>
@@ -1243,7 +1266,7 @@ function CadastrosWorkspaceInner() {
                       key: "unidade",
                       label: t("UNID."),
                       render: (f) => (
-                        <span className="whitespace-nowrap font-mono text-[11px]">
+                        <span className="whitespace-nowrap font-mono text-[13px]">
                           {f.unidade_calculo}
                         </span>
                       ),
@@ -1252,7 +1275,7 @@ function CadastrosWorkspaceInner() {
                       key: "velocidade",
                       label: "VEL./H",
                       render: (f) => (
-                        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">
+                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
                           {f.velocidade_hora.toLocaleString("pt-BR")}
                         </span>
                       ),
@@ -1262,8 +1285,8 @@ function CadastrosWorkspaceInner() {
                       label: "RKW/H",
                       align: "right",
                       render: (f) => (
-                        <div className="inline-flex items-center gap-2">
-                          <span className="whitespace-nowrap font-mono text-xs font-bold tabular-nums">
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="whitespace-nowrap font-mono text-[13px] font-bold tabular-nums">
                             {formatBRL(f.custo_hora_rkw)}
                           </span>
                           <button
@@ -1273,7 +1296,7 @@ function CadastrosWorkspaceInner() {
                               setDraftFinish({ ...f, isNew: false });
                               setFichaOpen(true);
                             }}
-                            className="rounded-lg border px-2 py-1 text-xs font-semibold transition hover:opacity-85"
+                            className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition hover:opacity-85"
                             style={{
                               borderColor: "var(--crm-border-strong)",
                               backgroundColor: "var(--crm-surface)",
@@ -1292,14 +1315,14 @@ function CadastrosWorkspaceInner() {
           </div>
       ) : (
         <div
-          className="rounded-2xl border p-5 sm:p-6 shadow-xs space-y-4"
+          className="space-y-5 rounded-xl border p-5 shadow-xs sm:p-6"
           style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
         >
-          <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "var(--crm-border)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4" style={{ borderColor: "var(--crm-border)" }}>
             <button
               type="button"
               onClick={() => setFichaOpen(false)}
-              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-bold transition hover:opacity-85"
+              className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition hover:opacity-85"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface-muted)",
@@ -1308,7 +1331,7 @@ function CadastrosWorkspaceInner() {
             >
               ← {t("Voltar para a Lista")}
             </button>
-            <span className="text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+            <span className="text-[13px] font-medium" style={{ color: "var(--crm-text-muted)" }}>
               {t("Edição completa em tela ampla")}
             </span>
           </div>
@@ -1439,10 +1462,10 @@ function CadastrosWorkspaceInner() {
           >
             <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "var(--crm-border)" }}>
               <div>
-                <h3 className="text-base font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+                <h3 className="text-lg font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
                   {t("Escolha o Tipo de Máquina")}
                 </h3>
-                <p className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                <p className="text-[13px]" style={{ color: "var(--crm-text-muted)" }}>
                   {t("Cada tipo carrega os campos técnicos e regras de cálculo específicos daquela categoria.")}
                 </p>
               </div>
@@ -1468,7 +1491,7 @@ function CadastrosWorkspaceInner() {
                   <span className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>
                     {fam.label}
                   </span>
-                  <span className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                  <span className="text-[13px]" style={{ color: "var(--crm-text-muted)" }}>
                     {fam.shortLabel}
                   </span>
                 </button>
@@ -1493,16 +1516,16 @@ function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
       <Activity className="h-8 w-8" style={{ color: "var(--crm-text-subtle)" }} />
-      <p className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+      <p className="text-sm" style={{ color: "var(--crm-text-muted)" }}>
         {label}
       </p>
       <button
         type="button"
         onClick={onNew}
-        className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+        className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"
         style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-4 w-4" />
         {newLabel}
       </button>
     </div>

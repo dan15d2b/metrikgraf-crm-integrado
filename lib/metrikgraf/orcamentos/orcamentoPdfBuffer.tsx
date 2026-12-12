@@ -1,6 +1,7 @@
 import React from "react";
 import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
+import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 
 export interface OrcamentoPdfEmpresaInfo {
   nomeFantasia: string;
@@ -31,6 +32,7 @@ export interface OrcamentoPdfItemInfo {
   especificacao: string;
   acabamentosTexto: string;
   prazoDiasUteis: number;
+  condicaoPagamentoTexto?: string | null;
   valorUnitario: number;
   valorTotal: number;
 }
@@ -45,6 +47,7 @@ export interface OrcamentoPdfDocumentInput {
   observacoesComerciais?: string | null;
   freteValor?: number;
   valorTotal: number;
+  exibirValorTotal?: boolean;
   empresa: OrcamentoPdfEmpresaInfo;
   cliente: OrcamentoPdfClienteInfo;
   itens: OrcamentoPdfItemInfo[];
@@ -355,13 +358,16 @@ function OrcamentoPdfDocument({ d }: { d: OrcamentoPdfDocumentInput }): React.Re
           <View key={it.ordem} style={styles.tableRow}>
             <Text style={styles.colIdx}>{String(it.ordem).padStart(2, "0")}</Text>
             <View style={styles.colDesc}>
-              <Text style={styles.itemTitle}>{it.tituloServico}</Text>
+              <Text style={styles.itemTitle}>
+                {sanitizeTextoSemTerceirizacao(it.tituloServico, "Serviço Gráfico")}
+              </Text>
               {it.especificacao ? <Text style={styles.itemDetail}>{it.especificacao}</Text> : null}
               {it.acabamentosTexto ? (
                 <Text style={styles.itemDetail}>Acabamentos: {it.acabamentosTexto}</Text>
               ) : null}
               <Text style={styles.itemDetail}>
-                Prazo estimado de produção: {it.prazoDiasUteis} dias úteis
+                Prazo de entrega: {it.prazoDiasUteis} {it.prazoDiasUteis === 1 ? "dia útil" : "dias úteis"}
+                {it.condicaoPagamentoTexto ? ` • Pagamento: ${it.condicaoPagamentoTexto}` : ""}
               </Text>
             </View>
             <Text style={styles.colQty}>
@@ -391,18 +397,20 @@ function OrcamentoPdfDocument({ d }: { d: OrcamentoPdfDocumentInput }): React.Re
             <Text style={styles.fieldValue}>{d.validadeDias} dias a partir da emissão</Text>
           </View>
 
-          <View style={[styles.totalBox, { borderColor: accent }]}>
-            {d.freteValor && d.freteValor > 0 ? (
-              <View style={styles.totalRow}>
-                <Text>Frete:</Text>
-                <Text>{formatBRL(d.freteValor)}</Text>
+          {d.exibirValorTotal !== false ? (
+            <View style={[styles.totalBox, { borderColor: accent }]}>
+              {d.freteValor && d.freteValor > 0 ? (
+                <View style={styles.totalRow}>
+                  <Text>Frete:</Text>
+                  <Text>{formatBRL(d.freteValor)}</Text>
+                </View>
+              ) : null}
+              <View style={styles.totalGrandRow}>
+                <Text>TOTAL:</Text>
+                <Text style={{ color: accent }}>{formatBRL(d.valorTotal)}</Text>
               </View>
-            ) : null}
-            <View style={styles.totalGrandRow}>
-              <Text>TOTAL:</Text>
-              <Text style={{ color: accent }}>{formatBRL(d.valorTotal)}</Text>
             </View>
-          </View>
+          ) : null}
         </View>
 
         {/* Observações Comerciais */}

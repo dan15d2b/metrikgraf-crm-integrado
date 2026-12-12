@@ -207,8 +207,41 @@ export function ComprasWorkspaceView() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Cabeçalho da Página */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
+        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+      >
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+            {t("Compras & Fornecedores")}
+          </h1>
+          <p className="text-sm text-[var(--crm-text-muted)]">
+            {t("Entrada de notas fiscais, reposição de estoque, atualização de custos e gestão de fornecedores")}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void hydrate()}
+            aria-label={t("Atualizar compras")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
+            style={{
+              backgroundColor: "var(--crm-surface)",
+              borderColor: "var(--crm-border-strong)",
+            }}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            {t("Atualizar")}
+          </button>
+        </div>
+      </div>
+
+      {/* Navegação por Abas */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <PillNav
           ariaLabel={t("Abas de compras e fornecedores")}
           value={tab}
@@ -218,19 +251,6 @@ export function ComprasWorkspaceView() {
             { id: "fornecedores", label: `${t("Fornecedores")} (${fornecedores.length})` },
           ]}
         />
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void hydrate()}
-          aria-label={t("Atualizar compras")}
-          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
-          style={{
-            backgroundColor: "var(--crm-surface)",
-            borderColor: "var(--crm-border-strong)",
-          }}
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-        </button>
       </div>
 
       {tab === "compras" && (
@@ -238,297 +258,299 @@ export function ComprasWorkspaceView() {
           {podeVerCustos ? (
             <form
               onSubmit={(e) => void handleRegistrarCompra(e)}
-              className="space-y-3 rounded-2xl border p-4 lg:col-span-6"
+              className="space-y-4 rounded-xl border p-4 shadow-xs sm:p-5 lg:col-span-6"
               style={{
                 backgroundColor: "var(--crm-surface)",
                 borderColor: "var(--crm-border)",
               }}
             >
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <ShoppingBag className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
-              {t("Lançar Entrada de Compra / NF")}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="text-[11px] font-semibold sm:col-span-2">
-                {t("Fornecedor")}
-                <select
-                  value={fornecedorId}
-                  onChange={(e) => setFornecedorId(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-lg border px-2 text-xs"
-                  style={{
-                    backgroundColor: "var(--crm-surface-muted)",
-                    borderColor: "var(--crm-border-strong)",
-                  }}
-                >
-                  <option value="">{t("Selecionar fornecedor...")}</option>
-                  {fornecedores.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.nome_razao}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-[11px] font-semibold">
-                {t("Nº Nota Fiscal")}
-                <input
-                  value={numeroNf}
-                  onChange={(e) => setNumeroNf(e.target.value)}
-                  placeholder={t("Ex.: 4821")}
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
-                  style={{
-                    backgroundColor: "var(--crm-surface-muted)",
-                    borderColor: "var(--crm-border-strong)",
-                  }}
-                />
-              </label>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-bold">
-                <span>{t("Itens Comprados")}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setItens((prev) => [
-                      ...prev,
-                      {
-                        id: `ci-${Date.now()}`,
-                        entidade_tipo: "substrato",
-                        entidade_id: null,
-                        descricao: "",
-                        unidade: "folha",
-                        quantidade: 50,
-                        custo_unitario: 0,
-                        subtotal: 0,
-                      },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px]"
-                  style={{ borderColor: "var(--crm-border-strong)" }}
-                >
-                  <Plus className="h-3 w-3" /> {t("Item")}
-                </button>
+              <div className="flex items-center gap-2 text-base font-bold tracking-tight">
+                <ShoppingBag className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
+                {t("Lançar Entrada de Compra / NF")}
               </div>
 
-              {itens.map((it, idx) => (
-                <div
-                  key={it.id}
-                  className="grid grid-cols-1 gap-2 rounded-xl border p-2.5 sm:grid-cols-12"
-                  style={{
-                    borderColor: "var(--crm-border)",
-                    backgroundColor: "var(--crm-surface-muted)",
-                  }}
-                >
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                <label className="text-xs font-semibold sm:col-span-2">
+                  {t("Fornecedor")}
                   <select
-                    aria-label={t("Tipo de item comprado")}
-                    value={it.entidade_tipo}
-                    onChange={(e) =>
-                      setItens((prev) =>
-                        prev.map((row, i) =>
-                          i === idx
-                            ? {
-                                ...row,
-                                entidade_tipo: e.target.value as "substrato" | "insumo",
-                                entidade_id: null,
-                              }
-                            : row,
-                        ),
-                      )
-                    }
-                    className="h-8 rounded border px-1.5 text-[11px] sm:col-span-3"
+                    value={fornecedorId}
+                    onChange={(e) => setFornecedorId(e.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                     style={{
-                      backgroundColor: "var(--crm-surface)",
+                      backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border-strong)",
                     }}
                   >
-                    <option value="substrato">{t("Substrato")}</option>
-                    <option value="insumo">{t("Insumo / F8")}</option>
+                    <option value="">{t("Selecionar fornecedor...")}</option>
+                    {fornecedores.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.nome_razao}
+                      </option>
+                    ))}
                   </select>
-
-                  <select
-                    aria-label={t("Material cadastrado")}
-                    value={it.entidade_id ?? ""}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      if (it.entidade_tipo === "substrato") {
-                        const found = substrates.find((s) => s.id === id);
-                        setItens((prev) =>
-                          prev.map((row, i) =>
-                            i === idx
-                              ? {
-                                  ...row,
-                                  entidade_id: id || null,
-                                  descricao: found?.nome ?? row.descricao,
-                                  unidade: found?.unidade_consumo ?? "folha",
-                                  custo_unitario:
-                                    podeVerCustos && found && found.custo_unitario > 0
-                                      ? found.custo_unitario
-                                      : row.custo_unitario,
-                                  subtotal:
-                                    row.quantidade *
-                                    (podeVerCustos && found && found.custo_unitario > 0
-                                      ? found.custo_unitario
-                                      : row.custo_unitario),
-                                }
-                              : row,
-                          ),
-                        );
-                      } else {
-                        const found = insumos.find((ins) => ins.id === id);
-                        setItens((prev) =>
-                          prev.map((row, i) =>
-                            i === idx
-                              ? {
-                                  ...row,
-                                  entidade_id: id || null,
-                                  descricao: found?.nome ?? row.descricao,
-                                  unidade: found?.unidade ?? "un",
-                                  custo_unitario:
-                                    podeVerCustos && found && found.custo_unitario > 0
-                                      ? found.custo_unitario
-                                      : row.custo_unitario,
-                                  subtotal:
-                                    row.quantidade *
-                                    (podeVerCustos && found && found.custo_unitario > 0
-                                      ? found.custo_unitario
-                                      : row.custo_unitario),
-                                }
-                              : row,
-                          ),
-                        );
-                      }
-                    }}
-                    className="h-8 rounded border px-1.5 text-[11px] sm:col-span-5"
+                </label>
+                <label className="text-xs font-semibold">
+                  {t("Nº Nota Fiscal")}
+                  <input
+                    value={numeroNf}
+                    onChange={(e) => setNumeroNf(e.target.value)}
+                    placeholder={t("Ex.: 4821")}
+                    className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                     style={{
-                      backgroundColor: "var(--crm-surface)",
+                      backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border-strong)",
                     }}
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>{t("Itens Comprados")}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItens((prev) => [
+                        ...prev,
+                        {
+                          id: `ci-${Date.now()}`,
+                          entidade_tipo: "substrato",
+                          entidade_id: null,
+                          descricao: "",
+                          unidade: "folha",
+                          quantidade: 50,
+                          custo_unitario: 0,
+                          subtotal: 0,
+                        },
+                      ])
+                    }
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+                    style={{ borderColor: "var(--crm-border-strong)" }}
                   >
-                    <option value="">{t("Selecionar material...")}</option>
-                    {(it.entidade_tipo === "substrato" ? substrates : insumos).map(
-                      (opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.nome}
-                        </option>
-                      ),
-                    )}
-                  </select>
-
-                  <NumericInput
-                    aria-label={t("Quantidade comprada")}
-                    value={it.quantidade}
-                    min={0.1}
-                    onValueChange={(qtd) =>
-                      setItens((prev) =>
-                        prev.map((row, i) =>
-                          i === idx
-                            ? {
-                                ...row,
-                                quantidade: qtd,
-                                subtotal: qtd * row.custo_unitario,
-                              }
-                            : row,
-                        ),
-                      )
-                    }
-                    className="h-8 rounded border px-2 text-right font-mono text-[11px] sm:col-span-2"
-                    style={{
-                      backgroundColor: "var(--crm-surface)",
-                      borderColor: "var(--crm-border-strong)",
-                    }}
-                  />
-
-                  <NumericInput
-                    aria-label={t("Custo unitário")}
-                    value={it.custo_unitario}
-                    min={0}
-                    decimals={2}
-                    step={0.05}
-                    onValueChange={(custo) =>
-                      setItens((prev) =>
-                        prev.map((row, i) =>
-                          i === idx
-                            ? {
-                                ...row,
-                                custo_unitario: custo,
-                                subtotal: row.quantidade * custo,
-                              }
-                            : row,
-                        ),
-                      )
-                    }
-                    className="h-8 rounded border px-2 text-right font-mono text-[11px] sm:col-span-2"
-                    style={{
-                      backgroundColor: "var(--crm-surface)",
-                      borderColor: "var(--crm-border-strong)",
-                    }}
-                  />
+                    <Plus className="h-3.5 w-3.5" /> {t("Item")}
+                  </button>
                 </div>
-              ))}
-            </div>
 
-            <div
-              className="space-y-1.5 rounded-xl border p-3 text-xs"
-              style={{ borderColor: "var(--crm-border)" }}
-            >
-              <label className="flex cursor-pointer items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={atualizarCusto}
-                  onChange={(e) => setAtualizarCusto(e.target.checked)}
-                />
-                {t("Atualizar custo unitário do substrato/insumo no Motor de Orçamentos")}
-              </label>
-              <label className="flex cursor-pointer flex-wrap items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={gerarContaPagar}
-                  onChange={(e) => setGerarContaPagar(e.target.checked)}
-                />
-                <span>{t("Gerar título automático no Contas a Pagar (Venc.:")}</span>
-                <input
-                  type="date"
-                  value={dataVencimento}
-                  onChange={(e) => setDataVencimento(e.target.value)}
-                  className="rounded border px-1.5 py-0.5 font-mono text-[11px]"
-                  style={{ borderColor: "var(--crm-border-strong)" }}
-                />
-                <span>)</span>
-              </label>
-            </div>
+                {itens.map((it, idx) => (
+                  <div
+                    key={it.id}
+                    className="grid grid-cols-1 gap-2.5 rounded-xl border p-3 sm:grid-cols-12"
+                    style={{
+                      borderColor: "var(--crm-border)",
+                      backgroundColor: "var(--crm-surface-muted)",
+                    }}
+                  >
+                    <select
+                      aria-label={t("Tipo de item comprado")}
+                      value={it.entidade_tipo}
+                      onChange={(e) =>
+                        setItens((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  entidade_tipo: e.target.value as "substrato" | "insumo",
+                                  entidade_id: null,
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                      className="h-9 rounded-lg border px-2 text-xs sm:col-span-3"
+                      style={{
+                        backgroundColor: "var(--crm-surface)",
+                        borderColor: "var(--crm-border-strong)",
+                      }}
+                    >
+                      <option value="substrato">{t("Substrato")}</option>
+                      <option value="insumo">{t("Insumo / F8")}</option>
+                    </select>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold disabled:opacity-60"
-              style={{
-                backgroundColor: "var(--crm-accent)",
-                color: "var(--crm-accent-fg)",
-              }}
-            >
-              <Check className="h-4 w-4" />
-              {t("Confirmar Entrada no Estoque")} (
-              {formatBRL(
-                itens.reduce((s, it) => s + it.quantidade * it.custo_unitario, 0),
-              )}
-              )
-            </button>
-          </form>
+                    <select
+                      aria-label={t("Material cadastrado")}
+                      value={it.entidade_id ?? ""}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (it.entidade_tipo === "substrato") {
+                          const found = substrates.find((s) => s.id === id);
+                          setItens((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? {
+                                    ...row,
+                                    entidade_id: id || null,
+                                    descricao: found?.nome ?? row.descricao,
+                                    unidade: found?.unidade_consumo ?? "folha",
+                                    custo_unitario:
+                                      podeVerCustos && found && found.custo_unitario > 0
+                                        ? found.custo_unitario
+                                        : row.custo_unitario,
+                                    subtotal:
+                                      row.quantidade *
+                                      (podeVerCustos && found && found.custo_unitario > 0
+                                        ? found.custo_unitario
+                                        : row.custo_unitario),
+                                  }
+                                : row,
+                            ),
+                          );
+                        } else {
+                          const found = insumos.find((ins) => ins.id === id);
+                          setItens((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? {
+                                    ...row,
+                                    entidade_id: id || null,
+                                    descricao: found?.nome ?? row.descricao,
+                                    unidade: found?.unidade ?? "un",
+                                    custo_unitario:
+                                      podeVerCustos && found && found.custo_unitario > 0
+                                        ? found.custo_unitario
+                                        : row.custo_unitario,
+                                    subtotal:
+                                      row.quantidade *
+                                      (podeVerCustos && found && found.custo_unitario > 0
+                                        ? found.custo_unitario
+                                        : row.custo_unitario),
+                                  }
+                                : row,
+                            ),
+                          );
+                        }
+                      }}
+                      className="h-9 rounded-lg border px-2 text-xs sm:col-span-5"
+                      style={{
+                        backgroundColor: "var(--crm-surface)",
+                        borderColor: "var(--crm-border-strong)",
+                      }}
+                    >
+                      <option value="">{t("Selecionar material...")}</option>
+                      {(it.entidade_tipo === "substrato" ? substrates : insumos).map(
+                        (opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.nome}
+                          </option>
+                        ),
+                      )}
+                    </select>
+
+                    <NumericInput
+                      aria-label={t("Quantidade comprada")}
+                      value={it.quantidade}
+                      min={0.1}
+                      onValueChange={(qtd) =>
+                        setItens((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  quantidade: qtd,
+                                  subtotal: qtd * row.custo_unitario,
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                      className="h-9 rounded-lg border px-2.5 text-right font-mono text-xs sm:col-span-2"
+                      style={{
+                        backgroundColor: "var(--crm-surface)",
+                        borderColor: "var(--crm-border-strong)",
+                      }}
+                    />
+
+                    <NumericInput
+                      aria-label={t("Custo unitário")}
+                      value={it.custo_unitario}
+                      min={0}
+                      decimals={2}
+                      step={0.05}
+                      onValueChange={(custo) =>
+                        setItens((prev) =>
+                          prev.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  custo_unitario: custo,
+                                  subtotal: row.quantidade * custo,
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                      className="h-9 rounded-lg border px-2.5 text-right font-mono text-xs sm:col-span-2"
+                      style={{
+                        backgroundColor: "var(--crm-surface)",
+                        borderColor: "var(--crm-border-strong)",
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className="space-y-2.5 rounded-xl border p-3.5 text-[13px]"
+                style={{ borderColor: "var(--crm-border)" }}
+              >
+                <label className="flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={atualizarCusto}
+                    onChange={(e) => setAtualizarCusto(e.target.checked)}
+                    className="accent-[var(--crm-accent)]"
+                  />
+                  {t("Atualizar custo unitário do substrato/insumo no Motor de Orçamentos")}
+                </label>
+                <label className="flex cursor-pointer flex-wrap items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={gerarContaPagar}
+                    onChange={(e) => setGerarContaPagar(e.target.checked)}
+                    className="accent-[var(--crm-accent)]"
+                  />
+                  <span>{t("Gerar título automático no Contas a Pagar (Venc.:")}</span>
+                  <input
+                    type="date"
+                    value={dataVencimento}
+                    onChange={(e) => setDataVencimento(e.target.value)}
+                    className="h-8 rounded-lg border px-2 font-mono text-xs"
+                    style={{ borderColor: "var(--crm-border-strong)" }}
+                  />
+                  <span>)</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold shadow-xs transition hover:brightness-95 disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--crm-accent)",
+                  color: "var(--crm-accent-fg)",
+                }}
+              >
+                <Check className="h-4 w-4" />
+                {t("Confirmar Entrada no Estoque")} (
+                {formatBRL(
+                  itens.reduce((s, it) => s + it.quantidade * it.custo_unitario, 0),
+                )}
+                )
+              </button>
+            </form>
           ) : (
             <div
-              className="flex flex-col items-center justify-center gap-2 rounded-2xl border p-6 text-center text-xs lg:col-span-6"
+              className="flex flex-col items-center justify-center gap-2.5 rounded-xl border p-6 text-center text-[13px] shadow-xs lg:col-span-6"
               style={{
                 backgroundColor: "var(--crm-surface)",
                 borderColor: "var(--crm-border)",
                 color: "var(--crm-text-muted)",
               }}
             >
-              <Lock className="h-5 w-5" style={{ color: "var(--crm-text-subtle)" }} />
-              <div className="font-bold" style={{ color: "var(--crm-text)" }}>
+              <Lock className="h-6 w-6" style={{ color: "var(--crm-text-subtle)" }} />
+              <div className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>
                 {t("Entrada de Nota Fiscal & Custos Restrita")}
               </div>
-              <p className="max-w-sm">
+              <p className="max-w-sm leading-relaxed">
                 {t(
                   "Lançamento de notas fiscais de compra, alteração de custos unitários e valores financeiros disponível apenas para Gerentes e Administradores.",
                 )}
@@ -537,40 +559,40 @@ export function ComprasWorkspaceView() {
           )}
 
           <div
-            className="space-y-3 rounded-2xl border p-4 lg:col-span-6"
+            className="space-y-4 rounded-xl border p-4 shadow-xs sm:p-5 lg:col-span-6"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border)",
             }}
           >
-            <h3 className="text-sm font-bold">{t("Histórico de Notas de Compra")}</h3>
+            <h3 className="text-base font-bold tracking-tight">{t("Histórico de Notas de Compra")}</h3>
             {compras.length === 0 ? (
-              <div className="py-10 text-center text-xs" style={{ color: "var(--crm-text-muted)" }}>
+              <div className="py-12 text-center text-sm" style={{ color: "var(--crm-text-muted)" }}>
                 {loading
                   ? t("Carregando histórico de compras...")
                   : t("Nenhuma entrada de compra lançada ainda.")}
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {compras.map((c) => (
                   <div
                     key={c.id}
-                    className="rounded-xl border p-3 text-xs"
+                    className="rounded-xl border p-3.5 text-[13px]"
                     style={{
                       borderColor: "var(--crm-border)",
                       backgroundColor: "var(--crm-surface-muted)",
                     }}
                   >
-                    <div className="flex items-center justify-between font-bold">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
                       <span>
                         {c.numero_pedido} {c.numero_nf ? `• NF ${c.numero_nf}` : ""} —{" "}
                         {c.fornecedor_nome}
                       </span>
                       {podeVerCustos && (
-                        <span className="font-mono">{formatBRL(c.valor_total)}</span>
+                        <span className="font-mono text-sm">{formatBRL(c.valor_total)}</span>
                       )}
                     </div>
-                    <div className="mt-1 text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                    <div className="mt-1.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
                       {c.itens.length} {t("item(ns)")}
                       {podeVerCustos
                         ? ` • ${
@@ -596,17 +618,17 @@ export function ComprasWorkspaceView() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <form
             onSubmit={(e) => void handleSaveFornecedor(e)}
-            className="space-y-3 rounded-2xl border p-4 lg:col-span-5"
+            className="space-y-4 rounded-xl border p-4 shadow-xs sm:p-5 lg:col-span-5"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border)",
             }}
           >
-            <div className="flex items-center gap-2 text-sm font-bold">
+            <div className="flex items-center gap-2 text-base font-bold tracking-tight">
               <Building2 className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
               {t("Novo Fornecedor")}
             </div>
-            <label className="block text-[11px] font-semibold">
+            <label className="block text-xs font-semibold">
               {t("Razão Social / Nome")}
               <input
                 required
@@ -614,29 +636,29 @@ export function ComprasWorkspaceView() {
                 onChange={(e) =>
                   setNovoFornec({ ...novoFornec, nome_razao: e.target.value })
                 }
-                className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
                 }}
               />
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block text-[11px] font-semibold">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold">
                 CNPJ / CPF
                 <input
                   value={novoFornec.cpf_cnpj}
                   onChange={(e) =>
                     setNovoFornec({ ...novoFornec, cpf_cnpj: e.target.value })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
                   }}
                 />
               </label>
-              <label className="block text-[11px] font-semibold">
+              <label className="block text-xs font-semibold">
                 {t("WhatsApp / Contato")}
                 <input
                   value={novoFornec.telefone_whatsapp}
@@ -646,7 +668,7 @@ export function ComprasWorkspaceView() {
                       telefone_whatsapp: e.target.value,
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-lg border px-2.5 text-xs"
+                  className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border-strong)",
@@ -657,7 +679,7 @@ export function ComprasWorkspaceView() {
             <button
               type="submit"
               disabled={saving}
-              className="h-9 w-full rounded-lg text-xs font-bold disabled:opacity-60"
+              className="h-10 w-full rounded-xl text-sm font-semibold shadow-xs transition hover:brightness-95 disabled:opacity-60"
               style={{
                 backgroundColor: "var(--crm-accent)",
                 color: "var(--crm-accent-fg)",
@@ -668,29 +690,32 @@ export function ComprasWorkspaceView() {
           </form>
 
           <div
-            className="space-y-2 rounded-2xl border p-4 lg:col-span-7"
+            className="space-y-3 rounded-xl border p-4 shadow-xs sm:p-5 lg:col-span-7"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border)",
             }}
           >
+            <h3 className="text-base font-bold tracking-tight">
+              {t("Fornecedores Cadastrados")} ({fornecedores.length})
+            </h3>
             {fornecedores.length === 0 ? (
-              <div className="py-10 text-center text-xs" style={{ color: "var(--crm-text-muted)" }}>
+              <div className="py-12 text-center text-sm" style={{ color: "var(--crm-text-muted)" }}>
                 {t("Nenhum fornecedor cadastrado.")}
               </div>
             ) : (
               fornecedores.map((f) => (
                 <div
                   key={f.id}
-                  className="flex items-center justify-between rounded-xl border p-3 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-xl border p-3.5 text-[13px]"
                   style={{
                     borderColor: "var(--crm-border)",
                     backgroundColor: "var(--crm-surface-muted)",
                   }}
                 >
-                  <div>
-                    <div className="font-bold">{f.nome_razao}</div>
-                    <div className="text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                  <div className="min-w-0">
+                    <div className="truncate font-bold">{f.nome_razao}</div>
+                    <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
                       {f.cpf_cnpj ?? t("Sem CNPJ")} • {f.telefone_whatsapp} •{" "}
                       {f.prazo_pagamento_padrao}
                     </div>
@@ -700,10 +725,10 @@ export function ComprasWorkspaceView() {
                     disabled={saving}
                     onClick={() => void handleDeleteFornecedor(f)}
                     aria-label={t("Arquivar fornecedor")}
-                    className="rounded p-1.5 disabled:opacity-50"
-                    style={{ color: "var(--crm-coral-fg)" }}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition hover:opacity-80 disabled:opacity-50"
+                    style={{ borderColor: "var(--crm-border)", color: "var(--crm-coral-fg)" }}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ))

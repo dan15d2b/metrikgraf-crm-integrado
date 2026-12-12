@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { calcularOrcamentoCompleto } from "../calculator";
+import { calcularEspessuraFolhaMm, calcularLombadaEditorial } from "@/lib/metrikgraf/engine/papelEspessura";
+import {
+  avaliarElegibilidadeCv,
+  calcularCompensacaoAcmCmPorLado,
+  sanitizeTextoSemTerceirizacao,
+} from "../cvRules";
 import { avaliarClickGe4, avaliarFormulaGe4 } from "@/lib/metrikgraf/engine";
 import { getGe4FinishSpec } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
@@ -994,5 +1000,171 @@ describe("Paridade 1:1 GE4 — Gabarito Real ContCorte & 20 Cenários", () => {
     expect(resSoItem2.itens[1]!.valorVendaItemComTaxas).toBe(170);
     expect(resSoItem2.itens[1]!.incluirNaProposta).toBe(true);
     expect(resSoItem2.valorFinalComTaxas).toBe(170);
+  });
+
+  it("25. Terceirização (medida + custo) e sanitização: nunca expõe 'terceirização' ao cliente", () => {
+    const base = makeCartaoDraft({ arredondarPrecoGe4: false });
+    const itemTerc = {
+      ...base.itens[0]!,
+      id: "item-terc",
+      tipoOrcamentoNome: "Terceirização",
+      tituloServico: "Caneta Personalizada Laser",
+      quantidade: 50,
+      ehTerceirizado: true,
+      custoTerceirizado: 200,
+      prazoDiasUteis: 7,
+      condicaoPagamentoTextoItem: "PIX — 50% entrada + 50% na entrega",
+      planos: [{ ...base.itens[0]!.planos[0]!, larguraCm: 14, alturaCm: 1.5 }],
+      acabamentos: [],
+    };
+    const res = calcularOrcamentoCompleto(
+      { ...base, totalManualOverride: null, itens: [itemTerc] },
+      catalog,
+      CONFIG_FIN_CONTCORTE,
+    );
+    expect(res.itens[0]!.ehTerceirizado).toBe(true);
+    expect(res.itens[0]!.custoTotalItem).toBe(200);
+    expect(res.valorFinalComTaxas).toBeGreaterThan(200);
+    expect(sanitizeTextoSemTerceirizacao("Terceirização — Banner")).toBe("Banner");
+    expect(sanitizeTextoSemTerceirizacao("Terceirização")).toBe("Serviço Gráfico");
+  });
+
+  it("26. Metalon como Acabamento + compensação ACM 3mm + elegibilidade CV (exceto adesivos)", () => {
+    expect(avaliarElegibilidadeCv({ tipoNome: "Adesivo Vinil" }).mostrarCvPainel).toBe(false);
+    expect(avaliarElegibilidadeCv({ tipoNome: "Cartão de Visita" }).mostrarCvPainel).toBe(false);
+    const lonaCv = avaliarElegibilidadeCv({ tipoNome: "Lona com Ilhós" });
+    expect(lonaCv.mostrarCvPainel).toBe(true);
+    expect(lonaCv.permiteEstruturaMetalica).toBe(true);
+    expect(lonaCv.permiteBandejaAcm).toBe(false);
+    const fachadaCv = avaliarElegibilidadeCv({ tipoNome: "Fachada ACM" });
+    expect(fachadaCv.mostrarCvPainel).toBe(true);
+    expect(fachadaCv.permiteEstruturaMetalica).toBe(true);
+    expect(fachadaCv.permiteBandejaAcm).toBe(true);
+
+    expect(calcularCompensacaoAcmCmPorLado({ espessuraAcmMm: 3, folgaEncaixeMm: 2 })).toBe(0.5);
+
+    const metalonFinish: FinishRecord = {
+      id: "fin-metalon",
+      preset_origem_codigo: "GE-335-METALON",
+      maquina_id: null,
+      nome: "Estrutura em Metalon (Serralheria)",
+      categoria: "comunicacao_visual",
+      unidade_calculo: "unidade",
+      custo_insumo_unitario: 40,
+      custo_hora_rkw: 0,
+      tempo_setup_min: 0,
+      velocidade_hora: 100,
+      exige_operador: false,
+      quebra_variavel_pct: 0,
+      parametros_json: {},
+      ativo: true,
+    };
+    const metalonSub: SubstrateRecord = {
+      ...SUB_CB300,
+      id: "sub-met-2020",
+      preset_origem_codigo: "MET-2020",
+      nome: "Metalon 20x20 Chapa 18 (Barra 6m)",
+      categoria: "fachadas_metalon",
+      formato_tipo: "barra",
+      largura_mm: 20,
+      altura_mm: 6000,
+      espessura_mm: 1.2,
+      custo_unitario: 45,
+      unidade_compra: "barra",
+      unidade_consumo: "barra",
+    };
+
+    const base = makeCartaoDraft();
+    const resMet = calcularOrcamentoCompleto(
+      {
+        ...base,
+        itens: [
+          {
+            ...base.itens[0]!,
+            quantidade: 1,
+            planos: [
+              {
+                ...base.itens[0]!.planos[0]!,
+                larguraCm: 300,
+                alturaCm: 100,
+                chapaConfig: {
+                  tipoServico: "bandeja_acm",
+                  fatiamentoModo: "automatico",
+                  colunasManuais: 1,
+                  linhasManuais: 1,
+                  dobraUniforme: true,
+                  dobraSuperiorCm: 3.5,
+                  dobraInferiorCm: 3.5,
+                  dobraEsquerdaCm: 3.5,
+                  dobraDireitaCm: 3.5,
+                  retornoDobraCm: 0,
+                  juntaDilatacaoCm: 1,
+                  profundidadeTotemCm: 25,
+                  facesTotem: 2,
+                  diametroFresaMm: 6,
+                  distanciaEntrePecasMm: 10,
+                  margemBordaChapaMm: 15,
+                  espessuraAcmMm: 3,
+                  folgaEncaixeMm: 2,
+                },
+              },
+            ],
+            acabamentos: [
+              {
+                id: "ac-met",
+                acabamentoCodigo: "GE-335-METALON",
+                nome: "Estrutura em Metalon (Serralheria)",
+                categoria: "comunicacao_visual",
+                unidadeCalculo: "unidade",
+                checked: true,
+                custoInsumoAuto: 40,
+                custoHoraRkwAuto: 0,
+                tempoSetupMinAuto: 0,
+                velocidadeHoraAuto: 100,
+                exigeOperador: false,
+                tempoSetupMinOverride: null,
+                velocidadeHoraOverride: null,
+                custoManualOverride: null,
+                metalonSubstratoCodigo: "MET-2020",
+                metalonEspacamentoModo: "100",
+                fornecedorObs: "",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        ...catalog,
+        substrates: [...catalog.substrates, metalonSub],
+        finishes: [...catalog.finishes, metalonFinish],
+      },
+      CONFIG_FIN_CONTCORTE,
+    );
+    const acMet = resMet.itens[0]!.acabamentos[0]!;
+    expect(acMet.quantidadeMaterial).toBeGreaterThanOrEqual(2);
+    expect(acMet.precoMaterialUnitario).toBe(45);
+    expect(acMet.custoMaterial).toBe((acMet.quantidadeMaterial ?? 0) * 45);
+    expect(acMet.detalhe).toContain("Compensação ACM: -0,50 cm/lado");
+  });
+
+  it("27. Espessura automática via Bulk (Gramatura × Bulk ÷ 1000) e lombada editorial", () => {
+    const couche90 = calcularEspessuraFolhaMm({ gramaturaG: 90, nome: "Papel Couché Brilho 90g" });
+    expect(couche90.bulkUsado).toBe(0.85);
+    expect(couche90.espessuraMm).toBe(0.0765);
+
+    const offset90 = calcularEspessuraFolhaMm({ gramaturaG: 90, nome: "Papel Offset Alta Alvura 90g" });
+    expect(offset90.bulkUsado).toBe(1.25);
+    expect(offset90.espessuraMm).toBe(0.1125);
+
+    const polen90 = calcularEspessuraFolhaMm({ gramaturaG: 90, nome: "Papel Pólen Soft 90g" });
+    expect(polen90.bulkUsado).toBe(1.45);
+    expect(polen90.espessuraMm).toBe(0.1305);
+
+    const lomb = calcularLombadaEditorial([
+      { nome: "Capa", paginasOuVias: 2, ehPaginado: false, espessuraFolhaMm: 0.255 },
+      { nome: "Miolo", paginasOuVias: 200, ehPaginado: true, espessuraFolhaMm: offset90.espessuraMm },
+    ]);
+    expect(lomb.lombadaMm).toBe(11.76);
+    expect(lomb.wireoBitolaSugerida).toContain('9/16"');
   });
 });

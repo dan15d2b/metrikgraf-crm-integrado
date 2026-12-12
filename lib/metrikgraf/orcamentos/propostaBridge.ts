@@ -4,6 +4,10 @@ import { resolveOwnerPatch } from "@/lib/leads/owner-patch";
 import { resolverPadroesDaProposta } from "@/lib/propostas/padroes-da-organizacao";
 import { somarDiasNoFuso } from "@/lib/propostas/data-no-fuso";
 import { calcularTotal } from "@/lib/propostas/total";
+import {
+  formatCoresLabel,
+  sanitizeTextoSemTerceirizacao,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
 import { RepoError } from "@/lib/metrikgraf/cadastros/repo";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { ensureContactFromSnapshot } from "@/lib/metrikgraf/orcamentos/repo";
@@ -26,21 +30,29 @@ function parseJsonObj(val: unknown): Record<string, unknown> {
 }
 
 function formatItemTechnicalSummary(item: Record<string, unknown>): string {
-  const titulo = String(item.titulo_servico ?? item.tituloServico ?? "Item Técnico").trim();
+  const titulo = sanitizeTextoSemTerceirizacao(
+    String(item.titulo_servico ?? item.tituloServico ?? "Serviço Gráfico"),
+    "Serviço Gráfico",
+  );
   const dados = parseJsonObj(item.dados_json ?? item);
+  const ehTerceirizado = Boolean(dados.ehTerceirizado);
   const planosRaw = Array.isArray(dados.planos) ? dados.planos : [];
-  const acabRaw = Array.isArray(dados.acabamentos) ? dados.acabamentos : [];
+  const acabRaw = ehTerceirizado ? [] : Array.isArray(dados.acabamentos) ? dados.acabamentos : [];
 
   const specs: string[] = [];
   if (planosRaw.length > 0) {
     const p0 = parseJsonObj(planosRaw[0]);
     const w = Number(p0.larguraCm ?? p0.largura_cm ?? 0);
     const h = Number(p0.alturaCm ?? p0.altura_cm ?? 0);
-    const cores = String(p0.cores ?? "").trim();
-    const sub = String(p0.substratoNome ?? p0.substrato_nome ?? "").trim();
     const dim = w > 0 && h > 0 ? `${w}×${h} cm` : "";
-    const parts = [dim, cores ? `(${cores})` : "", sub].filter(Boolean);
-    if (parts.length > 0) specs.push(parts.join(" "));
+    if (ehTerceirizado) {
+      if (dim) specs.push(dim);
+    } else {
+      const cores = p0.cores ? formatCoresLabel(String(p0.cores)) : "";
+      const sub = String(p0.substratoNome ?? p0.substrato_nome ?? "").trim();
+      const parts = [dim, cores ? `(${cores})` : "", sub].filter(Boolean);
+      if (parts.length > 0) specs.push(parts.join(" "));
+    }
   }
 
   const acabChecked = acabRaw
@@ -49,6 +61,18 @@ function formatItemTechnicalSummary(item: Record<string, unknown>): string {
     .map((a) => String(a.nome).trim());
   if (acabChecked.length > 0) {
     specs.push(`Acab.: ${acabChecked.slice(0, 4).join(", ")}`);
+  }
+
+  const prazo = Math.trunc(Number(item.prazo_dias_uteis ?? dados.prazoDiasUteis ?? 0));
+  if (prazo > 0) {
+    specs.push(`Prazo: ${prazo} ${prazo === 1 ? "dia útil" : "dias úteis"}`);
+  }
+  const pagtoItem =
+    typeof dados.condicaoPagamentoTextoItem === "string" && dados.condicaoPagamentoTextoItem.trim()
+      ? dados.condicaoPagamentoTextoItem.trim()
+      : "";
+  if (pagtoItem) {
+    specs.push(`Pagto: ${pagtoItem}`);
   }
 
   return specs.length > 0 ? `${titulo} — ${specs.join(" • ")}` : titulo;

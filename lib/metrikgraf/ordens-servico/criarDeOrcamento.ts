@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { listarCatalogoCalculoOrg, RepoError } from "@/lib/metrikgraf/cadastros/repo";
 import { encontrarEtapaDoFunilPorTipo } from "@/lib/metrikgraf/integracao/travasFunil";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
+import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import { buildOrdemServicoFromOrcamento } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import type { OsEtapaKanban } from "@/lib/metrikgraf/validators/ordensServico";
@@ -391,21 +392,26 @@ export async function criarOsDeOrcamento(
 
   const selectedRawItem = rawItems[itemIdx] ?? rawItems[0];
   const selectedRawDados = parseJsonObj(selectedRawItem?.dados_json ?? selectedRawItem);
-  const tituloServico =
+  const tituloServico = sanitizeTextoSemTerceirizacao(
     builtFromEngine?.tituloServico ||
+      String(
+        selectedRawItem?.titulo_servico ??
+          selectedRawDados.tituloServico ??
+          (orcRow.codigo_exibicao ? `Ordem ${String(orcRow.codigo_exibicao)}` : "Produção Gráfica"),
+      ),
+    "Produção Gráfica",
+  );
+  const tipoOrcamentoNome = sanitizeTextoSemTerceirizacao(
     String(
-      selectedRawItem?.titulo_servico ??
-        selectedRawDados.tituloServico ??
-        (orcRow.codigo_exibicao ? `Ordem ${String(orcRow.codigo_exibicao)}` : "Produção Gráfica"),
-    ).trim() ||
-    "Produção Gráfica";
-  const tipoOrcamentoNome =
-    String(
-      selectedRawDados.tipoOrcamentoNome ??
-        selectedRawItem?.tipo_orcamento_nome ??
-        builtFromEngine?.tipoOrcamentoNome ??
-        "Produção Gráfica",
-    ) || "Produção Gráfica";
+      selectedRawDados.ehTerceirizado
+        ? tituloServico
+        : (selectedRawDados.tipoOrcamentoNome ??
+            selectedRawItem?.tipo_orcamento_nome ??
+            builtFromEngine?.tipoOrcamentoNome ??
+            "Produção Gráfica"),
+    ),
+    "Produção Gráfica",
+  );
   const quantidade =
     builtFromEngine?.quantidade ??
     Math.max(1, Number(selectedRawItem?.quantidade ?? selectedRawDados.quantidade ?? 1));

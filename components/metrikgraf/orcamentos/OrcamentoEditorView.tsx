@@ -2,9 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   Calculator,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
+  Copy,
   Eye,
   FileCheck2,
   MessageCircle,
@@ -12,6 +16,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  SlidersHorizontal,
   UserPlus,
   X,
 } from "lucide-react";
@@ -22,6 +27,7 @@ import {
 } from "@/components/metrikgraf/orcamentos/Ge4PainelDireito";
 import { Ge4PlanoTechGrid } from "@/components/metrikgraf/orcamentos/Ge4PlanoTechGrid";
 import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
+import { PainelCvEstruturaAcm } from "@/components/metrikgraf/orcamentos/PainelCvEstruturaAcm";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { apiClient } from "@/lib/api/client";
@@ -44,10 +50,15 @@ import {
   getMachineDensityModes,
   type CalculatedOrcamentoResult,
   type CatalogoCalculo,
-  type PlanoComparadorMaquinaRow,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
+  avaliarElegibilidadeCv,
+  isSemImpressao,
+  isTipoTerceirizacao,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
+import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+  TIPO_TERCEIRIZACAO_FALLBACK_ID,
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
   createOrcamentoItemFromProduto,
@@ -359,6 +370,7 @@ export function OrcamentoEditorView({
   const [nestingExpanded, setNestingExpanded] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
+  const [advancedFinOpen, setAdvancedFinOpen] = useState(false);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
   const activeItem = draft.itens[safeItemIdx] ?? draft.itens[0];
@@ -467,11 +479,14 @@ export function OrcamentoEditorView({
   const activeMachine: MachineRecord | null = activePlanoCalc?.machine ?? null;
 
   const compatiblePrinters = useMemo(() => {
+    const semImpr = isSemImpressao(activePlano?.cores);
     const sub = activePlano?.substratoCodigo || activePlano?.substratoPerfilKey
       ? activePlanoCalc?.substrate
       : null;
     return catalog.machines.filter((m) => {
       if (!m.ativo) return false;
+      // Quando "Sem impressão", permite selecionar QUALQUER máquina ativa (CNC, laser, plotter, corte, impressora, etc.)
+      if (semImpr) return true;
       if (
         m.categoria === "acabamento_equip" ||
         m.categoria === "guilhotina_dobradeira" ||
@@ -489,7 +504,7 @@ export function OrcamentoEditorView({
       }
       return m.tipo_alimentacao === "folha_plana";
     });
-  }, [activePlano?.substratoCodigo, activePlano?.substratoPerfilKey, activePlanoCalc?.substrate, catalog.machines]);
+  }, [activePlano?.cores, activePlano?.substratoCodigo, activePlano?.substratoPerfilKey, activePlanoCalc?.substrate, catalog.machines]);
 
   const activeDensityModes = useMemo(
     () => (activeMachine ? getMachineDensityModes(activeMachine) : []),
@@ -564,7 +579,9 @@ export function OrcamentoEditorView({
   };
 
   const handleAddItem = () => {
-    const novo = createOrcamentoItemFromProduto(null, catalog, draft.itens.length + 1);
+    const novo = createOrcamentoItemFromProduto(null, catalog, draft.itens.length + 1, {
+      prefillMedidaEMaquina: false,
+    });
     onChangeDraft({
       ...draft,
       totalManualOverride: null,
@@ -572,6 +589,37 @@ export function OrcamentoEditorView({
     });
     setActiveItemIdx(draft.itens.length);
     setActivePlanoIdx(0);
+  };
+
+  const handleDuplicateItem = () => {
+    if (!activeItem) return;
+    const stamp = Date.now();
+    const cloned = structuredClone(activeItem);
+    const idMap = new Map<string, string>();
+    cloned.id = `itm-${stamp}-${draft.itens.length + 1}`;
+    cloned.valorManualOverride = null;
+    cloned.incluirNaProposta = true;
+    cloned.planos = cloned.planos.map((pl, pIdx) => {
+      const nextId = `pln-${stamp}-${pIdx + 1}`;
+      idMap.set(pl.id, nextId);
+      return { ...pl, id: nextId };
+    });
+    cloned.acabamentos = cloned.acabamentos.map((ac, aIdx) => ({
+      ...ac,
+      id: `acb-${stamp}-${aIdx + 1}`,
+      planoId: ac.planoId ? (idMap.get(ac.planoId) ?? ac.planoId) : ac.planoId,
+      planoIds: Array.isArray(ac.planoIds)
+        ? ac.planoIds.map((pid) => idMap.get(pid) ?? pid)
+        : ac.planoIds,
+    }));
+    onChangeDraft({
+      ...draft,
+      totalManualOverride: null,
+      itens: [...draft.itens, cloned],
+    });
+    setActiveItemIdx(draft.itens.length);
+    setActivePlanoIdx(0);
+    toast.success(`Item ${String(safeItemIdx + 1).padStart(2, "0")} duplicado — ajuste a quantidade ou margem.`);
   };
 
   const handleRemoveItem = (idx: number) => {
@@ -618,31 +666,94 @@ export function OrcamentoEditorView({
 
   const handleSelectTipoOrcamento = (tipoId: string) => {
     if (!tipoId) {
-      const zeroed = createOrcamentoItemFromProduto(null, catalog);
+      const zeroed = createOrcamentoItemFromProduto(null, catalog, safeItemIdx + 1, {
+        prefillMedidaEMaquina: false,
+      });
       updateItem((it) => ({
         ...zeroed,
         id: it.id,
+        tituloServico: it.tituloServico,
+        prazoDiasUteis: it.prazoDiasUteis,
+        formaPagamentoItem: it.formaPagamentoItem,
+        parcelasCreditoItem: it.parcelasCreditoItem,
+        condicaoPagamentoItem: it.condicaoPagamentoItem,
+        condicaoPagamentoIdItem: it.condicaoPagamentoIdItem,
+        condicaoPagamentoTextoItem: it.condicaoPagamentoTextoItem,
+        entradaPctItem: it.entradaPctItem,
+        taxaFinItemPct: it.taxaFinItemPct,
+      }));
+      setActivePlanoIdx(0);
+      return;
+    }
+    if (tipoId === TIPO_TERCEIRIZACAO_FALLBACK_ID) {
+      const fakeProd: ProdutoTemplateRecord = {
+        id: TIPO_TERCEIRIZACAO_FALLBACK_ID,
+        codigo: "TERC",
+        nome: "Terceirização (Medida + Custo)",
+        categoria: "terceirizado",
+        motor_calculo: "terceirizado",
+        unidade_comercial: "Un",
+        prazo_padrao_dias: activeItem?.prazoDiasUteis ?? 4,
+        sangria_padrao_mm: 0,
+        trava_fibra_padrao: false,
+        margem_padrao_pct: null,
+        impostos_padrao_pct: null,
+        planos_padrao_json: [],
+        acabamentos_comuns_json: [],
+        ativo: true,
+      };
+      const tercItem = createOrcamentoItemFromProduto(fakeProd, catalog, safeItemIdx + 1, {
+        prefillMedidaEMaquina: false,
+      });
+      updateItem((it) => ({
+        ...tercItem,
+        id: it.id,
+        tituloServico: it.tituloServico || "",
+        quantidade: it.quantidade > 0 ? it.quantidade : 1,
+        prazoDiasUteis: it.prazoDiasUteis,
+        formaPagamentoItem: it.formaPagamentoItem,
+        parcelasCreditoItem: it.parcelasCreditoItem,
+        condicaoPagamentoItem: it.condicaoPagamentoItem,
+        condicaoPagamentoIdItem: it.condicaoPagamentoIdItem,
+        condicaoPagamentoTextoItem: it.condicaoPagamentoTextoItem,
+        entradaPctItem: it.entradaPctItem,
+        taxaFinItemPct: it.taxaFinItemPct,
       }));
       setActivePlanoIdx(0);
       return;
     }
     const prod = tiposOrcamento.find((t) => t.id === tipoId);
     if (!prod) return;
-    const templateItem = createOrcamentoItemFromProduto(prod, catalog);
+    // Não pré-preenche medida nem máquina: o operador digita a medida e o motor escolhe a máquina mais barata compatível
+    const templateItem = createOrcamentoItemFromProduto(prod, catalog, safeItemIdx + 1, {
+      prefillMedidaEMaquina: false,
+    });
+    const ehTerc = Boolean(templateItem.ehTerceirizado);
     updateItem((it) => ({
       ...templateItem,
       id: it.id,
+      tituloServico: ehTerc
+        ? it.tituloServico || ""
+        : it.tituloServico || templateItem.tituloServico,
       quantidade: it.quantidade > 0 ? it.quantidade : templateItem.quantidade,
+      prazoDiasUteis: it.prazoDiasUteis || templateItem.prazoDiasUteis,
+      formaPagamentoItem: it.formaPagamentoItem,
+      parcelasCreditoItem: it.parcelasCreditoItem,
+      condicaoPagamentoItem: it.condicaoPagamentoItem,
+      condicaoPagamentoIdItem: it.condicaoPagamentoIdItem,
+      condicaoPagamentoTextoItem: it.condicaoPagamentoTextoItem,
+      entradaPctItem: it.entradaPctItem,
+      taxaFinItemPct: it.taxaFinItemPct,
     }));
     setActivePlanoIdx(0);
   };
 
   const handleChangeMachine = (machineCodeOrId: string) => {
-    if (!machineCodeOrId || machineCodeOrId === "__none__") {
+    if (!machineCodeOrId || machineCodeOrId === "__none__" || machineCodeOrId === "__auto__") {
       updatePlano(safePlanoIdx, (pl) => ({
         ...pl,
         maquinaCodigo: null,
-        maquinaNome: "Sem impressão direta",
+        maquinaNome: null,
         densidadeModoId: null,
         custoHoraRkwOverride: null,
       }));
@@ -658,33 +769,6 @@ export function OrcamentoEditorView({
       maquinaCodigo: maq ? maq.preset_origem_codigo || maq.id : machineCodeOrId,
       maquinaNome: maq?.nome ?? pl.maquinaNome,
       densidadeModoId: defaultMode?.id ?? null,
-      custoHoraRkwOverride: null,
-    }));
-  };
-
-  const handleSelectComparatorRow = (row: PlanoComparadorMaquinaRow) => {
-    const maq = catalog.machines.find(
-      (m) => m.preset_origem_codigo === row.maquinaCodigo || m.id === row.maquinaCodigo,
-    );
-    const modes = maq ? getMachineDensityModes(maq) : [];
-    const keepSameMaq =
-      maq &&
-      (maq.preset_origem_codigo === activePlano?.maquinaCodigo || maq.id === activePlano?.maquinaCodigo);
-    const defaultMode = keepSameMaq
-      ? activeDensityModes.find((m) => m.id === activePlano?.densidadeModoId) ?? modes[0] ?? null
-      : modes[Math.min(1, Math.max(0, modes.length - 1))] ?? modes[0] ?? null;
-
-    updatePlano(safePlanoIdx, (pl) => ({
-      ...pl,
-      maquinaCodigo: maq ? maq.preset_origem_codigo || maq.id : row.maquinaCodigo,
-      maquinaNome: maq?.nome ?? row.machineName,
-      densidadeModoId: defaultMode?.id ?? pl.densidadeModoId ?? null,
-      cutMode: row.corteWCm && row.corteHCm ? "manual" : "auto",
-      manualCutWCm: row.corteWCm ?? pl.manualCutWCm,
-      manualCutHCm: row.corteHCm ?? pl.manualCutHCm,
-      manualCutParts: row.formatoCorteN ?? pl.manualCutParts,
-      montagemManualOverride: null,
-      montagemTexto: null,
       custoHoraRkwOverride: null,
     }));
   };
@@ -754,12 +838,13 @@ export function OrcamentoEditorView({
   };
 
   const activeCondicaoId = useMemo(() => {
+    if (activeItem?.condicaoPagamentoIdItem) return activeItem.condicaoPagamentoIdItem;
     if (draft.condicaoPagamentoId) return draft.condicaoPagamentoId;
     const byTax = condicoesPagamento.find(
       (c) => Math.abs(c.taxa_fin_pct - calc.taxaPagamentoPct) < 0.05,
     );
     return byTax?.id ?? condicoesPagamento[0]?.id ?? "pix";
-  }, [calc.taxaPagamentoPct, condicoesPagamento, draft.condicaoPagamentoId]);
+  }, [activeItem, calc.taxaPagamentoPct, condicoesPagamento, draft.condicaoPagamentoId]);
 
   const buildPagtoTexto = (
     baseNome: string,
@@ -771,21 +856,41 @@ export function OrcamentoEditorView({
     return `${limpo} — 100% integral`;
   };
 
+  const effCondicaoItem = activeItem?.condicaoPagamentoItem ?? draft.condicaoPagamento;
+  const effEntradaPctItem = activeItem?.entradaPctItem ?? draft.entradaPct;
   const activeEntradaModo: "sinal_50_50" | "a_vista" | "faturado" =
-    draft.condicaoPagamento === "sinal_50_50" || draft.entradaPct === 50
+    effCondicaoItem === "sinal_50_50" || effEntradaPctItem === 50
       ? "sinal_50_50"
-      : draft.condicaoPagamento === "faturado"
+      : effCondicaoItem === "faturado"
         ? "faturado"
         : "a_vista";
 
   const handleChangeEntradaModo = (modo: "sinal_50_50" | "a_vista" | "faturado") => {
     const cond = condicoesPagamento.find((c) => c.id === activeCondicaoId);
-    const baseNome = cond?.nome || draft.condicaoPagamentoTexto || "À vista / PIX";
+    const baseNome =
+      cond?.nome || activeItem?.condicaoPagamentoTextoItem || draft.condicaoPagamentoTexto || "À vista / PIX";
+    const nextTexto = buildPagtoTexto(baseNome, modo);
+    const nextEntPct = modo === "sinal_50_50" ? 50 : modo === "faturado" ? 0 : 100;
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx
+        ? {
+            ...it,
+            condicaoPagamentoItem: modo,
+            entradaPctItem: nextEntPct,
+            condicaoPagamentoTextoItem: nextTexto,
+          }
+        : it,
+    );
     onChangeDraft({
       ...draft,
-      condicaoPagamento: modo,
-      entradaPct: modo === "sinal_50_50" ? 50 : modo === "faturado" ? 0 : 100,
-      condicaoPagamentoTexto: buildPagtoTexto(baseNome, modo),
+      itens: nextItens,
+      ...(safeItemIdx === 0 || draft.itens.length === 1
+        ? {
+            condicaoPagamento: modo,
+            entradaPct: nextEntPct,
+            condicaoPagamentoTexto: nextTexto,
+          }
+        : {}),
     });
   };
 
@@ -800,16 +905,39 @@ export function OrcamentoEditorView({
       : activeEntradaModo === "faturado"
         ? "a_vista"
         : activeEntradaModo;
+    const nextEntPct = nextModo === "sinal_50_50" ? 50 : nextModo === "faturado" ? 0 : 100;
+    const nextTexto = buildPagtoTexto(cond.nome, nextModo);
+    const nextParc = Math.max(1, cond.parcelas || 1);
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx
+        ? {
+            ...it,
+            condicaoPagamentoIdItem: cond.id,
+            formaPagamentoItem: forma,
+            parcelasCreditoItem: nextParc,
+            condicaoPagamentoItem: nextModo,
+            entradaPctItem: nextEntPct,
+            condicaoPagamentoTextoItem: nextTexto,
+            taxaFinItemPct: cond.taxa_fin_pct,
+            valorManualOverride: null,
+          }
+        : it,
+    );
     onChangeDraft({
       ...draft,
-      condicaoPagamentoId: cond.id,
-      formaPagamento: forma,
-      parcelasCredito: Math.max(1, cond.parcelas || 1),
-      condicaoPagamento: nextModo,
-      entradaPct: nextModo === "sinal_50_50" ? 50 : nextModo === "faturado" ? 0 : 100,
-      condicaoPagamentoTexto: buildPagtoTexto(cond.nome, nextModo),
-      taxaFinOverridePct: cond.taxa_fin_pct,
+      itens: nextItens,
       totalManualOverride: null,
+      ...(safeItemIdx === 0 || draft.itens.length === 1
+        ? {
+            condicaoPagamentoId: cond.id,
+            formaPagamento: forma,
+            parcelasCredito: nextParc,
+            condicaoPagamento: nextModo,
+            entradaPct: nextEntPct,
+            condicaoPagamentoTexto: nextTexto,
+            taxaFinOverridePct: cond.taxa_fin_pct,
+          }
+        : {}),
     });
   };
 
@@ -932,17 +1060,33 @@ export function OrcamentoEditorView({
     }));
   };
 
-  const tipoOrcamentoOptions = useMemo(
-    () =>
-      tiposOrcamento.map((t) => ({
-        value: t.id,
-        label: t.nome,
-        subtitle: t.categoria || undefined,
-        rightText: t.codigo || undefined,
-        searchText: `${t.nome} ${t.codigo ?? ""} ${t.ge4_sigla ?? ""} ${t.categoria ?? ""}`,
-      })),
-    [tiposOrcamento],
-  );
+  const tipoOrcamentoOptions = useMemo(() => {
+    const hasTercInDb = tiposOrcamento.some((t) =>
+      isTipoTerceirizacao({
+        tipoNome: t.nome,
+        tipoCategoria: t.categoria,
+        tipoSigla: t.ge4_sigla,
+        motorCalculo: t.motor_calculo,
+      }),
+    );
+    const base = tiposOrcamento.map((t) => ({
+      value: t.id,
+      label: t.nome,
+      subtitle: t.categoria || undefined,
+      rightText: t.codigo || undefined,
+      searchText: `${t.nome} ${t.codigo ?? ""} ${t.ge4_sigla ?? ""} ${t.categoria ?? ""}`,
+    }));
+    if (!hasTercInDb) {
+      base.unshift({
+        value: TIPO_TERCEIRIZACAO_FALLBACK_ID,
+        label: "Terceirização (Medida + Valor de Custo)",
+        subtitle: "Apenas medida e custo • sem aparecer terceirização na proposta/O.S.",
+        rightText: "EXTERNO",
+        searchText: "terceirizacao terceirizado externo fornecedor medida custo",
+      });
+    }
+    return base;
+  }, [tiposOrcamento]);
 
   const substrateProfileOptions = useMemo(
     () =>
@@ -987,11 +1131,6 @@ export function OrcamentoEditorView({
       ? round((f5Resumo.contribuicaoMarginalValor / 46800) * 100, 2)
       : 0;
 
-  const finLblCls =
-    "border-b border-r border-slate-200 bg-[#edf7ea] px-1.5 py-1 text-[11px] font-semibold text-slate-700 whitespace-nowrap select-none";
-  const finValCls =
-    "border-b border-r border-slate-200 bg-white p-0 font-mono text-[11.5px] text-slate-900";
-
   const activeMotor =
     activeTipo?.motor_calculo ??
     (activeTipo?.ge4_sigla?.toUpperCase() === "BLOCO"
@@ -1003,31 +1142,48 @@ export function OrcamentoEditorView({
           ? "livros"
           : null);
 
+  const cvEligibility = avaliarElegibilidadeCv({
+    tipoNome: activeTipo?.nome ?? activeItem.tipoOrcamentoNome,
+    tipoCategoria: activeTipo?.categoria,
+    tipoSigla: activeTipo?.ge4_sigla,
+    tituloServico: activeItem.tituloServico,
+    substratoNome: activePlanoCalc?.substrate?.nome ?? activePlano.substratoNome,
+    substratoCategoria: activePlanoCalc?.substrate?.categoria,
+    substratoFormatoTipo: activePlanoCalc?.substrate?.formato_tipo,
+    permiteBandejaAcmSubstrato: Boolean(
+      (activePlanoCalc?.substrate?.regras_calculo_json as Record<string, unknown> | undefined)
+        ?.permite_bandeja_acm,
+    ),
+  });
+  const pendenciasAcab = activeItemCalc?.acabamentosComPendencia ?? [];
   const empresaLabel = empresaNome?.trim() || "Gráfica";
 
   return (
-    <div className="-m-4 min-h-[calc(100dvh-3.5rem)] bg-[#e9eff6] text-[12px] leading-[1.3] text-slate-900 sm:-m-6">
-      {/* BARRA SUPERIOR FIXA COMPACTA */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-3 py-1.5 text-white shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="-m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#edf2f7] text-[13px] leading-[1.35] text-slate-900 sm:-m-6">
+      {/* BARRA SUPERIOR FIXA */}
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-4 py-2 text-white shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 transition-[background-color,border-color,color] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Orçamentos
           </button>
-          <span className="text-[12.5px] font-semibold tracking-tight text-white">
+          <span className="text-sm font-semibold tracking-tight text-white">
             {empresaLabel} — Orçamento
           </span>
-          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-xs tabular-nums text-amber-300">
-            {draft.codigoExibicao}
+          <span
+            className="rounded-lg border border-amber-500/40 bg-slate-800 px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-amber-300"
+            title="Número do Orçamento e Item ativo"
+          >
+            {draft.codigoExibicao}/{String(safeItemIdx + 1).padStart(2, "0")}
           </span>
           <select
             value={draft.status}
             onChange={(e) => onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })}
-            className="h-7 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-semibold text-slate-100 outline-none transition-[border-color] duration-[140ms] focus:border-sky-400"
+            className="h-8 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 outline-none focus:border-sky-400"
           >
             <option value="rascunho">Rascunho</option>
             <option value="enviado">Enviado</option>
@@ -1455,40 +1611,50 @@ export function OrcamentoEditorView({
               })}
               <button
                 type="button"
+                onClick={handleDuplicateItem}
+                title="Duplicar item atual (copia todos os dados para alterar apenas quantidade ou margem)"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Duplicar
+              </button>
+              <button
+                type="button"
                 onClick={handleAddItem}
-                title="Adicionar novo item ao orçamento"
-                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+                title="Adicionar novo item em branco"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
                 <Plus className="h-3.5 w-3.5" />
+                Novo item
               </button>
             </div>
 
             {draft.itens.length > 1 && (
               <div
-                className="flex items-center gap-2 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px]"
+                className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1 text-xs"
                 title="Soma dos itens marcados para emissão na proposta comercial e PDF"
               >
                 <span className="font-semibold text-sky-900">
                   Total Proposta ({includedItemsCount}/{draft.itens.length}{" "}
                   {includedItemsCount === 1 ? "item" : "itens"}):
                 </span>
-                <span className="font-mono text-[12px] font-extrabold tabular-nums text-sky-950">
+                <span className="font-mono text-sm font-extrabold tabular-nums text-sky-950">
                   R$ {formatNumberBR(calc.valorFinalComTaxas, 2)}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-[155px_295px_1fr_115px]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[170px_320px_1fr]">
             {/* Quantidade + Unidade */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-semibold text-slate-600">Quantidade</label>
-              <div className="flex h-7 items-center gap-0.5">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Quantidade</label>
+              <div className="flex h-9 items-center gap-1">
                 <SafeTextInput
                   value={activeItem.quantidade > 0 ? formatNumberBR(activeItem.quantidade, 0) : ""}
                   placeholder="0"
                   align="right"
-                  className="h-7 min-w-0 flex-1 rounded-sm border border-slate-300 bg-white px-2 font-mono text-[12.5px] font-bold text-slate-950 outline-none placeholder:text-slate-400 focus:border-sky-500"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-sm font-bold text-slate-950 outline-none placeholder:text-slate-400 focus:border-sky-500"
                   onCommit={(raw) => {
                     const cleaned = raw.trim();
                     if (!cleaned) {
@@ -1506,7 +1672,7 @@ export function OrcamentoEditorView({
                   onChange={(e) =>
                     updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))
                   }
-                  className="h-7 w-13 rounded-sm border border-slate-300 bg-white px-1 text-[11.5px] font-medium outline-none"
+                  className="h-9 w-16 rounded-lg border border-slate-300 bg-white px-1.5 text-xs font-semibold outline-none"
                 >
                   <option value="Un">Un</option>
                   <option value="Ct">Ct</option>
@@ -1517,58 +1683,264 @@ export function OrcamentoEditorView({
               </div>
             </div>
 
-            {/* Tipo de orçamento (Busca instantânea) */}
-            <div className="flex flex-col">
-              <label className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                <span>Tipo de orçamento</span>
-                {activeTipo?.codigo && (
-                  <span className="font-mono text-[10px] font-bold text-sky-700">
+            {/* Tipo de orçamento (Busca instantânea — nunca aparece na proposta do cliente) */}
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                <span>Tipo de serviço (interno)</span>
+                {activeItem.ehTerceirizado ? (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-900">
+                    Medida + Custo
+                  </span>
+                ) : activeTipo?.codigo ? (
+                  <span className="font-mono text-[11px] font-bold text-sky-700">
                     {activeTipo.codigo}
                   </span>
-                )}
+                ) : null}
               </label>
               <SearchableSelect
                 value={activeItem.tipoOrcamentoId ?? ""}
                 onChange={handleSelectTipoOrcamento}
                 options={tipoOrcamentoOptions}
-                placeholder="Buscar tipo de orçamento..."
-                searchPlaceholder="Digite o tipo (ex: Cartão, Bloco, Revista, Lona...)"
+                placeholder="Selecionar tipo de serviço..."
+                searchPlaceholder="Digite o tipo (ex: Terceirização, Cartão, Lona, Fachada...)"
                 allowClear
                 clearLabel="Serviço Personalizado (Limpar)"
                 hideIcon
-                minMenuWidth={320}
-                ariaLabel="Tipo de orçamento"
-                triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded-sm border border-slate-300 bg-white px-2 text-left text-[12px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
+                minMenuWidth={340}
+                ariaLabel="Tipo de serviço"
+                triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
                 triggerStyle={{}}
               />
             </div>
 
-            {/* Título do serviço */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-semibold text-slate-600">Título do serviço</label>
+            {/* Título / Descrição do serviço (é o que aparece na proposta do cliente) */}
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">
+                Descrição / Título do item (exibido na proposta)
+              </label>
               <input
                 type="text"
                 value={activeItem.tituloServico}
-                placeholder="Descreva o serviço..."
+                placeholder="Ex.: Cartão de Visita Couché 300g, Placa ACM, Adesivo Vinil..."
                 onChange={(e) =>
                   updateItem((it) => ({ ...it, tituloServico: e.target.value }))
                 }
-                className="h-7 rounded-sm border border-slate-300 bg-white px-2 text-[12px] outline-none placeholder:text-slate-400 focus:border-sky-500"
+                className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium outline-none placeholder:text-slate-400 focus:border-sky-500"
               />
             </div>
+          </div>
 
-            {/* Nº Orç.+Item */}
-            <div className="flex flex-col">
-              <label className="text-[11px] font-semibold text-slate-600">Nº Orç.+Item</label>
-              <div className="flex h-7 items-center justify-center rounded-sm border border-slate-200 bg-slate-100 font-mono text-[11.5px] font-semibold text-slate-700">
-                {draft.codigoExibicao}/{String(safeItemIdx + 1).padStart(2, "0")}
+          {/* FAIXA DE PREÇO EM DESTAQUE NO TOPO */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-sky-50/80 px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-indigo-900">
+                    {draft.itens.length > 1
+                      ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
+                      : "Preço de Venda"}
+                  </span>
+                  {activeItemHasManualOverride && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextItens = draft.itens.map((it, idx) =>
+                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                        );
+                        onChangeDraft({
+                          ...draft,
+                          totalManualOverride: null,
+                          itens: nextItens,
+                        });
+                      }}
+                      className="text-[11px] font-semibold text-sky-700 underline"
+                      title="Voltar para preço calculado automaticamente"
+                    >
+                      Auto
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-bold text-slate-500">R$</span>
+                  <SafeTextInput
+                    value={formatNumberBR(activeItemValorVenda, 2)}
+                    align="right"
+                    title="Preço de venda do item (editável)"
+                    className={`h-10 w-36 rounded-lg border px-2.5 font-mono text-xl font-extrabold tabular-nums outline-none focus:border-sky-600 focus:bg-amber-50 ${
+                      activeItemHasManualOverride
+                        ? "border-amber-500 bg-amber-50 text-amber-950"
+                        : "border-indigo-300 bg-white text-indigo-950"
+                    }`}
+                    onCommit={commitPrecoVenda}
+                  />
+                </div>
               </div>
+
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Preço Unitário
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-semibold text-slate-500">R$</span>
+                  <SafeTextInput
+                    value={formatNumberBR(precoUnitarioAtual, 3, 3)}
+                    align="right"
+                    title="Preço unitário do item (editável)"
+                    className="h-10 w-28 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-base font-bold tabular-nums text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
+                    onCommit={commitPrecoUnitario}
+                  />
+                </div>
+              </div>
+
+              {podeVerCustos && (
+                <div className="flex flex-col gap-0.5 border-l border-slate-200 pl-4">
+                  <span className="text-xs font-semibold text-slate-500">Custo do Item</span>
+                  <span className="font-mono text-base font-bold tabular-nums text-slate-800">
+                    R$ {formatNumberBR(activeItemCustoTotal, 2)}
+                  </span>
+                </div>
+              )}
+
+              {(activeItemCalc?.lombadaMm ?? 0) > 0 && (
+                <div className="flex flex-col gap-0.5 border-l border-slate-200 pl-4">
+                  <span className="text-xs font-semibold text-slate-500">Lombada Estimada</span>
+                  <span className="font-mono text-sm font-bold text-indigo-900">
+                    {formatNumberBR(activeItemCalc?.lombadaMm ?? 0, 1)} mm
+                    {activeItemCalc?.wireoBitolaSugerida
+                      ? ` • Wire-o ${activeItemCalc.wireoBitolaSugerida}`
+                      : ""}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!activeItem.ehTerceirizado && (
+                <button
+                  type="button"
+                  onClick={() => onOpenMultiQtd(safeItemIdx)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 text-xs font-bold text-indigo-800 shadow-2xs transition hover:bg-indigo-600 hover:text-white"
+                  title="Simular preços para múltiplas quantidades deste item"
+                >
+                  <Calculator className="h-4 w-4" />
+                  Simular Multi-Qtds
+                </button>
+              )}
+
+              <label
+                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 select-none"
+                title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
+              >
+                <input
+                  type="checkbox"
+                  checked={draft.exibirValorTotalProposta !== false}
+                  onChange={(e) =>
+                    onChangeDraft({ ...draft, exibirValorTotalProposta: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                Exibir total na proposta
+              </label>
             </div>
           </div>
+
+          {pendenciasAcab.length > 0 && !activeItem.ehTerceirizado && (
+            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                Atenção: configure os parâmetros obrigatórios (tempo, medida ou dificuldade) para calcular:{" "}
+                <strong>{pendenciasAcab.join(", ")}</strong>.
+              </span>
+            </div>
+          )}
         </section>
 
-        {/* CORPO PRINCIPAL 2 COLUNAS */}
-        <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(600px,51%)_1fr]">
+        {/* CORPO PRINCIPAL — MODO TERCEIRIZAÇÃO (MEDIDA + CUSTO) OU PRODUÇÃO INTERNA 2 COLUNAS */}
+        {activeItem.ehTerceirizado ? (
+          <section className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Cálculo Simplificado (Medida e Custo)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Informe apenas a medida final e o valor de custo do fornecedor. Na proposta ao cliente e na O.S. aparece apenas a descrição do item e a medida — nunca &quot;terceirização&quot;.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-slate-700">Largura (cm)</label>
+                <SafeTextInput
+                  value={activePlano.larguraCm > 0 ? formatNumberBR(activePlano.larguraCm, 0, 2) : ""}
+                  placeholder="Ex.: 21"
+                  align="right"
+                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    updatePlano(0, (pl) => ({ ...pl, larguraCm: n !== null && n >= 0 ? n : 0 }));
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-slate-700">Altura (cm)</label>
+                <SafeTextInput
+                  value={activePlano.alturaCm > 0 ? formatNumberBR(activePlano.alturaCm, 0, 2) : ""}
+                  placeholder="Ex.: 29,7"
+                  align="right"
+                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    updatePlano(0, (pl) => ({ ...pl, alturaCm: n !== null && n >= 0 ? n : 0 }));
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Valor de Custo Total (R$)
+                </label>
+                <SafeTextInput
+                  value={
+                    activeItem.custoTerceirizado && activeItem.custoTerceirizado > 0
+                      ? formatNumberBR(activeItem.custoTerceirizado, 2)
+                      : ""
+                  }
+                  placeholder="0,00"
+                  align="right"
+                  className="h-10 rounded-lg border border-amber-400 bg-amber-50/50 px-3 font-mono text-base font-extrabold text-slate-950 outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    updateItem((it) => ({
+                      ...it,
+                      custoTerceirizado: n !== null && n >= 0 ? round(n, 2) : 0,
+                      valorManualOverride: null,
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">
+                Observações comerciais do item (exibidas na proposta)
+              </label>
+              <textarea
+                rows={2}
+                value={activeItem.observacoesComerciais ?? ""}
+                onChange={(e) =>
+                  updateItem((it) => ({ ...it, observacoesComerciais: e.target.value }))
+                }
+                placeholder="Detalhes de acabamento, entrega ou especificações..."
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-sky-500"
+              />
+            </div>
+          </section>
+        ) : (
+        <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(620px,54%)_1fr]">
           {/* COLUNA ESQUERDA */}
           <div className="flex flex-col gap-2">
             {/* A) GRADE DE PLANOS */}
@@ -1702,18 +2074,18 @@ export function OrcamentoEditorView({
                         </td>
                         <td className="border-r border-slate-200 p-0">
                           <select
-                            value={pl.cores}
+                            value={isSemImpressao(pl.cores) ? "sem_impressao" : pl.cores}
                             onChange={(e) =>
                               updatePlano(pIdx, (p) => ({ ...p, cores: e.target.value }))
                             }
-                            className="h-6 w-full bg-transparent px-0.5 font-mono text-[10.5px] font-semibold outline-none focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[11.5px] font-semibold outline-none focus:bg-amber-50"
                           >
                             <option value="4x4">4×4</option>
                             <option value="4x0">4×0</option>
                             <option value="4x1">4×1</option>
                             <option value="1x1">1×1</option>
                             <option value="1x0">1×0</option>
-                            <option value="0x0">0×0</option>
+                            <option value="sem_impressao">Sem impr.</option>
                           </select>
                         </td>
                         <td className="border-r border-slate-200 p-0">
@@ -1818,544 +2190,9 @@ export function OrcamentoEditorView({
               }
             />
 
-            {/* C) BLOCO INFERIOR ESQUERDO: PREÇO DE VENDA + PARÂMETROS FINANCEIROS */}
-            <div className="grid grid-cols-1 gap-2 rounded border border-slate-300 bg-[#f4f7fb] p-2 sm:grid-cols-[185px_1fr]">
-              {/* Esquerda: Botão F1 + Preço de venda + Preço unitário + Arredondar */}
-              <div className="flex flex-col justify-between gap-1 rounded border border-slate-300 bg-[#dce6f2]/60 p-1.5">
-                <div className="flex items-stretch gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpenMultiQtd(safeItemIdx)}
-                    title="Simular múltiplas quantidades"
-                    className="flex w-9 shrink-0 flex-col items-center justify-center rounded border border-slate-400 bg-slate-200 text-[10px] font-bold text-slate-800 hover:bg-sky-700 hover:text-white"
-                  >
-                    <Calculator className="h-3.5 w-3.5" />
-                    <span>Qtds</span>
-                  </button>
-
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex flex-col">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-blue-900">
-                          {draft.itens.length > 1
-                            ? `Venda Item ${String(safeItemIdx + 1).padStart(2, "0")}`
-                            : "Preço de venda"}
-                        </span>
-                        {activeItemHasManualOverride && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextItens = draft.itens.map((it, idx) =>
-                                idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                              );
-                              onChangeDraft({
-                                ...draft,
-                                totalManualOverride: null,
-                                itens: nextItens,
-                              });
-                            }}
-                            className="text-[10.5px] font-semibold text-sky-700 underline"
-                            title="Voltar para preço calculado automaticamente"
-                          >
-                            Auto
-                          </button>
-                        )}
-                      </div>
-                      <SafeTextInput
-                        value={formatNumberBR(activeItemValorVenda, 2)}
-                        align="right"
-                        title={
-                          draft.itens.length > 1
-                            ? `Preço de venda do Item ${String(safeItemIdx + 1).padStart(2, "0")} (editável)`
-                            : "Preço de venda total (editável)"
-                        }
-                        className={`h-8 w-full rounded-sm border px-1.5 font-mono text-[15px] font-bold tabular-nums outline-none focus:border-sky-600 focus:bg-amber-50 ${
-                          activeItemHasManualOverride
-                            ? "border-amber-500 bg-amber-50 text-amber-950"
-                            : "border-slate-400 bg-white text-slate-950"
-                        }`}
-                        onCommit={commitPrecoVenda}
-                      />
-                    </div>
-
-                    <div className="flex flex-col">
-                      <span className="text-[11px] font-bold text-blue-900">
-                        Preço unitário
-                      </span>
-                      <SafeTextInput
-                        value={formatNumberBR(precoUnitarioAtual, 3, 3)}
-                        align="right"
-                        title="Preço unitário do item (3 casas decimais — editável)"
-                        className="h-7 w-full rounded-sm border border-slate-400 bg-white px-1.5 font-mono text-[13px] font-bold tabular-nums text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
-                        onCommit={commitPrecoUnitario}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <label className="flex cursor-pointer items-center justify-between pt-0.5 text-[11px] text-slate-700">
-                  <span className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={draft.arredondarPrecoGe4 ?? true}
-                      onChange={(e) => {
-                        const nextItens = draft.itens.map((it, idx) =>
-                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                        );
-                        onChangeDraft({
-                          ...draft,
-                          arredondarPrecoGe4: e.target.checked,
-                          totalManualOverride: null,
-                          itens: nextItens,
-                        });
-                      }}
-                      className="h-3.5 w-3.5 accent-orange-600"
-                    />
-                    Arredondar preço
-                  </span>
-                  {podeVerCustos && (
-                    <span className="font-mono text-[11px] tabular-nums text-slate-600">
-                      C: {formatNumberBR(activeItemCustoTotal, 2)}
-                    </span>
-                  )}
-                </label>
-              </div>
-
-              {/* Direita: Parâmetros Financeiros */}
-              <div className="overflow-x-auto rounded border border-slate-300 bg-white">
-                <table className="w-full min-w-[440px] table-fixed border-collapse text-[11.5px]">
-                  <colgroup>
-                    <col className="w-[62px]" />
-                    <col className="w-[58px]" />
-                    <col className="w-[58px]" />
-                    <col className="w-[46px]" />
-                    <col className="w-[56px]" />
-                    <col className="w-[54px]" />
-                    <col className="w-[58px]" />
-                    <col />
-                  </colgroup>
-                  <tbody>
-                    {/* Linha 1 */}
-                    <tr>
-                      <td className={finLblCls} title="Comissão Total (%)">
-                        Comissão
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              comissaoOverridePct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Comissão Vendedor (%)">
-                        Com.Vend
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              cvPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="ISS (%)">
-                        ISS
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              issPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Número de Itens / O.S.">
-                        Itens OS
-                      </td>
-                      <td className="border-b border-slate-200 bg-slate-50 px-1.5 font-mono text-[11.5px] text-slate-700">
-                        {draft.itens.length} OS
-                      </td>
-                    </tr>
-
-                    {/* Linha 2 */}
-                    <tr>
-                      <td className={finLblCls} title="Taxa Financeira / Juros (%)">
-                        Tx.Fin.
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              taxaFinOverridePct: n !== null && n >= 0 ? n : null,
-                              tjPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Comissão Agência (%)">
-                        Com.Ag.
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              caPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="ICMS (%)">
-                        ICMS
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              icmPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Frete (R$)">
-                        Frete R$
-                      </td>
-                      <td className="border-b border-slate-200 bg-white p-0">
-                        <SafeTextInput
-                          value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
-                          align="right"
-                          placeholder="0,00"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw);
-                            onChangeDraft({
-                              ...draft,
-                              freteValor: n !== null && n >= 0 ? n : 0,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                    </tr>
-
-                    {/* Linha 3 */}
-                    <tr>
-                      <td className={`${finLblCls} !text-blue-800`} title="Margem de Lucro Alvo (%)">
-                        Margem
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] font-bold text-blue-900 outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            const nextItens = draft.itens.map((it, idx) =>
-                              idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                            );
-                            onChangeDraft({
-                              ...draft,
-                              margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
-                              totalManualOverride: null,
-                              itens: nextItens,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Comissão Externa (%)">
-                        Com.Ext.
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              cePct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="IPI (%)">
-                        IPI
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              ipiPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Tempo Produção / Atraso (dias)">
-                        Prod/At.
-                      </td>
-                      <td className="border-b border-slate-200 bg-slate-50 px-1.5 font-mono text-[11px] text-slate-700">
-                        {`${draft.tempoProducaoDias ?? 0} / ${draft.atrasoMedioDias ?? 0} dias`}
-                      </td>
-                    </tr>
-
-                    {/* Linha 4 */}
-                    <tr>
-                      <td className={finLblCls} title="Margem Real Efetiva (%) — editável">
-                        Marg.Real
-                      </td>
-                      <td className="border-b border-r border-slate-200 bg-sky-50/70 p-0">
-                        <SafeTextInput
-                          value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] font-bold text-slate-900 outline-none focus:bg-amber-50"
-                          onCommit={commitMargemReal}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Comissão Interna (%)">
-                        Com.Int.
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              ciPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Impostos sobre Venda / Simples (%)">
-                        Imposto
-                      </td>
-                      <td className={finValCls}>
-                        <SafeTextInput
-                          value={`${formatNumberBR(draft.isvPct ?? calc.impostosAplicadosPct, 1)} %`}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              isvPct: n !== null && n >= 0 ? n : null,
-                              impostosOverridePct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Prazo de Entrega (dias úteis)">
-                        Prazo
-                      </td>
-                      <td className="border-b border-slate-200 bg-white p-0">
-                        <SafeTextInput
-                          value={`${activeItem.prazoDiasUteis} dias úteis`}
-                          className="h-6 w-full bg-transparent px-1.5 text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const m = /(\d+)/.exec(raw);
-                            if (m) {
-                              updateItem((it) => ({
-                                ...it,
-                                prazoDiasUteis: Math.max(0, parseInt(m[1]!, 10)),
-                              }));
-                            }
-                          }}
-                        />
-                      </td>
-                    </tr>
-
-                    {/* Linha 5 */}
-                    <tr>
-                      <td className={finLblCls} title="Contribuição Marginal sobre Custo Fixo (%)">
-                        Contrib.CF
-                      </td>
-                      <td className="border-r border-slate-200 bg-slate-50 px-1.5 text-right font-mono text-[11px] text-slate-700">
-                        {`${formatNumberBR(cmSobreCfPct, 2)} %`}
-                      </td>
-                      <td className={finLblCls} title="Outras Despesas Variáveis (%)">
-                        Outras
-                      </td>
-                      <td className="border-r border-slate-200 bg-white p-0">
-                        <SafeTextInput
-                          value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
-                          align="right"
-                          className="h-6 w-full bg-transparent px-1 font-mono text-[11.5px] outline-none focus:bg-amber-50"
-                          onCommit={(raw) => {
-                            const n = parseLocaleNumber(raw.replace("%", ""));
-                            onChangeDraft({
-                              ...draft,
-                              ovPct: n !== null && n >= 0 ? n : null,
-                              totalManualOverride: null,
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className={finLblCls} title="Tipo de Mapa de Custos">
-                        Mapa
-                      </td>
-                      <td className="border-r border-slate-200 bg-white p-0">
-                        <select
-                          value={draft.tipoMapaRkw ?? "real"}
-                          onChange={(e) =>
-                            onChangeDraft({
-                              ...draft,
-                              tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2",
-                            })
-                          }
-                          className="h-6 w-full bg-transparent px-1 text-[11px] outline-none"
-                        >
-                          <option value="real">Real</option>
-                          <option value="ms1">MS1</option>
-                          <option value="ms2">MS2</option>
-                        </select>
-                      </td>
-                      <td className={finLblCls} title="Prazo / Condição de Pagamento">
-                        Pagto
-                      </td>
-                      <td className="border-b border-slate-200 bg-white p-0">
-                        <select
-                          value={activeCondicaoId}
-                          onChange={(e) => handleChangePagto(e.target.value)}
-                          className="h-6 w-full bg-transparent px-1.5 text-[11.5px] outline-none focus:bg-amber-50"
-                        >
-                          {condicoesPagamento.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.nome}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-
-                    {/* Linha 6: Condição de Entrada (50% Entrada vs 100% Integral vs Faturado) */}
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="border-r border-slate-200 bg-slate-50/70 px-2 py-1 text-[10.5px] text-slate-600"
-                      >
-                        {activeEntradaModo === "sinal_50_50" ? (
-                          <span>
-                            Sinal 50%:{" "}
-                            <strong className="font-mono text-slate-900">
-                              R$ {formatNumberBR(round(calc.valorFinalComTaxas * 0.5, 2), 2)}
-                            </strong>{" "}
-                            entrada +{" "}
-                            <strong className="font-mono text-slate-900">
-                              R$ {formatNumberBR(round(calc.valorFinalComTaxas * 0.5, 2), 2)}
-                            </strong>{" "}
-                            na entrega
-                          </span>
-                        ) : activeEntradaModo === "faturado" ? (
-                          <span>Pagamento faturado sem exigência de entrada.</span>
-                        ) : (
-                          <span>
-                            Pagamento integral:{" "}
-                            <strong className="font-mono text-slate-900">
-                              100% (R$ {formatNumberBR(calc.valorFinalComTaxas, 2)})
-                            </strong>
-                          </span>
-                        )}
-                      </td>
-                      <td className="border-r border-slate-200 bg-[#edf7ea] px-1.5 py-1 text-[11px] font-semibold text-slate-700 whitespace-nowrap select-none">
-                        Entrada
-                      </td>
-                      <td className="bg-white px-1 py-0.5">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleChangeEntradaModo("sinal_50_50")}
-                            className={`h-5 flex-1 rounded px-1.5 text-[10.5px] font-semibold transition-colors ${
-                              activeEntradaModo === "sinal_50_50"
-                                ? "bg-sky-600 text-white"
-                                : "border border-slate-300 bg-slate-50 text-slate-700 hover:bg-sky-50"
-                            }`}
-                          >
-                            50% Entrada
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleChangeEntradaModo("a_vista")}
-                            className={`h-5 flex-1 rounded px-1.5 text-[10.5px] font-semibold transition-colors ${
-                              activeEntradaModo === "a_vista"
-                                ? "bg-emerald-600 text-white"
-                                : "border border-slate-300 bg-slate-50 text-slate-700 hover:bg-emerald-50"
-                            }`}
-                          >
-                            100%
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleChangeEntradaModo("faturado")}
-                            className={`h-5 rounded px-1.5 text-[10px] font-semibold transition-colors ${
-                              activeEntradaModo === "faturado"
-                                ? "bg-slate-700 text-white"
-                                : "border border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                            }`}
-                            title="Sem entrada (Boleto / Faturado)"
-                          >
-                            0%
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
           </div>
 
-          {/* COLUNA DIREITA: F7-AC/MO | F8-O.Mat | F9-OA/Obs | F5-Cálculos | F2-Gravar + SVG + Comparador */}
+          {/* COLUNA DIREITA: Acabamentos | Outros Mat. | Observações | Cálculos + Folha Mãe SVG */}
           <Ge4PainelDireito
             rightTab={rightTab}
             onChangeRightTab={setRightTab}
@@ -2374,12 +2211,410 @@ export function OrcamentoEditorView({
             onUpdateDraft={onChangeDraft}
             onOpenAcabPanel={() => setAcabPanelOpen(true)}
             onExpandNesting={() => setNestingExpanded(true)}
-            onSelectComparatorRow={handleSelectComparatorRow}
             onOpenMemoria={onOpenMemoria}
           />
         </div>
+
+        {/* PAINEL VISUAL FULL-WIDTH ABAIXO: ESTRUTURA METÁLICA & BANDEJA ACM (SOMENTE PARA TIPOS CV ELEGÍVEIS) */}
+        {cvEligibility.mostrarCvPainel && (
+          <PainelCvEstruturaAcm
+            plano={activePlano}
+            quantidade={activeItem.quantidade}
+            permiteEstruturaMetalica={cvEligibility.permiteEstruturaMetalica}
+            permiteBandejaAcm={cvEligibility.permiteBandejaAcm}
+            espessuraSubstratoMm={activePlanoCalc?.substrate?.espessura_mm}
+            podeVerCustos={podeVerCustos}
+            onUpdatePlano={(updater) => updatePlano(safePlanoIdx, updater)}
+            onExpandVisual={() => setNestingExpanded(true)}
+          />
+        )}
+        </div>
+        )}
       </div>
 
+      {/* RODAPÉ FINANCEIRO FIXO DE PONTA A PONTA (ESSENCIAL VISÍVEL + GAVETA DE AJUSTES AVANÇADOS) */}
+      <footer className="sticky bottom-0 z-20 mt-auto border-t-2 border-slate-300 bg-white/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur-xs">
+        {advancedFinOpen && (
+          <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Ajustes Avançados (Comissões Detalhadas, Tributos, Mapa RKW e O.S.)
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdvancedFinOpen(false)}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+              >
+                Recolher
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Com. Vendedor (%)</span>
+                <SafeTextInput
+                  value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, cvPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Com. Agência (%)</span>
+                <SafeTextInput
+                  value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, caPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Com. Externa (%)</span>
+                <SafeTextInput
+                  value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, cePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Com. Interna (%)</span>
+                <SafeTextInput
+                  value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, ciPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Outras Taxas (%)</span>
+                <SafeTextInput
+                  value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, ovPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Tx. Financeira (%)</span>
+                <SafeTextInput
+                  value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, taxaFinOverridePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">ISS (%)</span>
+                <SafeTextInput
+                  value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, issPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">ICMS (%)</span>
+                <SafeTextInput
+                  value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, icmPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">IPI (%)</span>
+                <SafeTextInput
+                  value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
+                  placeholder="0,0"
+                  align="right"
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-none focus:border-sky-500"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({ ...draft, ipiPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                  }}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Mapa RKW</span>
+                <select
+                  value={draft.tipoMapaRkw ?? "real"}
+                  onChange={(e) =>
+                    onChangeDraft({ ...draft, tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2" })
+                  }
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold outline-none focus:border-sky-500"
+                >
+                  <option value="real">Real</option>
+                  <option value="ms1">MS1</option>
+                  <option value="ms2">MS2</option>
+                </select>
+              </label>
+              <div className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Itens O.S. / Prod.</span>
+                <div className="flex h-8 items-center rounded-lg border border-slate-200 bg-slate-100 px-2 font-mono text-xs text-slate-700">
+                  {draft.itens.length} OS • {draft.tempoProducaoDias ?? 0}/{draft.atrasoMedioDias ?? 0}d
+                </div>
+              </div>
+              <div className="flex flex-col gap-1 text-xs">
+                <span className="font-semibold text-slate-600">Contrib. CF</span>
+                <div className="flex h-8 items-center justify-end rounded-lg border border-slate-200 bg-slate-100 px-2 font-mono text-xs text-slate-700">
+                  {formatNumberBR(cmSobreCfPct, 2)} %
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          {/* Esquerda: Parâmetros financeiros essenciais */}
+          <div className="flex flex-wrap items-end gap-2.5">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-bold text-blue-900">Margem</span>
+              <SafeTextInput
+                value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
+                align="right"
+                className="h-9 w-20 rounded-lg border border-blue-300 bg-blue-50/50 px-2 font-mono text-xs font-bold text-blue-950 outline-none focus:border-sky-500"
+                onCommit={(raw) => {
+                  const n = parseLocaleNumber(raw.replace("%", ""));
+                  const nextItens = draft.itens.map((it, idx) =>
+                    idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                  );
+                  onChangeDraft({
+                    ...draft,
+                    margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
+                    totalManualOverride: null,
+                    itens: nextItens,
+                  });
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-bold text-slate-700">Marg. Real</span>
+              <SafeTextInput
+                value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
+                align="right"
+                className="h-9 w-22 rounded-lg border border-sky-300 bg-sky-50/70 px-2 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-500"
+                onCommit={commitMargemReal}
+              />
+            </label>
+
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold text-slate-600">Imposto</span>
+              <SafeTextInput
+                value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
+                align="right"
+                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                onCommit={(raw) => {
+                  const n = parseLocaleNumber(raw.replace("%", ""));
+                  onChangeDraft({
+                    ...draft,
+                    impostosOverridePct: n !== null && n >= 0 && n < 80 ? n : null,
+                    isvPct: null,
+                    issPct: null,
+                    icmPct: null,
+                    ipiPct: null,
+                    totalManualOverride: null,
+                  });
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold text-slate-600">Comissão</span>
+              <SafeTextInput
+                value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
+                align="right"
+                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                onCommit={(raw) => {
+                  const n = parseLocaleNumber(raw.replace("%", ""));
+                  onChangeDraft({
+                    ...draft,
+                    comissaoOverridePct: n !== null && n >= 0 ? n : null,
+                    totalManualOverride: null,
+                  });
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold text-slate-600">Frete (R$)</span>
+              <SafeTextInput
+                value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
+                placeholder="0,00"
+                align="right"
+                className="h-9 w-22 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                onCommit={(raw) => {
+                  const n = parseLocaleNumber(raw);
+                  onChangeDraft({
+                    ...draft,
+                    freteValor: n !== null && n >= 0 ? n : 0,
+                    totalManualOverride: null,
+                  });
+                }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-bold text-slate-700">
+                Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
+              </span>
+              <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2">
+                <SafeTextInput
+                  value={String(activeItem.prazoDiasUteis ?? 4)}
+                  align="right"
+                  className="w-9 bg-transparent font-mono text-xs font-bold text-slate-900 outline-none"
+                  onCommit={(raw) => {
+                    const n = parseInt(raw, 10);
+                    if (Number.isFinite(n) && n >= 1 && n <= 365) {
+                      updateItem((it) => ({ ...it, prazoDiasUteis: n }));
+                    }
+                  }}
+                />
+                <span className="ml-1 text-[11px] text-slate-500">dias úteis</span>
+              </div>
+            </label>
+          </div>
+
+          {/* Direita: Pagamento individual do item + Entrada 50% / 100% / 0% + Arredondar + Avançados */}
+          <div className="flex flex-wrap items-end gap-2.5">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-bold text-slate-700">
+                Pagamento {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : ""}
+              </span>
+              <select
+                value={activeCondicaoId}
+                onChange={(e) => handleChangePagto(e.target.value)}
+                className="h-9 min-w-[155px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+              >
+                {condicoesPagamento.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-bold text-slate-700">
+                Entrada{" "}
+                <span className="font-mono font-normal text-slate-500">
+                  {activeEntradaModo === "sinal_50_50"
+                    ? `(R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)} + R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)})`
+                    : activeEntradaModo === "faturado"
+                      ? "(Sem entrada)"
+                      : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
+                </span>
+              </span>
+              <div className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => handleChangeEntradaModo("sinal_50_50")}
+                  className={`h-7 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                    activeEntradaModo === "sinal_50_50"
+                      ? "bg-sky-600 text-white shadow-2xs"
+                      : "bg-white text-slate-700 hover:bg-sky-50"
+                  }`}
+                >
+                  50% Entrada
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeEntradaModo("a_vista")}
+                  className={`h-7 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                    activeEntradaModo === "a_vista"
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "bg-white text-slate-700 hover:bg-emerald-50"
+                  }`}
+                >
+                  100%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeEntradaModo("faturado")}
+                  className={`h-7 rounded-md px-2 text-xs font-bold transition-colors ${
+                    activeEntradaModo === "faturado"
+                      ? "bg-slate-800 text-white shadow-2xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                  title="Sem entrada (Boleto / Faturado)"
+                >
+                  0%
+                </button>
+              </div>
+            </div>
+
+            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 select-none">
+              <input
+                type="checkbox"
+                checked={draft.arredondarPrecoGe4 ?? true}
+                onChange={(e) => {
+                  const nextItens = draft.itens.map((it, idx) =>
+                    idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                  );
+                  onChangeDraft({
+                    ...draft,
+                    arredondarPrecoGe4: e.target.checked,
+                    totalManualOverride: null,
+                    itens: nextItens,
+                  });
+                }}
+                className="h-4 w-4 accent-orange-600"
+              />
+              Arredondar
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setAdvancedFinOpen((v) => !v)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
+                advancedFinOpen
+                  ? "border-slate-800 bg-slate-800 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+              title="Abrir campos avançados de comissões, tributos e RKW"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Avançados
+              {advancedFinOpen ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+      </footer>
       {/* MODAL: PAINEL COMPLETO DE ACABAMENTOS (156 ACABAMENTOS) */}
       <PainelAcabamentosModal
         open={acabPanelOpen}
@@ -2449,6 +2684,61 @@ export function OrcamentoEditorView({
                 }
                 onToggleRotate90={() =>
                   updatePlano(safePlanoIdx, (p) => ({ ...p, rotatedManual: !p.rotatedManual }))
+                }
+                chapaConfig={cvEligibility.permiteBandejaAcm ? activePlano.chapaConfig : undefined}
+                onChapaConfigChange={
+                  cvEligibility.permiteBandejaAcm
+                    ? (patch) =>
+                        updatePlano(safePlanoIdx, (p) => ({
+                          ...p,
+                          chapaConfig: {
+                            tipoServico: "bandeja_acm",
+                            fatiamentoModo: "automatico",
+                            colunasManuais: 1,
+                            linhasManuais: 1,
+                            dobraUniforme: true,
+                            dobraSuperiorCm: 3.5,
+                            dobraInferiorCm: 3.5,
+                            dobraEsquerdaCm: 3.5,
+                            dobraDireitaCm: 3.5,
+                            retornoDobraCm: 0,
+                            juntaDilatacaoCm: 1,
+                            profundidadeTotemCm: 25,
+                            facesTotem: 2,
+                            diametroFresaMm: 6,
+                            distanciaEntrePecasMm: 10,
+                            margemBordaChapaMm: 15,
+                            ...(p.chapaConfig ?? {}),
+                            ...patch,
+                          },
+                        }))
+                    : undefined
+                }
+                metalonConfig={
+                  cvEligibility.permiteEstruturaMetalica ? activePlano.metalonConfig : undefined
+                }
+                onMetalonConfigChange={
+                  cvEligibility.permiteEstruturaMetalica
+                    ? (patch) =>
+                        updatePlano(safePlanoIdx, (p) => ({
+                          ...p,
+                          metalonConfig: {
+                            enabled: true,
+                            perfilLarguraMm: 25,
+                            perfilAlturaMm: 25,
+                            profundidadeCm: 0,
+                            espacamentoVerticalMaxCm: 100,
+                            montantesOverride: null,
+                            custoPorBarra: 64,
+                            pesoPorMetroKg: 1.32,
+                            recuoPerimetralCm: 0,
+                            ...(p.metalonConfig ?? {}),
+                            ...patch,
+                            recuoPerimetralCm:
+                              patch.recuoPerimetralCm ?? p.metalonConfig?.recuoPerimetralCm ?? 0,
+                          },
+                        }))
+                    : undefined
                 }
               />
             </div>

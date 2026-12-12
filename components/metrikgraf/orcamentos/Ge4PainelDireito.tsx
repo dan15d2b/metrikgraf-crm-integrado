@@ -11,9 +11,7 @@ import {
   Save,
   SlidersHorizontal,
   Trash2,
-  Wrench,
 } from "lucide-react";
-import { PainelEstruturaMetalon, computarEstruturaMetalon, type EstruturaMetalonUiConfig } from "@/components/metrikgraf/orcamentos/PainelEstruturaMetalon";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { FinishRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { Ge4AcChecklistItem, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
@@ -27,7 +25,6 @@ import type {
   CalculatedItemResult,
   CalculatedPlanoResult,
   CatalogoCalculo,
-  PlanoComparadorMaquinaRow,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   createFinishDraftFromCadastro,
@@ -40,7 +37,7 @@ import type {
   OrcamentoPlanoDraft,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
-export type Ge4RightTabId = "acab" | "out" | "obs" | "mem" | "cv";
+export type Ge4RightTabId = "acab" | "out" | "obs" | "mem";
 
 const DEFAULT_GE4_CHECKLIST: Ge4AcChecklistItem[] = [
   { sigla: "GUILHOT", codigo: "GE-372-GUILHOT", auto: true },
@@ -349,7 +346,6 @@ export interface Ge4PainelDireitoProps {
   onUpdateDraft: (next: OrcamentoRecord) => void;
   onOpenAcabPanel: () => void;
   onExpandNesting: () => void;
-  onSelectComparatorRow: (row: PlanoComparadorMaquinaRow) => void;
   onOpenMemoria: () => void;
 }
 
@@ -367,17 +363,16 @@ export function Ge4PainelDireito({
   saving,
   onSave,
   onUpdateItem,
-  onUpdatePlano,
+  onUpdatePlano: _onUpdatePlano,
   onUpdateDraft,
   onOpenAcabPanel,
   onExpandNesting,
-  onSelectComparatorRow,
   onOpenMemoria,
 }: Ge4PainelDireitoProps) {
+  void _onUpdatePlano;
   const [selectedAcabId, setSelectedAcabId] = useState<string | null>(
     activeItem.acabamentos[0]?.id ?? null,
   );
-  const [onlyBestPerMachine, setOnlyBestPerMachine] = useState(false);
 
   // Mantém seleção sincronizada quando acabamentos mudam
   const selectedAcab: OrcamentoAcabamentoDraft | null = useMemo(() => {
@@ -577,28 +572,41 @@ export function Ge4PainelDireito({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAcab, selectedFinishRecord?.parametros_json, selectedGe4Spec]);
 
-  // Comparador filtrado (Apenas o melhor de cada máquina)
-  const comparatorRows = useMemo(() => {
-    const all = activePlanoCalc?.comparadorMaquinas ?? [];
-    if (!onlyBestPerMachine) return all;
-    return all.filter((r) => r.melhorDaMaquina);
-  }, [activePlanoCalc?.comparadorMaquinas, onlyBestPerMachine]);
+  const metalonSubstrates = useMemo(
+    () =>
+      catalog.substrates.filter(
+        (s) =>
+          s.ativo !== false &&
+          (s.formato_tipo === "barra" ||
+            s.categoria === "fachadas_metalon" ||
+            s.nome.toLowerCase().includes("metalon")),
+      ),
+    [catalog.substrates],
+  );
+
+  const isSelectedMetalon = Boolean(
+    selectedAcab &&
+      ((selectedAcab.acabamentoCodigo ?? "").toUpperCase().includes("METALON") ||
+        selectedAcab.nome.toLowerCase().includes("metalon")),
+  );
+
+  const pendenciasAcabCount = activeItemCalc?.acabamentosComPendencia?.length ?? 0;
 
   const f5Linhas = activeItemCalc?.f5Linhas ?? [];
   const f5Resumo = activeItemCalc?.f5Resumo;
 
   const tabBtnCls = (active: boolean) =>
-    `no-press flex items-center gap-1 rounded-t border border-b-0 px-2.5 py-1 text-[11.5px] font-semibold transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
+    `no-press flex items-center gap-1.5 rounded-t-lg border border-b-0 px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
       active
         ? "border-orange-500 bg-[#e85d22] text-white shadow-2xs"
         : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-white hover:text-slate-950"
     }`;
 
   return (
-    <div className="flex h-full flex-col gap-1.5">
+    <div className="flex h-full flex-col gap-2">
       {/* Barra de Abas do Painel Direito */}
       <div className="flex flex-wrap items-end justify-between gap-1 border-b border-slate-300">
-        <div className="flex flex-wrap items-end gap-0.5">
+        <div className="flex flex-wrap items-end gap-1">
           <button
             type="button"
             onClick={() => onChangeRightTab("acab")}
@@ -607,6 +615,15 @@ export function Ge4PainelDireito({
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             <span>Acabamentos</span>
+            {pendenciasAcabCount > 0 && (
+              <span
+                className="ml-0.5 inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950"
+                title="Há acabamentos que precisam ser configurados para calcular"
+              >
+                <AlertTriangle className="h-2.5 w-2.5" />
+                {pendenciasAcabCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -644,27 +661,13 @@ export function Ge4PainelDireito({
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="flex items-center gap-1 rounded-t border border-b-0 border-emerald-400 bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-800 transition-[background-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-t-lg border border-b-0 border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-[background-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:bg-emerald-600 hover:text-white disabled:opacity-50"
             title="Salvar Orçamento"
           >
             <Save className="h-3.5 w-3.5" />
             <span>{saving ? "Salvando..." : "Salvar"}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onChangeRightTab("cv")}
-          className={`no-press flex items-center gap-1 rounded-t border border-b-0 px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
-            rightTab === "cv"
-              ? "border-sky-600 bg-sky-700 text-white"
-              : "border-slate-300 bg-slate-50 text-slate-600 hover:bg-white"
-          }`}
-          title="Comunicação Visual / Estrutura Metalon"
-        >
-          <Wrench className="h-3 w-3" />
-          <span>CV/Metalon</span>
-        </button>
       </div>
 
       {/* CONTEÚDO DA ABA ATIVA */}
@@ -775,10 +778,16 @@ export function Ge4PainelDireito({
                         />
                       </span>
                       <span
-                        className={`truncate pr-1 ${!isChecked ? "line-through opacity-65" : ""}`}
-                        title={label}
+                        className={`flex items-center gap-1 truncate pr-1 ${!isChecked ? "line-through opacity-65" : ""}`}
+                        title={acCalc?.avisoOperador ? `${label} — ${acCalc.avisoOperador}` : label}
                       >
-                        {label}
+                        {isChecked && !acCalc?.hasManualOverride && acCalc?.avisoOperador && (
+                          <AlertTriangle
+                            className="h-3.5 w-3.5 shrink-0 text-amber-600"
+                            aria-label="Configuração obrigatória"
+                          />
+                        )}
+                        <span className="truncate">{label}</span>
                       </span>
                       <span
                         className="flex items-center justify-center"
@@ -1001,40 +1010,130 @@ export function Ge4PainelDireito({
                           </div>
                         );
                       })()}
-                      {paramDefs.map((p) => {
-                        const curVal = selectedAcab[p.key];
-                        const displayVal =
-                          curVal !== undefined && curVal !== null ? String(curVal) : p.defaultVal;
-                        return (
-                          <div
-                            key={p.key}
-                            className="grid h-[22px] grid-cols-[1fr_76px] items-center bg-white text-[11px]"
-                          >
-                            <span
-                              className="truncate bg-slate-100 px-1.5 py-0.5 font-medium text-slate-800"
-                              title={p.label}
+                      {isSelectedMetalon ? (
+                        <div className="space-y-2 bg-white p-2 text-xs">
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[11px] font-semibold text-slate-700">
+                              Perfil / Espessura do Metalon
+                            </label>
+                            <select
+                              aria-label="Perfil do Metalon"
+                              value={
+                                selectedAcab.metalonSubstratoCodigo ??
+                                metalonSubstrates[0]?.preset_origem_codigo ??
+                                metalonSubstrates[0]?.id ??
+                                ""
+                              }
+                              onChange={(e) =>
+                                updateSelectedAcab((a) => ({
+                                  ...a,
+                                  metalonSubstratoCodigo: e.target.value || null,
+                                }))
+                              }
+                              className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
                             >
-                              {p.label}
+                              {metalonSubstrates.length > 0 ? (
+                                metalonSubstrates.map((sub) => {
+                                  const key = sub.preset_origem_codigo || sub.id;
+                                  return (
+                                    <option key={sub.id} value={key}>
+                                      {sub.nome} (R$ {formatNumberBR(sub.custo_unitario, 2)}/barra)
+                                    </option>
+                                  );
+                                })
+                              ) : (
+                                <option value="">Metalon 20×20 padrão (cadastre em Substratos)</option>
+                              )}
+                            </select>
+                          </div>
+
+                          <div className="grid h-7 grid-cols-[1fr_84px] items-center rounded border border-slate-200 bg-slate-50/70 text-xs">
+                            <span className="truncate px-2 font-medium text-slate-700">
+                              Tempo serralheria (min)
                             </span>
-                            <div className="border-l border-slate-200">
+                            <div className="border-l border-slate-200 bg-white">
                               <SafeParamInput
-                                value={displayVal}
-                                placeholder={p.defaultVal || "0"}
+                                value={
+                                  selectedAcab.tempoSetupMinOverride !== null &&
+                                  selectedAcab.tempoSetupMinOverride !== undefined
+                                    ? String(selectedAcab.tempoSetupMinOverride)
+                                    : ""
+                                }
+                                placeholder="0"
                                 onCommit={(raw) => {
                                   const n = parseLocaleNum(raw);
                                   updateSelectedAcab((a) => ({
                                     ...a,
-                                    [p.key]: n ?? undefined,
+                                    tempoSetupMinOverride: n !== null && n >= 0 ? n : null,
                                   }));
                                 }}
                               />
                             </div>
                           </div>
-                        );
-                      })}
+                        </div>
+                      ) : (
+                        <>
+                          {paramDefs.map((p) => {
+                            const curVal = selectedAcab[p.key];
+                            const displayVal =
+                              curVal !== undefined && curVal !== null ? String(curVal) : p.defaultVal;
+                            return (
+                              <div
+                                key={p.key}
+                                className="grid h-[26px] grid-cols-[1fr_76px] items-center bg-white text-xs"
+                              >
+                                <span
+                                  className="truncate bg-slate-100 px-2 py-0.5 font-medium text-slate-800"
+                                  title={p.label}
+                                >
+                                  {p.label}
+                                </span>
+                                <div className="border-l border-slate-200">
+                                  <SafeParamInput
+                                    value={displayVal}
+                                    placeholder={p.defaultVal || "0"}
+                                    onCommit={(raw) => {
+                                      const n = parseLocaleNum(raw);
+                                      updateSelectedAcab((a) => ({
+                                        ...a,
+                                        [p.key]: n ?? undefined,
+                                      }));
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {paramDefs.length === 0 && (
+                            <div className="grid h-[26px] grid-cols-[1fr_76px] items-center bg-white text-xs">
+                              <span className="truncate bg-slate-100 px-2 py-0.5 font-medium text-slate-800">
+                                Tempo (min)
+                              </span>
+                              <div className="border-l border-slate-200">
+                                <SafeParamInput
+                                  value={
+                                    selectedAcab.tempoSetupMinOverride !== null &&
+                                    selectedAcab.tempoSetupMinOverride !== undefined
+                                      ? String(selectedAcab.tempoSetupMinOverride)
+                                      : ""
+                                  }
+                                  placeholder="Auto"
+                                  onCommit={(raw) => {
+                                    const n = parseLocaleNum(raw);
+                                    updateSelectedAcab((a) => ({
+                                      ...a,
+                                      tempoSetupMinOverride: n !== null && n >= 0 ? n : null,
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
                       {/* Linha extra de override manual de custo */}
-                      <div className="grid h-[22px] grid-cols-[1fr_76px] items-center bg-white text-[10.5px]">
-                        <span className="truncate px-1.5 text-slate-500">Custo manual (R$)</span>
+                      <div className="grid h-[26px] grid-cols-[1fr_76px] items-center bg-white text-xs">
+                        <span className="truncate px-2 text-slate-600">Custo manual (R$)</span>
                         <div className="border-l border-slate-200">
                           <SafeParamInput
                             value={
@@ -1054,29 +1153,87 @@ export function Ge4PainelDireito({
                           />
                         </div>
                       </div>
-                      {Array.from({ length: Math.max(0, 3 - paramDefs.length) }).map((_, i) => (
-                        <div key={`ep-${i}`} className="h-[21px] bg-white" />
-                      ))}
                     </>
                   ) : (
-                    <div className="px-2 py-3 text-center text-[10.5px] text-slate-400">
+                    <div className="px-2 py-4 text-center text-xs text-slate-400">
                       Selecione um acabamento à esquerda
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Cálculos extras */}
+              {/* Cálculos extras / Espaçamento de Reforços do Metalon */}
               <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
-                <div className="border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
-                  Cálculos extras
+                <div className="border-b border-slate-300 bg-[#dce6f2] px-2 py-1 text-[11px] font-semibold text-slate-800">
+                  {isSelectedMetalon ? "Reforços / Barras de Meio" : "Cálculos extras"}
                 </div>
                 <div className="flex-1 divide-y divide-slate-200">
-                  {calcExtrasDefs.length > 0 ? (
+                  {isSelectedMetalon && selectedAcab ? (
+                    <div className="space-y-1 p-2 text-xs">
+                      {(
+                        [
+                          { id: "100", label: "A cada 1,00 m" },
+                          { id: "120", label: "A cada 1,20 m" },
+                          { id: "150", label: "A cada 1,50 m" },
+                          { id: "custom", label: "Outro espaçamento (m)" },
+                        ] as const
+                      ).map((opt) => {
+                        const activeModo = selectedAcab.metalonEspacamentoModo ?? "100";
+                        return (
+                          <label
+                            key={opt.id}
+                            className="flex cursor-pointer items-center justify-between rounded px-1.5 py-1 hover:bg-sky-50"
+                          >
+                            <span className="font-medium text-slate-800">{opt.label}</span>
+                            <input
+                              type="checkbox"
+                              checked={activeModo === opt.id}
+                              onChange={() =>
+                                updateSelectedAcab((a) => ({
+                                  ...a,
+                                  metalonEspacamentoModo: opt.id,
+                                }))
+                              }
+                              className="h-3.5 w-3.5 accent-orange-600"
+                            />
+                          </label>
+                        );
+                      })}
+                      {(selectedAcab.metalonEspacamentoModo ?? "100") === "custom" && (
+                        <div className="mt-1 flex items-center justify-between gap-2 rounded border border-sky-200 bg-sky-50/70 px-2 py-1">
+                          <span className="text-[11px] font-semibold text-sky-900">
+                            Medida (m):
+                          </span>
+                          <div className="w-20 rounded border border-slate-300 bg-white">
+                            <SafeParamInput
+                              value={
+                                selectedAcab.metalonEspacamentoCustomM
+                                  ? String(selectedAcab.metalonEspacamentoCustomM)
+                                  : ""
+                              }
+                              placeholder="0,80"
+                              onCommit={(raw) => {
+                                const n = parseLocaleNum(raw);
+                                updateSelectedAcab((a) => ({
+                                  ...a,
+                                  metalonEspacamentoCustomM: n !== null && n >= 0.2 ? n : null,
+                                }));
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      {selectedAcabCalc?.detalhe && (
+                        <div className="mt-1.5 rounded bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700">
+                          {selectedAcabCalc.detalhe}
+                        </div>
+                      )}
+                    </div>
+                  ) : calcExtrasDefs.length > 0 ? (
                     calcExtrasDefs.map((ce) => (
                       <label
                         key={ce.label}
-                        className="flex h-[22px] cursor-pointer items-center justify-between px-1.5 text-[11px] text-slate-800 hover:bg-sky-50"
+                        className="flex h-[26px] cursor-pointer items-center justify-between px-2 text-xs text-slate-800 hover:bg-sky-50"
                       >
                         <span className="truncate font-medium">{ce.label}</span>
                         <input
@@ -1088,9 +1245,9 @@ export function Ge4PainelDireito({
                       </label>
                     ))
                   ) : (
-                    <div className="px-2 py-2 text-[10px] text-slate-400">
+                    <div className="px-2 py-2 text-[11px] text-slate-500">
                       {selectedAcabCalc?.detalhe ? (
-                        <span className="font-mono text-[10px] text-slate-600">
+                        <span className="font-mono text-[11px] text-slate-700">
                           {selectedAcabCalc.detalhe}
                         </span>
                       ) : (
@@ -1099,9 +1256,9 @@ export function Ge4PainelDireito({
                     </div>
                   )}
                 </div>
-                {selectedAcabCalc?.avisoOperador && (
-                  <div className="flex items-start gap-1 border-t border-amber-300 bg-amber-50 px-1.5 py-1 text-[10px] font-medium text-amber-900">
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
+                {selectedAcabCalc?.avisoOperador && !selectedAcabCalc.hasManualOverride && (
+                  <div className="flex items-start gap-1.5 border-t border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-950">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                     <span>{selectedAcabCalc.avisoOperador}</span>
                   </div>
                 )}
@@ -1555,163 +1712,27 @@ export function Ge4PainelDireito({
         </div>
       )}
 
-      {/* ABA CV / Metalon */}
-      {rightTab === "cv" && activePlano && (() => {
-        const defaultMetalon: EstruturaMetalonUiConfig = {
-          enabled: false,
-          perfilLarguraMm: 25,
-          perfilAlturaMm: 25,
-          profundidadeCm: 0,
-          espacamentoVerticalMaxCm: 100,
-          montantesOverride: null,
-          custoPorBarra: 64,
-          pesoPorMetroKg: 1.32,
-          recuoPerimetralCm: 0,
-        };
-        const mCfg: EstruturaMetalonUiConfig = {
-          ...defaultMetalon,
-          ...(activePlano.metalonConfig ?? {}),
-          recuoPerimetralCm: activePlano.metalonConfig?.recuoPerimetralCm ?? 0,
-        };
-        const mRes = computarEstruturaMetalon(
-          activePlano.larguraCm,
-          activePlano.alturaCm,
-          activeItem.quantidade,
-          mCfg,
-        );
-        return (
-          <div className="max-h-[240px] overflow-y-auto rounded border border-slate-300 bg-white p-2">
-            <PainelEstruturaMetalon
-              larguraCm={activePlano.larguraCm}
-              alturaCm={activePlano.alturaCm}
-              quantidade={activeItem.quantidade}
-              config={mCfg}
-              resultado={mRes}
-              podeVerCustos={podeVerCustos}
-              onChangeConfig={(patch) =>
-                onUpdatePlano((pl) => ({
-                  ...pl,
-                  metalonConfig: {
-                    ...mCfg,
-                    ...patch,
-                    recuoPerimetralCm: patch.recuoPerimetralCm ?? mCfg.recuoPerimetralCm ?? 0,
-                  },
-                }))
-              }
-            />
+      {/* BLOCO INFERIOR DIREITO: Folha Mãe / Nesting Visual (limpo, sem comparador de máquinas) */}
+      {rightTab !== "mem" && activePlano && (
+        <div className="rounded-xl border border-slate-300 bg-white p-2 shadow-2xs">
+          <div className="mb-1.5 flex items-center justify-between px-1">
+            <span className="text-xs font-bold text-slate-700">
+              Aproveitamento da Folha / Substrato
+            </span>
+            <button
+              type="button"
+              onClick={onExpandNesting}
+              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800"
+            >
+              <Maximize2 className="h-3 w-3" />
+              Ampliar esquema
+            </button>
           </div>
-        );
-      })()}
-
-      {/* BLOCO INFERIOR DIREITO: Folha Mãe SVG + Comparador GE4 (sempre visível na aba F7-AC/MO) */}
-      {rightTab !== "mem" && (
-        <div className="grid flex-1 grid-cols-1 gap-1.5 md:grid-cols-[246px_1fr]">
-          {/* Esquerda: Folha Mãe SVG 96cm x 66cm + TR + Pinça Verde */}
           <Ge4SheetDiagramSvg
             plano={activePlano}
             planoCalc={activePlanoCalc}
             onExpand={onExpandNesting}
           />
-
-          {/* Direita: Comparador de Máquinas */}
-          <div className="flex flex-col justify-between overflow-hidden rounded border border-slate-300 bg-white">
-            <div className="max-h-[155px] flex-1 overflow-auto">
-              <table className="w-full border-collapse text-[11.5px]">
-                <thead className="sticky top-0 bg-[#dce6f2] text-slate-800">
-                  <tr>
-                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Peças por Folha Mãe">
-                      Pçs/Fl
-                    </th>
-                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Montagem por Folha de Máquina">
-                      Mont.
-                    </th>
-                    <th className="w-12 border-b border-r border-slate-300 px-1.5 py-1 text-right font-semibold" title="Cortes na Folha Mãe">
-                      Cortes
-                    </th>
-                    <th className="border-b border-r border-slate-300 px-1.5 py-1 text-left font-semibold">
-                      Máquina
-                    </th>
-                    <th className="border-b border-r border-slate-300 px-1.5 py-1 text-left font-semibold">
-                      Material
-                    </th>
-                    <th className="w-18 border-b border-slate-300 px-1.5 py-1 text-right font-semibold">
-                      Dif. custo
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 font-mono text-[11.5px]">
-                  {comparatorRows.length > 0 ? (
-                    comparatorRows.map((row, idx) => {
-                      const dif = row.difCusto ?? 0;
-                      return (
-                        <tr
-                          key={`${row.maquinaCodigo}-${row.formatLabel}-${idx}`}
-                          onClick={() => onSelectComparatorRow(row)}
-                          className={`cursor-pointer ${
-                            row.selected
-                              ? "bg-sky-100 font-semibold text-sky-950"
-                              : "bg-white text-slate-800 hover:bg-amber-50"
-                          }`}
-                          title={`Clique para aplicar ${row.machineName} (${row.formatLabel})`}
-                        >
-                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
-                            {row.ff ?? ""}
-                          </td>
-                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
-                            {row.mo ?? row.montagem ?? ""}
-                          </td>
-                          <td className="border-r border-slate-200 px-1 py-0.5 text-right">
-                            {row.fi ?? row.formatoCorteN ?? ""}
-                          </td>
-                          <td className="max-w-[115px] truncate border-r border-slate-200 px-1 py-0.5 font-sans">
-                            {row.machineName}
-                          </td>
-                          <td className="max-w-[95px] truncate border-r border-slate-200 px-1 py-0.5 font-sans text-slate-600">
-                            {row.materialLabel || row.formatLabel}
-                          </td>
-                          <td
-                            className={`px-1 py-0.5 text-right font-semibold ${
-                              dif <= 0.01 ? "text-emerald-700" : "text-slate-700"
-                            }`}
-                          >
-                            {podeVerCustos
-                              ? dif <= 0.01
-                                ? "0,00"
-                                : `+${formatNumberBR(dif, 2)}`
-                              : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-2 py-6 text-center font-sans text-[10.5px] text-slate-400"
-                      >
-                        Nenhuma alternativa de máquina disponível
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-2 py-1 text-[11.5px] text-slate-700">
-              <label className="flex cursor-pointer items-center gap-1.5 select-none">
-                <input
-                  type="checkbox"
-                  checked={onlyBestPerMachine}
-                  onChange={(e) => setOnlyBestPerMachine(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-orange-600"
-                />
-                <span>Apenas o melhor de cada máquina</span>
-              </label>
-              <span className="font-mono text-[11px] text-slate-500">
-                {comparatorRows.length} opç.
-              </span>
-            </div>
-          </div>
         </div>
       )}
     </div>

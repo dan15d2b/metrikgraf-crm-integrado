@@ -90,6 +90,20 @@ const FIN_SITUACAO_LABELS = {
   sem_sinal: "Sem Sinal",
 } as const;
 
+function sanitizeOsTitle(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const cleaned = raw
+    .replace(/\(\s*terceiriza[cç][aã]o[^)]*\)/gi, "")
+    .replace(/\(\s*terceirizad[oa]s?[^)]*\)/gi, "")
+    .replace(/[-–—•|/]\s*terceiriza[cç][aã]o\b[^-–—•|/]*/gi, "")
+    .replace(/\bterceiriza[cç][aã]o\s*[-–—•|/:]?\s*/gi, "")
+    .replace(/\bterceirizad[oa]s?\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-–—•|/:]+|[\s\-–—•|/:]+$/g, "")
+    .trim();
+  return cleaned || raw.trim();
+}
+
 function formatShortPrazo(
   iso: string,
   locale: string,
@@ -378,7 +392,7 @@ export function OsWorkspaceView({
     const colLabel = t(ETAPA_COL_LABELS[os.etapaKanban]);
     const msg = [
       `Olá ${os.cliente.solicitanteNome || os.cliente.nomeRazao}!`,
-      `Atualização da *${os.codigoExibicao}* — ${os.tituloServico}:`,
+      `Atualização da *${os.codigoExibicao}* — ${sanitizeOsTitle(os.tituloServico)}:`,
       `• Etapa atual: *${colLabel}*`,
       `• Total: ${formatBRL(fin.valorTotal)} | Pago: ${formatBRL(fin.totalPagoBruto)} | Saldo: ${formatBRL(fin.saldoRestante)}`,
     ].join("\n");
@@ -390,68 +404,78 @@ export function OsWorkspaceView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1620px] space-y-4">
-      {/* Barra Superior: Status, Métricas, Alternância Lista/Quadro & + Nova O.S. */}
+    <div className="mx-auto w-full max-w-[1620px] space-y-5">
+      {/* Cabeçalho da Página */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-xs"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-            style={{
-              backgroundColor: dbOnline ? "var(--crm-accent-soft)" : "var(--crm-amber-soft)",
-              color: dbOnline ? "var(--crm-accent)" : "var(--crm-amber-fg)",
-            }}
-          >
-            <Database className="h-3.5 w-3.5" />
-            {loading
-              ? t("Sincronizando...")
-              : dbOnline
-                ? t("Ordens de Serviço Ativas")
-                : t("Modo Local")}
-          </span>
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+              {t("Produção & Ordens de Serviço")}
+            </h1>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: dbOnline ? "var(--crm-accent-soft)" : "var(--crm-amber-soft)",
+                color: dbOnline ? "var(--crm-accent)" : "var(--crm-amber-fg)",
+              }}
+            >
+              <Database className="h-3.5 w-3.5" />
+              {loading
+                ? t("Sincronizando...")
+                : dbOnline
+                  ? t("Ordens de Serviço Ativas")
+                  : t("Modo Local")}
+            </span>
+          </div>
 
-          <span className="text-xs font-semibold tabular-nums" style={{ color: "var(--crm-text-muted)" }}>
-            <strong>{totalCarteiras.ativas}</strong> {t("em produção")} • {t("Caixa:")}{" "}
-            <strong style={{ color: "var(--crm-accent)" }}>{formatBRL(totalCarteiras.recebido)}</strong> •{" "}
-            {t("A receber:")}{" "}
-            <strong style={{ color: "var(--crm-coral-fg)" }}>{formatBRL(totalCarteiras.receber)}</strong>
-          </span>
+          <p className="text-sm tabular-nums text-[var(--crm-text-muted)]">
+            <strong className="font-semibold text-[var(--crm-text)]">{totalCarteiras.ativas}</strong>{" "}
+            {t("em produção")} • {t("Caixa:")}{" "}
+            <strong className="font-mono font-semibold" style={{ color: "var(--crm-accent)" }}>
+              {formatBRL(totalCarteiras.recebido)}
+            </strong>{" "}
+            • {t("A receber:")}{" "}
+            <strong className="font-mono font-semibold" style={{ color: "var(--crm-coral-fg)" }}>
+              {formatBRL(totalCarteiras.receber)}
+            </strong>
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <PillNav<ViewMode>
-            size="xs"
+            size="sm"
             ariaLabel={t("Alternar visualização Quadro ou Lista")}
             value={viewMode}
             onChange={setViewMode}
             items={[
-              { id: "quadro", label: t("Quadro PCP"), icon: <Kanban className="h-3.5 w-3.5" /> },
-              { id: "lista", label: t("Lista"), icon: <List className="h-3.5 w-3.5" /> },
+              { id: "quadro", label: t("Quadro PCP"), icon: <Kanban className="h-4 w-4" /> },
+              { id: "lista", label: t("Lista"), icon: <List className="h-4 w-4" /> },
             ]}
           />
 
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
             }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             {t("Atualizar")}
           </button>
 
           <button
             type="button"
             onClick={onOpenNewOs}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold shadow-xs"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition hover:brightness-95 sm:text-sm"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             {t("Nova O.S.")}
           </button>
         </div>
@@ -459,29 +483,29 @@ export function OsWorkspaceView({
 
       {/* Barra de Busca e Filtros Financeiros */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 shadow-xs"
+        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-4 shadow-xs"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
         <div
-          className="flex min-w-[240px] flex-1 items-center gap-2 rounded-xl border px-3 py-1.5"
+          className="flex h-10 min-w-[240px] flex-1 items-center gap-2.5 rounded-xl border px-3.5"
           style={{
             borderColor: "var(--crm-border-strong)",
             backgroundColor: "var(--crm-surface-muted)",
           }}
         >
-          <Search className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
+          <Search className="h-4 w-4 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
           <input
             type="text"
             value={searchQ}
             onChange={(e) => setSearchQ(e.target.value)}
             placeholder={t("Buscar O.S., Ref. Orçamento, Cliente ou Serviço...")}
-            className="w-full bg-transparent text-xs outline-hidden"
+            className="w-full bg-transparent text-sm outline-hidden"
             style={{ color: "var(--crm-text)" }}
           />
         </div>
 
         <PillNav<FinFilter>
-          size="xs"
+          size="sm"
           ariaLabel={t("Filtrar O.S. por situação financeira")}
           value={finFilter}
           onChange={setFinFilter}
@@ -495,10 +519,10 @@ export function OsWorkspaceView({
       </div>
 
       {/* Workspace Principal: Quadro/Lista à Esquerda + Inspetor Detalhes & Caixa à Direita */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_390px]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_410px]">
         {viewMode === "quadro" ? (
           <div className="overflow-x-auto pb-2">
-            <div className="flex min-w-[1120px] gap-3">
+            <div className="flex min-w-[1260px] gap-3.5">
               {OS_KANBAN_COLUMNS.map((col) => {
                 const cards = filteredOrdens.filter((o) => o.etapaKanban === col.id);
                 const isOver = dragOverCol === col.id;
@@ -517,7 +541,7 @@ export function OsWorkspaceView({
                       e.preventDefault();
                       handleDropOnColumn(col.id);
                     }}
-                    className="flex min-h-[460px] w-[220px] shrink-0 flex-col rounded-2xl border p-2.5 transition-colors duration-150"
+                    className="flex min-h-[500px] w-[248px] shrink-0 flex-col rounded-xl border p-3 transition-colors duration-150"
                     style={{
                       backgroundColor: isOver
                         ? "var(--crm-accent-soft)"
@@ -525,15 +549,15 @@ export function OsWorkspaceView({
                       borderColor: isOver ? "var(--crm-accent)" : "var(--crm-border)",
                     }}
                   >
-                    <div className="mb-2.5 flex items-center justify-between px-1">
+                    <div className="mb-3 flex items-center justify-between px-1">
                       <span
-                        className="text-[10.5px] font-extrabold uppercase tracking-wider"
+                        className="text-[11px] font-semibold uppercase tracking-wider"
                         style={{ color: "var(--crm-text-muted)" }}
                       >
                         {t(ETAPA_COL_LABELS[col.id])}
                       </span>
                       <span
-                        className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                        className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           color: "var(--crm-text-subtle)",
@@ -543,13 +567,14 @@ export function OsWorkspaceView({
                       </span>
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       {cards.map((os) => {
                         const fin = computeOsFinanceiro(os);
                         const arte = OS_ARTE_META[os.statusArte];
                         const prazo = formatShortPrazo(os.prazoEntrega, locale, t);
                         const isSelected = activeOs?.id === os.id;
                         const machineLabel = os.snapshotProducao.planos[0]?.maquinaNome;
+                        const displayTitle = sanitizeOsTitle(os.tituloServico);
 
                         return (
                           <div
@@ -561,7 +586,7 @@ export function OsWorkspaceView({
                               setDragOverCol(null);
                             }}
                             onClick={() => onSelectOs(os.id)}
-                            className="crm-hover-lift cursor-pointer rounded-xl border p-3 shadow-xs transition-[border-color,box-shadow] duration-150"
+                            className="crm-hover-lift cursor-pointer rounded-xl border p-3.5 shadow-xs transition-[border-color,box-shadow] duration-150"
                             style={{
                               backgroundColor: "var(--crm-surface)",
                               borderColor: isSelected
@@ -574,12 +599,12 @@ export function OsWorkspaceView({
                                 : undefined,
                             }}
                           >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-mono text-xs font-extrabold">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[13px] font-bold">
                                 {os.codigoExibicao}
                               </span>
                               <span
-                                className="rounded-full px-2 py-0.5 text-[9.5px] font-bold"
+                                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
                                 style={{ backgroundColor: fin.badgeBg, color: fin.badgeColor }}
                               >
                                 {t(FIN_SITUACAO_LABELS[fin.situacao])}
@@ -588,51 +613,51 @@ export function OsWorkspaceView({
 
                             {os.alertaNegocioPerdido && (
                               <div
-                                className="mt-1.5 flex items-start gap-1 rounded-md border px-2 py-1 text-[10px] font-bold leading-tight"
+                                className="mt-2 flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold leading-snug"
                                 style={{
                                   backgroundColor: "var(--crm-amber-soft)",
                                   borderColor: "var(--crm-amber)",
                                   color: "var(--crm-amber-fg)",
                                 }}
                               >
-                                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                 <span>
                                   {t("Negócio perdido no funil — confirmar cancelamento ou prosseguir")}
                                 </span>
                               </div>
                             )}
 
-                            <div className="mt-1.5 truncate text-xs font-bold">
+                            <div className="mt-2 truncate text-sm font-semibold">
                               {os.cliente.nomeRazao}
                             </div>
 
                             <div
-                              className="mt-0.5 line-clamp-2 text-[11px] leading-snug"
+                              className="mt-1 line-clamp-2 text-[13px] leading-snug"
                               style={{ color: "var(--crm-text-muted)" }}
                             >
                               {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial} •{" "}
-                              {os.tituloServico}
+                              {displayTitle}
                             </div>
 
                             {machineLabel && (
                               <div
-                                className="mt-0.5 truncate text-[10px]"
+                                className="mt-1 truncate text-xs"
                                 style={{ color: "var(--crm-text-subtle)" }}
                               >
                                 {machineLabel}
                               </div>
                             )}
 
-                            <div className="mt-2.5 flex items-center justify-between gap-1.5">
+                            <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: "var(--crm-border)" }}>
                               <span
-                                className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                                className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
                                 style={{ backgroundColor: arte.bg, color: arte.color }}
                               >
                                 {t(ARTE_STATUS_LABELS[os.statusArte])}
                               </span>
 
                               <span
-                                className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold"
+                                className="inline-flex items-center gap-1 font-mono text-xs font-semibold"
                                 style={{
                                   color: prazo.isLate
                                     ? "var(--crm-coral-fg)"
@@ -640,7 +665,7 @@ export function OsWorkspaceView({
                                 }}
                               >
                                 {os.bloquearProducaoSemSinal && fin.totalPagoBruto <= 0 && (
-                                  <Lock className="h-2.5 w-2.5" />
+                                  <Lock className="h-3 w-3" />
                                 )}
                                 {prazo.label}
                               </span>
@@ -656,27 +681,27 @@ export function OsWorkspaceView({
           </div>
         ) : (
           <section
-            className="overflow-hidden rounded-2xl border shadow-xs"
+            className="overflow-hidden rounded-xl border shadow-xs"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
           >
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[13px]">
                 <thead>
                   <tr
-                    className="border-b text-[10px] font-bold uppercase tracking-wider"
+                    className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{
                       backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border)",
                       color: "var(--crm-text-subtle)",
                     }}
                   >
-                    <th className="px-3.5 py-2.5">{t("O.S. / Ref.")}</th>
-                    <th className="px-3 py-2.5">{t("Cliente")}</th>
-                    <th className="px-3 py-2.5">{t("Serviço")}</th>
-                    <th className="px-3 py-2.5">{t("Etapa PCP")}</th>
-                    <th className="px-3 py-2.5">{t("Arte")}</th>
-                    <th className="px-3 py-2.5 text-right">{t("Total / Saldo")}</th>
-                    <th className="px-3.5 py-2.5 text-right">{t("Ações")}</th>
+                    <th className="px-4 py-3">{t("O.S. / Ref.")}</th>
+                    <th className="px-4 py-3">{t("Cliente")}</th>
+                    <th className="px-4 py-3">{t("Serviço")}</th>
+                    <th className="px-4 py-3">{t("Etapa PCP")}</th>
+                    <th className="px-4 py-3">{t("Arte")}</th>
+                    <th className="px-4 py-3 text-right">{t("Total / Saldo")}</th>
+                    <th className="px-4 py-3 text-right">{t("Ações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -684,54 +709,55 @@ export function OsWorkspaceView({
                     const fin = computeOsFinanceiro(os);
                     const arte = OS_ARTE_META[os.statusArte];
                     const selected = activeOs?.id === os.id;
+                    const displayTitle = sanitizeOsTitle(os.tituloServico);
                     return (
                       <tr
                         key={os.id}
                         onClick={() => onSelectOs(os.id)}
-                        className="cursor-pointer border-b transition last:border-b-0 hover:bg-[var(--crm-surface-muted)]/60"
+                        className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-[var(--crm-surface-muted)]/60"
                         style={{
                           borderColor: "var(--crm-border)",
                           backgroundColor: selected ? "var(--crm-accent-soft)" : "transparent",
                         }}
                       >
-                        <td className="px-3.5 py-2.5">
-                          <div className="font-mono font-extrabold">{os.codigoExibicao}</div>
-                          <div className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <div className="font-mono font-bold">{os.codigoExibicao}</div>
+                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                             {os.orcamentoCodigo ? `${t("Orç.")} ${os.orcamentoCodigo}` : t("Manual")}
                           </div>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-4 py-3">
                           <div className="font-semibold">{os.cliente.nomeRazao}</div>
-                          <div className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
+                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                             {os.cliente.telefoneSolicitante}
                           </div>
                           {os.alertaNegocioPerdido && (
                             <div
-                              className="mt-0.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold"
+                              className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold"
                               style={{
                                 backgroundColor: "var(--crm-amber-soft)",
                                 color: "var(--crm-amber-fg)",
                               }}
                             >
-                              <AlertTriangle className="h-2.5 w-2.5" />
+                              <AlertTriangle className="h-3 w-3" />
                               {t("Negócio perdido no funil — confirmar cancelamento ou prosseguir")}
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-semibold">{os.tituloServico}</div>
-                          <div className="text-[10px]" style={{ color: "var(--crm-text-muted)" }}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold">{displayTitle}</div>
+                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
                             {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial}
                           </div>
                         </td>
-                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <select
                             aria-label={t("Selecionar etapa de produção")}
                             value={os.etapaKanban}
                             onChange={(e) =>
                               onMoveEtapa(os, e.target.value as OsEtapaKanban)
                             }
-                            className="h-8 rounded-lg border px-2 text-[11px] font-semibold outline-hidden"
+                            className="h-9 rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
                             style={{
                               backgroundColor: "var(--crm-surface)",
                               borderColor: "var(--crm-border-strong)",
@@ -744,18 +770,18 @@ export function OsWorkspaceView({
                             ))}
                           </select>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="whitespace-nowrap px-4 py-3">
                           <span
-                            className="rounded-md px-2 py-0.5 text-[10px] font-bold"
+                            className="rounded-md px-2.5 py-0.5 text-[11px] font-semibold"
                             style={{ backgroundColor: arte.bg, color: arte.color }}
                           >
                             {t(ARTE_STATUS_LABELS[os.statusArte])}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                          <div className="font-extrabold">{formatBRL(fin.valorTotal)}</div>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
+                          <div className="font-bold">{formatBRL(fin.valorTotal)}</div>
                           <div
-                            className="text-[10px] font-bold"
+                            className="mt-0.5 text-xs font-semibold"
                             style={{
                               color:
                                 fin.saldoRestante > 0
@@ -767,14 +793,14 @@ export function OsWorkspaceView({
                           </div>
                         </td>
                         <td
-                          className="px-3.5 py-2.5 text-right"
+                          className="whitespace-nowrap px-4 py-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => onOpenPrintA4(os, "completa")}
-                              className="rounded-lg border px-2 py-1 text-[10.5px] font-semibold"
+                              className="h-8 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)]"
                               style={{ borderColor: "var(--crm-border-strong)" }}
                             >
                               {t("Completa")}
@@ -782,7 +808,7 @@ export function OsWorkspaceView({
                             <button
                               type="button"
                               onClick={() => onOpenPrintA4(os, "fabrica")}
-                              className="rounded-lg border px-2 py-1 text-[10.5px] font-semibold"
+                              className="h-8 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85"
                               style={{
                                 borderColor: "var(--crm-accent)",
                                 color: "var(--crm-accent)",
@@ -803,23 +829,23 @@ export function OsWorkspaceView({
 
         {/* PAINEL LATERAL: DETALHES, IMPOSIÇÃO TÉCNICA & CAIXA DA O.S. */}
         <aside
-          className="space-y-3 rounded-2xl border p-4 shadow-xs lg:sticky lg:top-20"
+          className="space-y-4 rounded-xl border p-4 shadow-xs sm:p-5 lg:sticky lg:top-20"
           style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
         >
           {!activeOs || !activeFin ? (
-            <div className="py-10 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+            <div className="py-12 text-center text-sm" style={{ color: "var(--crm-text-subtle)" }}>
               {t("Selecione uma Ordem de Serviço ao lado para gerenciar caixa, produção e impressão A4.")}
             </div>
           ) : (
             <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="crm-heading truncate text-base font-extrabold">
+                    <h2 className="crm-heading truncate text-base font-bold tracking-tight">
                       {activeOs.codigoExibicao} — {t("Detalhes & Caixa")}
                     </h2>
                     <span
-                      className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-extrabold tabular-nums"
+                      className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
                       style={{
                         backgroundColor: "var(--crm-accent-soft)",
                         borderColor: "var(--crm-accent)",
@@ -829,30 +855,30 @@ export function OsWorkspaceView({
                       {t("Qtd:")} {activeOs.quantidade.toLocaleString("pt-BR")} {activeOs.unidadeComercial}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
+                  <p className="truncate text-[13px] font-medium" style={{ color: "var(--crm-text-muted)" }}>
                     {activeOs.cliente.nomeRazao} •{" "}
-                    <span className="font-bold" style={{ color: "var(--crm-text)" }}>
-                      {activeOs.tituloServico}
+                    <span className="font-semibold" style={{ color: "var(--crm-text)" }}>
+                      {sanitizeOsTitle(activeOs.tituloServico)}
                     </span>
                   </p>
-                  <p className="truncate text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                  <p className="truncate text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Máq.:")} {activeOs.snapshotProducao.planos[0]?.maquinaNome ?? t("Equipamento padrão")}
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => handleOpenWhatsAppCliente(activeOs)}
                     title={t("Avisar cliente via WhatsApp")}
                     aria-label={t("Avisar cliente via WhatsApp")}
-                    className="rounded-lg border p-1.5"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-85"
                     style={{
                       borderColor: "var(--crm-accent)",
                       color: "var(--crm-accent)",
                     }}
                   >
-                    <MessageCircle className="h-3.5 w-3.5" />
+                    <MessageCircle className="h-4 w-4" />
                   </button>
                   {canInactivateOs && (
                     <button
@@ -860,10 +886,10 @@ export function OsWorkspaceView({
                       onClick={() => onInactivateOs(activeOs)}
                       title={t("Arquivar O.S.")}
                       aria-label={t("Arquivar O.S.")}
-                      className="rounded-lg border p-1.5"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-85"
                       style={{ borderColor: "var(--crm-border)" }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--crm-coral-fg)" }} />
+                      <Trash2 className="h-4 w-4" style={{ color: "var(--crm-coral-fg)" }} />
                     </button>
                   )}
                 </div>
@@ -871,7 +897,7 @@ export function OsWorkspaceView({
 
               {activeOs.alertaNegocioPerdido && (
                 <div
-                  className="space-y-2 rounded-xl border p-3 text-xs"
+                  className="space-y-2.5 rounded-xl border p-3.5 text-[13px]"
                   style={{
                     backgroundColor: "var(--crm-amber-soft)",
                     borderColor: "var(--crm-amber)",
@@ -889,7 +915,7 @@ export function OsWorkspaceView({
                       <button
                         type="button"
                         onClick={() => onDismissAlertaPerdido(activeOs)}
-                        className="rounded-lg border px-2.5 py-1 text-[11px] font-bold"
+                        className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border-strong)",
@@ -903,7 +929,7 @@ export function OsWorkspaceView({
                       <button
                         type="button"
                         onClick={() => onInactivateOs(activeOs)}
-                        className="rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                        className="rounded-lg px-3 py-1.5 text-xs font-semibold"
                         style={{
                           backgroundColor: "var(--crm-coral)",
                           color: "#ffffff",
@@ -918,14 +944,14 @@ export function OsWorkspaceView({
 
               {/* Controle Rápido: Etapa PCP + Status Arte */}
               <div
-                className="space-y-2 rounded-xl border p-3"
+                className="space-y-3 rounded-xl border p-3.5"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[10px] font-bold uppercase" style={{ color: "var(--crm-text-subtle)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Etapa PCP")}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {(() => {
                       const idx = OS_KANBAN_COLUMNS.findIndex((c) => c.id === activeOs.etapaKanban);
                       return (
@@ -937,10 +963,10 @@ export function OsWorkspaceView({
                               idx > 0 && onMoveEtapa(activeOs, OS_KANBAN_COLUMNS[idx - 1]!.id)
                             }
                             aria-label={t("Etapa anterior")}
-                            className="rounded-sm border p-1 disabled:opacity-40"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                           >
-                            <ChevronLeft className="h-3 w-3" />
+                            <ChevronLeft className="h-4 w-4" />
                           </button>
                           <select
                             aria-label={t("Selecionar etapa de produção")}
@@ -948,7 +974,7 @@ export function OsWorkspaceView({
                             onChange={(e) =>
                               onMoveEtapa(activeOs, e.target.value as OsEtapaKanban)
                             }
-                            className="h-7 rounded-sm border px-2 text-[11px] font-bold outline-hidden"
+                            className="h-8 rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
                             style={{
                               backgroundColor: "var(--crm-surface)",
                               borderColor: "var(--crm-border-strong)",
@@ -968,10 +994,10 @@ export function OsWorkspaceView({
                               onMoveEtapa(activeOs, OS_KANBAN_COLUMNS[idx + 1]!.id)
                             }
                             aria-label={t("Próxima etapa")}
-                            className="rounded-sm border p-1 disabled:opacity-40"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                           >
-                            <ChevronRight className="h-3 w-3" />
+                            <ChevronRight className="h-4 w-4" />
                           </button>
                         </>
                       );
@@ -979,8 +1005,8 @@ export function OsWorkspaceView({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase" style={{ color: "var(--crm-text-subtle)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Arte")}
                   </span>
                   <PillNav<OsStatusArte>
@@ -996,7 +1022,7 @@ export function OsWorkspaceView({
                   />
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[10.5px] font-semibold">
+                <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-xs font-semibold">
                   <input
                     type="checkbox"
                     checked={activeOs.bloquearProducaoSemSinal}
@@ -1009,53 +1035,53 @@ export function OsWorkspaceView({
 
               <PillNav<InspectorTab>
                 fullWidth
-                size="xs"
+                size="sm"
                 ariaLabel={t("Detalhes da O.S.")}
                 value={effectiveTab}
                 onChange={setInspectorTab}
                 items={
                   canSeeOsFinance
                     ? [
-                        { id: "caixa", label: t("Caixa"), icon: <CreditCard className="h-3 w-3" /> },
-                        { id: "producao", label: t("Corte & Check"), icon: <Wrench className="h-3 w-3" /> },
-                        { id: "entrega", label: t("Entrega / F9"), icon: <CalendarClock className="h-3 w-3" /> },
+                        { id: "caixa", label: t("Caixa"), icon: <CreditCard className="h-3.5 w-3.5" /> },
+                        { id: "producao", label: t("Corte & Check"), icon: <Wrench className="h-3.5 w-3.5" /> },
+                        { id: "entrega", label: t("Entrega / F9"), icon: <CalendarClock className="h-3.5 w-3.5" /> },
                       ]
                     : [
-                        { id: "producao", label: t("Corte & Check"), icon: <Wrench className="h-3 w-3" /> },
-                        { id: "entrega", label: t("Entrega / F9"), icon: <CalendarClock className="h-3 w-3" /> },
+                        { id: "producao", label: t("Corte & Check"), icon: <Wrench className="h-3.5 w-3.5" /> },
+                        { id: "entrega", label: t("Entrega / F9"), icon: <CalendarClock className="h-3.5 w-3.5" /> },
                       ]
                 }
               />
 
               {effectiveTab === "caixa" && canSeeOsFinance && (
-                <div className="space-y-3">
-                  <SpotlightCard className="rounded-xl border p-3.5">
+                <div className="space-y-3.5">
+                  <SpotlightCard className="rounded-xl border p-4">
                     <div
-                      className="text-[10px] font-extrabold uppercase tracking-wider"
+                      className="text-[11px] font-semibold uppercase tracking-wider"
                       style={{ color: "var(--crm-text-subtle)" }}
                     >
                       {t("ACERTO FINANCEIRO DA O.S.")}
                     </div>
-                    <div className="mt-2 space-y-1.5 text-xs">
+                    <div className="mt-2.5 space-y-2 text-[13px]">
                       <div className="flex items-center justify-between">
                         <span style={{ color: "var(--crm-text-muted)" }}>{t("Valor Total da O.S.")}</span>
-                        <strong className="font-mono font-extrabold">
+                        <strong className="font-mono font-bold">
                           {formatBRL(activeFin.valorTotal)}
                         </strong>
                       </div>
                       <div className="flex items-center justify-between">
                         <span style={{ color: "var(--crm-text-muted)" }}>{t("Total Recebido")}</span>
-                        <strong className="font-mono font-extrabold" style={{ color: "var(--crm-accent)" }}>
+                        <strong className="font-mono font-bold" style={{ color: "var(--crm-accent)" }}>
                           {formatBRL(activeFin.totalPagoBruto)}
                         </strong>
                       </div>
                       <div
-                        className="flex items-center justify-between border-t pt-1.5"
+                        className="flex items-center justify-between border-t pt-2"
                         style={{ borderColor: "var(--crm-border)" }}
                       >
                         <span style={{ color: "var(--crm-text-muted)" }}>{t("Saldo Restante")}</span>
                         <strong
-                          className="font-mono font-extrabold"
+                          className="font-mono text-sm font-extrabold"
                           style={{
                             color:
                               activeFin.saldoRestante > 0
@@ -1069,14 +1095,14 @@ export function OsWorkspaceView({
                     </div>
                   </SpotlightCard>
 
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-bold" style={{ color: "var(--crm-text-muted)" }}>
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold" style={{ color: "var(--crm-text-muted)" }}>
                       {t("Lançamentos (Múltiplas Formas)")}
                     </div>
 
                     {activeOs.pagamentos.length === 0 ? (
                       <div
-                        className="rounded-xl border border-dashed p-3 text-center text-[11px]"
+                        className="rounded-xl border border-dashed p-4 text-center text-xs"
                         style={{ borderColor: "var(--crm-border-strong)", color: "var(--crm-text-subtle)" }}
                       >
                         {t("Nenhum lançamento registrado")} ({activeOs.condicaoPagamentoTexto}).
@@ -1092,7 +1118,7 @@ export function OsWorkspaceView({
                         return (
                           <div
                             key={pag.id}
-                            className="rounded-xl border p-2.5 text-xs"
+                            className="rounded-xl border p-3 text-[13px]"
                             style={{
                               backgroundColor: "var(--crm-surface)",
                               borderColor: "var(--crm-border)",
@@ -1100,15 +1126,15 @@ export function OsWorkspaceView({
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="truncate font-bold">{pag.descricao}</div>
-                                <div className="mt-0.5 text-[10.5px]" style={{ color: "var(--crm-text-subtle)" }}>
+                                <div className="truncate font-semibold">{pag.descricao}</div>
+                                <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                                   {dtFmt} • {t("Taxa")} {pag.taxaPct.toFixed(2).replace(".", ",")}% • {t("Líq.")}{" "}
                                   <strong className="font-mono">{formatBRL(pag.valorLiquido)}</strong>
                                 </div>
                               </div>
 
                               <span
-                                className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                                 style={{
                                   backgroundColor: isPago
                                     ? "var(--crm-accent-soft)"
@@ -1120,8 +1146,8 @@ export function OsWorkspaceView({
                               </span>
                             </div>
 
-                            <div className="mt-2 flex items-center justify-between gap-2 border-t pt-1.5" style={{ borderColor: "var(--crm-border)" }}>
-                              <span className="font-mono text-[11px] font-extrabold">
+                            <div className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: "var(--crm-border)" }}>
+                              <span className="font-mono text-[13px] font-bold">
                                 {formatBRL(pag.valorBruto)}
                               </span>
                               <div className="flex items-center gap-1.5">
@@ -1129,13 +1155,13 @@ export function OsWorkspaceView({
                                   <button
                                     type="button"
                                     onClick={() => onDarBaixaPagamento(activeOs, pag.id)}
-                                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold"
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold"
                                     style={{
                                       backgroundColor: "var(--crm-accent)",
                                       color: "var(--crm-accent-fg)",
                                     }}
                                   >
-                                    <CheckCircle2 className="h-3 w-3" />
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
                                     {t("Dar Baixa")}
                                   </button>
                                 )}
@@ -1144,10 +1170,10 @@ export function OsWorkspaceView({
                                     type="button"
                                     onClick={() => onDeletePagamento(activeOs, pag.id)}
                                     aria-label={t("Excluir lançamento")}
-                                    className="rounded-sm p-0.5"
+                                    className="rounded-md p-1"
                                     style={{ color: "var(--crm-coral-fg)" }}
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 )}
                               </div>
@@ -1160,24 +1186,24 @@ export function OsWorkspaceView({
 
                   {canEmitFiscal && (
                     <div
-                      className="space-y-2 rounded-xl border p-3"
+                      className="space-y-2.5 rounded-xl border p-3.5"
                       style={{
                         backgroundColor: "var(--crm-surface-muted)",
                         borderColor: "var(--crm-border)",
                       }}
                     >
-                      <div className="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
                         <span>{t("Emissão Fiscal & Boleto (Direto na O.S.)")}</span>
-                        <Receipt className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
+                        <Receipt className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           disabled={emittingDocType !== null}
                           onClick={() =>
                             void handleEmitirNaOs(activeOs, "nfe", activeFin.valorTotal)
                           }
-                          className="rounded-lg border px-2 py-1.5 text-[10.5px] font-bold"
+                          className="h-9 rounded-lg border px-2 text-xs font-semibold transition hover:border-[var(--crm-accent)]"
                           style={{
                             backgroundColor: "var(--crm-surface)",
                             borderColor: "var(--crm-border-strong)",
@@ -1191,7 +1217,7 @@ export function OsWorkspaceView({
                           onClick={() =>
                             void handleEmitirNaOs(activeOs, "nfse", activeFin.valorTotal)
                           }
-                          className="rounded-lg border px-2 py-1.5 text-[10.5px] font-bold"
+                          className="h-9 rounded-lg border px-2 text-xs font-semibold transition hover:border-[var(--crm-accent)]"
                           style={{
                             backgroundColor: "var(--crm-surface)",
                             borderColor: "var(--crm-border-strong)",
@@ -1211,7 +1237,7 @@ export function OsWorkspaceView({
                                 : activeFin.valorTotal,
                             )
                           }
-                          className="rounded-lg border px-2 py-1.5 text-[10.5px] font-bold"
+                          className="h-9 rounded-lg border px-2 text-xs font-semibold transition hover:opacity-90"
                           style={{
                             backgroundColor: "var(--crm-accent-soft)",
                             borderColor: "var(--crm-accent)",
@@ -1223,13 +1249,13 @@ export function OsWorkspaceView({
                       </div>
 
                       {activeDocsFiscais.length > 0 && (
-                        <div className="space-y-1 pt-1">
+                        <div className="space-y-1.5 pt-1">
                           {activeDocsFiscais.map((doc) => (
                             <button
                               key={doc.id}
                               type="button"
                               onClick={() => void handleClickDocChip(doc, activeOs.id)}
-                              className="flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[10.5px] font-semibold transition hover:opacity-90"
+                              className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition hover:opacity-90"
                               style={{
                                 backgroundColor: "var(--crm-surface)",
                                 borderColor: "var(--crm-border)",
@@ -1242,7 +1268,7 @@ export function OsWorkspaceView({
                                 className="inline-flex items-center gap-1"
                                 style={{ color: "var(--crm-accent)" }}
                               >
-                                <Printer className="h-3 w-3" /> {t("Visualizar A4")}
+                                <Printer className="h-3.5 w-3.5" /> {t("Visualizar A4")}
                               </span>
                             </button>
                           ))}
@@ -1254,48 +1280,48 @@ export function OsWorkspaceView({
               )}
 
               {effectiveTab === "producao" && (
-                <div className="space-y-3 text-xs">
+                <div className="space-y-3.5 text-[13px]">
                   <div
-                    className="space-y-2 rounded-xl border p-3"
+                    className="space-y-2.5 rounded-xl border p-3.5"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   >
-                    <div className="flex items-center justify-between text-[10.5px] font-bold uppercase" style={{ color: "var(--crm-amber-fg)" }}>
+                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-amber-fg)" }}>
                       <span>{t("Almoxarifado & Corte")}</span>
-                      <AlertTriangle className="h-3.5 w-3.5" />
+                      <AlertTriangle className="h-4 w-4" />
                     </div>
                     {activeOs.snapshotProducao.planos.map((pl) => (
-                      <div key={pl.planoId} className="space-y-2 rounded-lg border p-2" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                      <div key={pl.planoId} className="space-y-2.5 rounded-xl border p-3" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
                         <div className="flex items-center justify-between gap-2">
                           <div>
                             <div className="font-bold">{pl.nome}</div>
-                            <div className="text-[10.5px]" style={{ color: "var(--crm-text-muted)" }}>
+                            <div className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
                               {pl.substratoNome}
                             </div>
                           </div>
-                          <span className="font-mono text-[10px] font-bold" style={{ color: "var(--crm-text-subtle)" }}>
+                          <span className="font-mono text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                             {pl.effectiveUp} {t("pçs/lado")}
                           </span>
                         </div>
-                        <div className="font-mono text-[10.5px] font-bold" style={{ color: "var(--crm-accent)" }}>
+                        <div className="font-mono text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
                           {pl.instrucaoAlmoxarifado}
                         </div>
 
                         {/* Imposição Técnica Dupla (Estoque / Corte + Máquina) */}
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {pl.substratoTipo === "folha" && (
-                            <div className="rounded-md border border-slate-200 bg-white p-1">
+                            <div className="rounded-lg border border-slate-200 bg-white p-1.5">
                               <OsStockCutSvgA4 plano={pl} />
                             </div>
                           )}
                           <div
-                            className={`rounded-md border border-slate-200 bg-white p-1 ${
+                            className={`rounded-lg border border-slate-200 bg-white p-1.5 ${
                               pl.substratoTipo !== "folha" && !pl.estruturaMetalon ? "sm:col-span-2" : ""
                             }`}
                           >
                             <OsImpositionSvgA4 plano={pl} />
                           </div>
                           {pl.substratoTipo !== "folha" && pl.estruturaMetalon && (
-                            <div className="rounded-md border border-slate-200 bg-white p-1">
+                            <div className="rounded-lg border border-slate-200 bg-white p-1.5">
                               <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
                             </div>
                           )}
@@ -1304,8 +1330,8 @@ export function OsWorkspaceView({
                     ))}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold" style={{ color: "var(--crm-text-muted)" }}>
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold" style={{ color: "var(--crm-text-muted)" }}>
                       {t("Checklist Operacional")} ({activeOs.checklist.length})
                     </div>
                     {activeOs.checklist.map((chk) => (
@@ -1313,16 +1339,16 @@ export function OsWorkspaceView({
                         key={chk.id}
                         type="button"
                         onClick={() => onToggleChecklist(activeOs, chk.id)}
-                        className="flex w-full items-start gap-2 rounded-lg border p-2 text-left text-[11px]"
+                        className="flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left text-[13px]"
                         style={{
                           backgroundColor: chk.concluido ? "var(--crm-accent-soft)" : "var(--crm-surface)",
                           borderColor: chk.concluido ? "var(--crm-accent)" : "var(--crm-border)",
                         }}
                       >
                         {chk.concluido ? (
-                          <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-accent)" }} />
+                          <CheckSquare className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--crm-accent)" }} />
                         ) : (
-                          <Square className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
+                          <Square className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
                         )}
                         <span className={chk.concluido ? "line-through opacity-80" : ""}>{chk.texto}</span>
                       </button>
@@ -1340,9 +1366,9 @@ export function OsWorkspaceView({
               )}
 
               {effectiveTab === "entrega" && (
-                <div className="space-y-2.5 text-xs">
+                <div className="space-y-3.5 text-[13px]">
                   <div>
-                    <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                    <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                       {t("Modalidade de Entrega")}
                     </label>
                     <select
@@ -1350,7 +1376,7 @@ export function OsWorkspaceView({
                       onChange={(e) =>
                         onUpdateEntregaObs(activeOs, { modalidadeEntrega: e.target.value })
                       }
-                      className="h-9 w-full rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
+                      className="h-10 w-full rounded-xl border px-3 text-[13px] font-semibold outline-hidden"
                       style={{
                         backgroundColor: "var(--crm-surface-muted)",
                         borderColor: "var(--crm-border-strong)",
@@ -1364,7 +1390,7 @@ export function OsWorkspaceView({
                     </select>
                   </div>
 
-                  <div className="rounded-lg border p-2.5 text-[11px]" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}>
+                  <div className="space-y-1 rounded-xl border p-3.5 text-xs" style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}>
                     <div>
                       {t("Solicitante:")} <strong>{activeOs.cliente.solicitanteNome || "—"}</strong>
                     </div>
@@ -1373,14 +1399,14 @@ export function OsWorkspaceView({
                       {activeOs.cliente.telefoneEmpresa ? ` • ${t("Fixo:")} ${activeOs.cliente.telefoneEmpresa}` : ""}
                     </div>
                     {activeOs.localEntrega && (
-                      <div className="mt-0.5" style={{ color: "var(--crm-text-muted)" }}>
+                      <div className="mt-1" style={{ color: "var(--crm-text-muted)" }}>
                         {activeOs.localEntrega}
                       </div>
                     )}
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                    <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                       {t("Instruções Técnicas Internas (F9)")}
                     </label>
                     <textarea
@@ -1391,7 +1417,7 @@ export function OsWorkspaceView({
                         onUpdateEntregaObs(activeOs, { instrucoesTecnicas: e.target.value })
                       }
                       placeholder={t("Anotações para pré-impressão, guilhotina, dobra e entrega...")}
-                      className="w-full rounded-lg border p-2.5 text-xs outline-hidden"
+                      className="w-full rounded-xl border p-3 text-[13px] outline-hidden"
                       style={{
                         backgroundColor: "var(--crm-surface-muted)",
                         borderColor: "var(--crm-border-strong)",
@@ -1401,15 +1427,15 @@ export function OsWorkspaceView({
                 </div>
               )}
 
-              <div className="space-y-2 border-t pt-3" style={{ borderColor: "var(--crm-border)" }}>
+              <div className="space-y-2.5 border-t pt-4" style={{ borderColor: "var(--crm-border)" }}>
                 {canSeeOsFinance && (
                   <button
                     type="button"
                     onClick={() => onOpenRegistrarPagamento(activeOs)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs"
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-xs transition hover:brightness-95"
                     style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                     {t("Registrar Pagamento / Baixa")}
                   </button>
                 )}
@@ -1418,13 +1444,13 @@ export function OsWorkspaceView({
                   <button
                     type="button"
                     onClick={() => onOpenPrintA4(activeOs, "completa")}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold"
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
                     style={{
                       borderColor: "var(--crm-border-strong)",
                       backgroundColor: "var(--crm-surface)",
                     }}
                   >
-                    <Printer className="h-3.5 w-3.5" />
+                    <Printer className="h-4 w-4" />
                     {t("Imprimir O.S. — Via Completa (A4)")}
                   </button>
                 )}
@@ -1432,14 +1458,14 @@ export function OsWorkspaceView({
                 <button
                   type="button"
                   onClick={() => onOpenPrintA4(activeOs, "fabrica")}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold"
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
                   style={{
                     borderColor: "var(--crm-border-strong)",
                     backgroundColor: "var(--crm-surface)",
                     color: "var(--crm-text-muted)",
                   }}
                 >
-                  <FileText className="h-3.5 w-3.5" />
+                  <FileText className="h-4 w-4" />
                   {t("Imprimir O.S. — Via Fábrica (Sem Valores)")}
                 </button>
               </div>

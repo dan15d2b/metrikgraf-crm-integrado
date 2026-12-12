@@ -272,8 +272,8 @@ export const NAV_CATALOG = [
   },
   {
     href: "/app/estoque",
-    label: "Estoque & Retalhos",
-    description: "Substratos, insumos e retalhos reaproveitáveis por dimensão e localização.",
+    label: "Substratos & Estoque",
+    description: "Substratos, ficha técnica de papéis/chapas, insumos e controle de estoque.",
     icon: "Package",
     group: "grafica",
     section: "Suprimentos & Chão de Fábrica",
@@ -291,7 +291,7 @@ export const NAV_CATALOG = [
   {
     href: "/app/cadastros-tecnicos",
     label: "Cadastros Técnicos",
-    description: "Parque de máquinas, substratos, acabamentos e produtos técnicos.",
+    description: "Máquinas, Acabamentos, Produtos e Substratos",
     icon: "Wrench",
     group: "grafica",
     section: "Engenharia & Setup",

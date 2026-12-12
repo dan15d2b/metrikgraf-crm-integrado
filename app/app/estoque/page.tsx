@@ -6,7 +6,7 @@ import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Estoque & Retalhos" };
+export const metadata: Metadata = { title: "Substratos & Estoque" };
 
 export default async function EstoquePage() {
   const user = await requireAuth();
@@ -21,10 +21,10 @@ export default async function EstoquePage() {
 
   return (
     <div className="flex min-h-0 flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Estoque & Retalhos")}</h1>
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("Substratos & Estoque")}</h1>
         <p className="text-sm text-muted-foreground">
-          {t("Substratos, insumos e retalhos reaproveitáveis por dimensão e localização.")}
+          {t("Substratos, ficha técnica de papéis/chapas, insumos e controle de estoque.")}
         </p>
       </header>
 

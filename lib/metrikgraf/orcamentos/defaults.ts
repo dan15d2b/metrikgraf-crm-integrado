@@ -9,6 +9,7 @@ import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
 } from "@/lib/metrikgraf/catalog/substrateVariations";
+import { isTipoTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import type { ClienteRecord, ConfigFinanceiraResumo, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import type { SemaforoMargem } from "@/lib/metrikgraf/engine";
 import { getGe4FinishSpec } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
@@ -374,6 +375,8 @@ export function createBlankPlanoOrcamento(
   };
 }
 
+export const TIPO_TERCEIRIZACAO_FALLBACK_ID = "__terceirizado__";
+
 export function createOrcamentoItemFromProduto(
   produto: ProdutoTemplateRecord | null,
   catalog: {
@@ -381,8 +384,10 @@ export function createOrcamentoItemFromProduto(
     substrates: SubstrateRecord[];
     finishes: FinishRecord[];
   },
-  ordem = 1
+  ordem = 1,
+  options?: { prefillMedidaEMaquina?: boolean },
 ): OrcamentoItemDraft {
+  const prefillMedidaEMaquina = options?.prefillMedidaEMaquina ?? true;
   if (!produto) {
     return {
       id: `itm-${Date.now()}-${ordem}-${Math.random().toString(36).slice(2, 5)}`,
@@ -404,6 +409,71 @@ export function createOrcamentoItemFromProduto(
           paginasOuVias: 1,
           ehPaginado: false,
           cores: "4x0",
+          substratoPerfilKey: null,
+          substratoEspecificacao: null,
+          substratoFormatoModo: "auto_melhor",
+          substratoCodigo: null,
+          substratoNome: null,
+          maquinaCodigo: null,
+          maquinaNome: null,
+          densidadeModoId: null,
+        }),
+      ],
+      acabamentos: [],
+      insumosAvulsos: [],
+      instalacao: {
+        ativo: false,
+        equipeDescricao: "Equipe Técnica em Campo",
+        horasCampo: 0,
+        valorHoraEquipe: 145,
+        deslocamentoKm: 0,
+        valorKm: 2.5,
+        custoInfraEstrutura: 0,
+        adicionalNoturnoShopping: false,
+      },
+      matriz: {
+        ativo: false,
+        descricao: "Faca Especial / Matriz CNC",
+        reaproveitar: false,
+        custoConfeccao: 180,
+      },
+      observacoesComerciais:
+        "Prazo contado em dias úteis após aprovação final da arte e confirmação do sinal.",
+      instrucoesTecnicasInternas: "",
+    };
+  }
+
+  if (
+    produto.id === TIPO_TERCEIRIZACAO_FALLBACK_ID ||
+    isTipoTerceirizacao({
+      tipoNome: produto.nome,
+      tipoCategoria: produto.categoria,
+      tipoSigla: produto.ge4_sigla,
+      motorCalculo: produto.motor_calculo,
+    })
+  ) {
+    return {
+      id: `itm-${Date.now()}-${ordem}-${Math.random().toString(36).slice(2, 5)}`,
+      tipoOrcamentoId: produto.id,
+      tipoOrcamentoNome: produto.nome,
+      tituloServico: "",
+      quantidade: 1,
+      unidadeComercial: produto.unidade_comercial || "Un",
+      prazoDiasUteis: Math.max(1, produto.prazo_padrao_dias || 4),
+      sangriaMm: 0,
+      travaFibra: false,
+      margemTipoPct: produto.margem_padrao_pct ?? null,
+      impostosTipoPct: produto.impostos_padrao_pct ?? null,
+      ehTerceirizado: true,
+      custoTerceirizado: 0,
+      planos: [
+        createBlankPlanoOrcamento({
+          nome: "Plano #1",
+          larguraCm: 0,
+          alturaCm: 0,
+          paginasOuVias: 1,
+          ehPaginado: false,
+          cores: "sem_impressao",
           substratoPerfilKey: null,
           substratoEspecificacao: null,
           substratoFormatoModo: "auto_melhor",
@@ -565,11 +635,15 @@ export function createOrcamentoItemFromProduto(
     substratoFormatoModo: planoTpl?.substrato_codigo?.includes("::") ? "especifico" : "auto_melhor",
     substratoCodigo: planoTpl?.substrato_codigo ?? subCodeResolved,
     substratoNome: subMatch?.nome ?? planoTpl?.substrato_nome ?? null,
-    maquinaCodigo: maqMatch ? maqMatch.preset_origem_codigo || maqMatch.id : (planoTpl?.maquina_codigo ?? null),
-    maquinaNome: maqMatch?.nome ?? planoTpl?.maquina_nome ?? null,
-    densidadeModoId: planoTpl?.densidade_modo_id ?? null,
-    larguraCm: defaultLargura,
-    alturaCm: defaultAltura,
+    maquinaCodigo: prefillMedidaEMaquina
+      ? (maqMatch ? maqMatch.preset_origem_codigo || maqMatch.id : (planoTpl?.maquina_codigo ?? null))
+      : null,
+    maquinaNome: prefillMedidaEMaquina
+      ? (maqMatch?.nome ?? planoTpl?.maquina_nome ?? null)
+      : null,
+    densidadeModoId: prefillMedidaEMaquina ? (planoTpl?.densidade_modo_id ?? null) : null,
+    larguraCm: prefillMedidaEMaquina ? defaultLargura : 0,
+    alturaCm: prefillMedidaEMaquina ? defaultAltura : 0,
     paginasOuVias: planoTpl?.paginas ?? (isEditorial ? 64 : 1),
     ehPaginado: Boolean(produto?.exige_paginas || isEditorial || (planoTpl?.paginas ?? 1) > 1),
     numVias:

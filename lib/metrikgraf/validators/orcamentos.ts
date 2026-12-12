@@ -47,6 +47,8 @@ export const ChapaAcmConfigSchema = z.object({
   diametroFresaMm: z.number().finite().min(1).max(25).default(6),
   distanciaEntrePecasMm: z.number().finite().min(0).max(100).default(10),
   margemBordaChapaMm: z.number().finite().min(0).max(100).default(15),
+  espessuraAcmMm: z.number().finite().min(1).max(20).optional(),
+  folgaEncaixeMm: z.number().finite().min(0).max(30).optional(),
 });
 
 export const BannerConfigSchema = z.object({
@@ -220,6 +222,9 @@ export const OrcamentoAcabamentoDraftSchema = z.object({
   cem3: z.boolean().optional(),
   incluirCorteEntrada: z.boolean().optional(),
   incluirRefileFinal: z.boolean().optional(),
+  metalonSubstratoCodigo: z.string().trim().max(120).nullable().optional(),
+  metalonEspacamentoModo: z.enum(["100", "120", "150", "custom"]).optional(),
+  metalonEspacamentoCustomM: z.number().finite().min(0.2).max(10).nullable().optional(),
   formulaExpressao: z.string().trim().max(2500).nullable().optional(),
   fornecedorObs: z.string().trim().max(240).optional().default(""),
 });
@@ -268,6 +273,15 @@ export const OrcamentoItemDraftSchema = z.object({
   impostosTipoPct: z.number().finite().min(0).max(95).nullable().default(null),
   valorManualOverride: z.number().finite().min(0).nullable().optional(),
   incluirNaProposta: z.boolean().optional(),
+  ehTerceirizado: z.boolean().optional(),
+  custoTerceirizado: z.number().finite().min(0).nullable().optional(),
+  formaPagamentoItem: FormaPagamentoOrcamentoEnum.optional(),
+  parcelasCreditoItem: z.number().int().min(1).max(12).optional(),
+  condicaoPagamentoItem: CondicaoPagamentoEnum.optional(),
+  condicaoPagamentoIdItem: z.string().trim().max(80).nullable().optional(),
+  condicaoPagamentoTextoItem: z.string().trim().max(180).optional(),
+  entradaPctItem: z.number().finite().min(0).max(100).optional(),
+  taxaFinItemPct: z.number().finite().min(0).max(50).nullable().optional(),
   planos: z.array(OrcamentoPlanoDraftSchema).min(1, "Inclua ao menos 1 plano no item"),
   acabamentos: z.array(OrcamentoAcabamentoDraftSchema).default([]),
   insumosAvulsos: z.array(OrcamentoInsumoAvulsoSchema).default([]),
@@ -382,6 +396,7 @@ export const OrcamentoPayloadSchema = z.object({
   tempoProducaoDias: z.number().int().min(0).max(365).optional(),
   atrasoMedioDias: z.number().int().min(0).max(365).optional(),
   arredondarPrecoGe4: z.boolean().optional(),
+  exibirValorTotalProposta: z.boolean().optional(),
   condicaoPagamentoId: z.string().trim().max(80).nullable().optional(),
   quantidadeOs: z.number().int().min(1).max(999).optional(),
   prazoEntregaTexto: z.string().trim().max(200).optional(),

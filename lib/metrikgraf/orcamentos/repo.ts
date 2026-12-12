@@ -1057,6 +1057,7 @@ export async function hydrateHiddenPricingForRestrictedRole(
       margemTipoPct: null,
       impostosTipoPct: null,
       valorManualOverride: null,
+      custoTerceirizado: null,
       planos: it.planos.map((pl) => ({
         ...pl,
         custoHoraRkwOverride: null,
@@ -1173,6 +1174,9 @@ export async function hydrateHiddenPricingForRestrictedRole(
             valorManualOverride:
               it.valorManualOverride ??
               (typeof prevIt.valorManualOverride === "number" ? prevIt.valorManualOverride : null),
+            custoTerceirizado:
+              it.custoTerceirizado ??
+              (typeof prevIt.custoTerceirizado === "number" ? prevIt.custoTerceirizado : null),
             planos: it.planos.map((pl) => {
               const pPrev = prevPlanById.get(pl.id);
               if (!pPrev) return pl;

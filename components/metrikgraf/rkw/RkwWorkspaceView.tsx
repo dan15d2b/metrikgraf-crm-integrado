@@ -470,51 +470,60 @@ export function RkwWorkspaceView() {
 
   return (
     <div className="mx-auto max-w-[1520px] space-y-5">
+      {/* Cabeçalho da Página */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-xs"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-            style={{
-              backgroundColor: loadError ? "var(--crm-coral-soft)" : "var(--crm-accent-soft)",
-              color: loadError ? "var(--crm-coral-fg)" : "var(--crm-accent)",
-            }}
-          >
-            <Database className="h-3.5 w-3.5" />
-            {loading
-              ? t("Consultando RKW...")
-              : loadError
-                ? loadError
-                : t("Mapa RKW • Sincronizado com Máquinas")}
-          </span>
-
-          {pendente && (
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+              {t("Mapa RKW & Custos-Hora")}
+            </h1>
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-              style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: loadError ? "var(--crm-coral-soft)" : "var(--crm-accent-soft)",
+                color: loadError ? "var(--crm-coral-fg)" : "var(--crm-accent)",
+              }}
             >
-              <AlertTriangle className="h-3 w-3" />
-              {t("Alterações não reprocessadas")}
+              <Database className="h-3.5 w-3.5" />
+              {loading
+                ? t("Consultando RKW...")
+                : loadError
+                  ? loadError
+                  : t("Mapa RKW • Sincronizado com Máquinas")}
             </span>
-          )}
+
+            {pendente && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {t("Alterações não reprocessadas")}
+              </span>
+            )}
+          </div>
+          <p className="text-sm text-[var(--crm-text-muted)]">
+            {t("Rateio de despesas fixas, centros de custo produtivos, depreciação horária e formação de preço")}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {!loading && centros.length === 0 && (
             <button
               type="button"
               disabled={importingModel}
               onClick={() => void handleImportarModelo()}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,background-color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-90 disabled:opacity-60"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-[border-color,background-color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-90 disabled:opacity-60 sm:text-sm"
               style={{
                 borderColor: "var(--crm-accent)",
                 backgroundColor: "var(--crm-accent-soft)",
                 color: "var(--crm-accent)",
               }}
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-4 w-4" />
               {importingModel ? t("Importando...") : t("Importar Modelo Base RKW")}
             </button>
           )}
@@ -522,28 +531,28 @@ export function RkwWorkspaceView() {
           <button
             type="button"
             onClick={() => setFormulasOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-85"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
               color: "var(--crm-text)",
             }}
           >
-            <Calculator className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
+            <Calculator className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
             {t("Fórmulas & Memória")}
           </button>
 
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:opacity-85"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-[border-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
               color: "var(--crm-text)",
             }}
           >
-            <History className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
+            <History className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
             {t("Histórico de Alterações")} (v{versaoAtualNum})
           </button>
 
@@ -551,62 +560,63 @@ export function RkwWorkspaceView() {
             type="button"
             disabled={reprocessing}
             onClick={() => void handleReprocessar()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-xs transition-[opacity,filter] duration-[150ms] ease-[var(--ease-out)] hover:opacity-95 disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition-[opacity,filter] duration-[150ms] ease-[var(--ease-out)] hover:brightness-95 disabled:opacity-60 sm:text-sm"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${reprocessing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${reprocessing ? "animate-spin" : ""}`} />
             {reprocessing ? t("Reprocessando...") : t("Reprocessar Custos RKW")}
           </button>
         </div>
       </div>
 
+      {/* Cards de KPIs */}
       <section className="crm-stagger-grid grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Despesas Mensais Totais")}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.totalDespesasMensais} format="currency" />
           </div>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+          <p className="mt-1.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Folha, Aluguel, Energia, Manutenção")} ({despesas.filter((d) => d.ativo).length} {t("lançamentos")})
           </p>
         </SpotlightCard>
 
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Custos Indiretos Rateados")}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.totalCustosIndiretosRateados} format="currency" />
           </div>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+          <p className="mt-1.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Critérios: Peso Produtivo + Área m² + kWh")}
           </p>
         </SpotlightCard>
 
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Horas Produtivas Efetivas")}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.totalHorasEfetivasProdutivas} decimals={0} suffix={` h / ${t("mês")}`} />
           </div>
-          <p className="mt-1 text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+          <p className="mt-1.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Eficiência operacional média:")} {formatNumberBR(eficienciaMedia, 1, 1)}%
           </p>
         </SpotlightCard>
 
-        <SpotlightCard className="rounded-2xl border p-4 shadow-xs">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
+        <SpotlightCard className="rounded-xl border p-4 shadow-xs sm:p-5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-subtle)" }}>
             {t("Custo-Hora Médio Parque")}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.custoHoraMedioParque} format="currency" suffix=" / h" />
           </div>
-          <div className="mt-1.5">
+          <div className="mt-2">
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
               style={{
                 backgroundColor: pendente ? "var(--crm-amber-soft)" : "var(--crm-accent-soft)",
                 color: pendente ? "var(--crm-amber-fg)" : "var(--crm-accent)",
@@ -621,13 +631,13 @@ export function RkwWorkspaceView() {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-7">
           <section
-            className="rounded-2xl border p-5 shadow-xs"
+            className="rounded-xl border p-4 shadow-xs sm:p-5"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
           >
-            <div className="mb-3 flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold">{t("Centros de Custos Produtivos & Auxiliares")}</h2>
-                <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <h2 className="text-base font-bold tracking-tight">{t("Centros de Custos Produtivos & Auxiliares")}</h2>
+                <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                   {t("(Custo Direto + Rateio Indireto) ÷ Horas Produtivas Efetivas • Clique na linha para editar")}
                 </p>
               </div>
@@ -655,27 +665,27 @@ export function RkwWorkspaceView() {
                     },
                   })
                 }
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
                 style={{
                   borderColor: "var(--crm-border-strong)",
                   backgroundColor: "var(--crm-surface-muted)",
                   color: "var(--crm-text)",
                 }}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4" />
                 {t("Novo Centro")}
               </button>
             </div>
 
             <div
-              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px]"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
               style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
             >
               <div className="flex flex-wrap items-center gap-3">
-                <span className="font-bold uppercase tracking-wider" style={{ color: "var(--crm-text-muted)" }}>
+                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-muted)" }}>
                   Cenários RKW:
                 </span>
-                <label className="inline-flex items-center gap-1 font-semibold">
+                <label className="inline-flex items-center gap-1.5 font-semibold">
                   <span>MS1</span>
                   <input
                     type="number"
@@ -685,12 +695,12 @@ export function RkwWorkspaceView() {
                       const v = parseFloat(e.target.value);
                       setRkwCenarios((p) => ({ ...p, ms1_pct: Number.isFinite(v) ? v : 0 }));
                     }}
-                    className="h-6 w-14 rounded border px-1 text-right font-mono text-xs font-bold outline-none"
+                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-none"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                   />
                   <span>%</span>
                 </label>
-                <label className="inline-flex items-center gap-1 font-semibold">
+                <label className="inline-flex items-center gap-1.5 font-semibold">
                   <span>MS2</span>
                   <input
                     type="number"
@@ -700,19 +710,19 @@ export function RkwWorkspaceView() {
                       const v = parseFloat(e.target.value);
                       setRkwCenarios((p) => ({ ...p, ms2_pct: Number.isFinite(v) ? v : 0 }));
                     }}
-                    className="h-6 w-14 rounded border px-1 text-right font-mono text-xs font-bold outline-none"
+                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-none"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                   />
                   <span>%</span>
                 </label>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 {(["real", "ms1", "ms2"] as RkwCenarioId[]).map((cid) => (
                   <button
                     key={cid}
                     type="button"
                     onClick={() => setRkwCenarios((p) => ({ ...p, cenario_ativo: cid }))}
-                    className="rounded border px-2 py-0.5 font-mono text-[10.5px] font-bold uppercase"
+                    className="h-7 rounded-lg border px-2.5 font-mono text-[11px] font-semibold uppercase"
                     style={{
                       backgroundColor:
                         rkwCenarios.cenario_ativo === cid ? "var(--crm-accent)" : "var(--crm-surface)",
@@ -728,27 +738,31 @@ export function RkwWorkspaceView() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
+              <table className="w-full text-left text-[13px]">
                 <thead>
                   <tr
-                    className="border-b text-[10px] font-bold uppercase tracking-wider"
-                    style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
+                    className="border-b text-[11px] font-semibold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border)",
+                      color: "var(--crm-text-subtle)",
+                    }}
                   >
-                    <th className="py-2 pr-3">{t("Código / Setor")}</th>
-                    <th className="px-2 py-2">{t("Tipo")}</th>
-                    <th className="px-2 py-2 text-right">{t("Horas/Mês")}</th>
-                    <th className="px-2 py-2 text-right">{t("Direto (R$)")}</th>
-                    <th className="px-2 py-2 text-right">{t("Rateio (R$)")}</th>
-                    <th className="px-2 py-2 text-right">{t("R$/h Real")}</th>
-                    <th className="px-2 py-2 text-right">MS1 ({rkwCenarios.ms1_pct >= 0 ? "+" : ""}{rkwCenarios.ms1_pct}%)</th>
-                    <th className="py-2 pl-2 text-right">MS2 ({rkwCenarios.ms2_pct >= 0 ? "+" : ""}{rkwCenarios.ms2_pct}%)</th>
+                    <th className="px-4 py-3">{t("Código / Setor")}</th>
+                    <th className="px-3 py-3">{t("Tipo")}</th>
+                    <th className="px-3 py-3 text-right">{t("Horas/Mês")}</th>
+                    <th className="px-3 py-3 text-right">{t("Direto (R$)")}</th>
+                    <th className="px-3 py-3 text-right">{t("Rateio (R$)")}</th>
+                    <th className="px-3 py-3 text-right">{t("R$/h Real")}</th>
+                    <th className="px-3 py-3 text-right">MS1 ({rkwCenarios.ms1_pct >= 0 ? "+" : ""}{rkwCenarios.ms1_pct}%)</th>
+                    <th className="px-4 py-3 text-right">MS2 ({rkwCenarios.ms2_pct >= 0 ? "+" : ""}{rkwCenarios.ms2_pct}%)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {resultado.centros.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                      <td colSpan={8} className="px-4 py-10 text-center text-sm" style={{ color: "var(--crm-text-subtle)" }}>
                         {t("Nenhum centro de custo cadastrado. Clique em Novo Centro ou importe o modelo base.")}
                       </td>
                     </tr>
@@ -761,16 +775,16 @@ export function RkwWorkspaceView() {
                         <tr
                           key={c.id}
                           onClick={() => raw && setCentroModal({ record: raw, isNew: false })}
-                          className="cursor-pointer border-b last:border-b-0 transition hover:opacity-90"
+                          className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-[var(--crm-surface-muted)]/50"
                           style={{ borderColor: "var(--crm-border)" }}
                         >
-                          <td className="py-2.5 pr-3">
+                          <td className="px-4 py-3">
                             <span className="font-bold">{c.codigo}</span>{" "}
                             <span style={{ color: "var(--crm-text-muted)" }}>• {c.nome}</span>
                           </td>
-                          <td className="px-2 py-2.5">
+                          <td className="px-3 py-3">
                             <span
-                              className="inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
+                              className="inline-block whitespace-nowrap rounded-md px-2.5 py-0.5 text-[11px] font-semibold"
                               style={{
                                 backgroundColor: isAux ? "var(--crm-amber-soft)" : "var(--crm-accent-soft)",
                                 color: isAux ? "var(--crm-amber-fg)" : "var(--crm-accent)",
@@ -779,34 +793,34 @@ export function RkwWorkspaceView() {
                               {isAux ? t("Auxiliar") : t("Produtivo")}
                             </span>
                           </td>
-                          <td className="px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
                             {isAux ? "—" : `${formatNumberBR(c.horasEfetivasMes, 0, 2)} h`}
                           </td>
-                          <td className="px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          <td className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums">
                             {formatNumberBR(c.custoDiretoMensal, 2, 2)}
                           </td>
                           <td
-                            className="px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap"
+                            className="whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums"
                             style={{ color: isAux ? "var(--crm-text-subtle)" : "var(--crm-text)" }}
                           >
                             {formatNumberBR(c.custoIndiretoRateado, 2, 2)}
                           </td>
                           <td
-                            className={`px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                            className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
                               rkwCenarios.cenario_ativo === "real" ? "font-extrabold" : "text-slate-600"
                             }`}
                           >
                             {isAux ? formatBRL(0) : formatBRL(cen.real)}
                           </td>
                           <td
-                            className={`px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap ${
+                            className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
                               rkwCenarios.cenario_ativo === "ms1" ? "font-extrabold text-sky-700" : "text-slate-500"
                             }`}
                           >
                             {isAux ? "—" : formatBRL(cen.ms1)}
                           </td>
                           <td
-                            className={`py-2.5 pl-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                            className={`whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums ${
                               rkwCenarios.cenario_ativo === "ms2" ? "font-extrabold text-emerald-700" : "text-slate-500"
                             }`}
                           >
@@ -822,15 +836,15 @@ export function RkwWorkspaceView() {
           </section>
 
           <section
-            className="rounded-2xl border p-5 shadow-xs"
+            className="rounded-xl border p-4 shadow-xs sm:p-5"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
           >
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-bold">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h2 className="text-base font-bold tracking-tight">
                   {t("Composição Final por Máquina (Base Setor + Depreciação Horária)")}
                 </h2>
-                <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                   {t("Máquinas vindas de")}{" "}
                   <Link href="/app/cadastros-tecnicos?tab=maquinas" className="font-semibold underline" style={{ color: "var(--crm-accent)" }}>
                     {t("Cadastros Técnicos")}
@@ -838,29 +852,29 @@ export function RkwWorkspaceView() {
                   • {t("Clique na máquina para vincular setor ou aplicar override")}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-2">
                 <span
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                   style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}
                 >
-                  <Activity className="h-3 w-3 shrink-0" style={{ color: "var(--crm-accent)" }} />
+                  <Activity className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-accent)" }} />
                   {linkedCount} {t("vinculadas")}
                 </span>
                 <Link
                   href="/app/cadastros-tecnicos?tab=maquinas"
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[10.5px] font-semibold transition hover:opacity-85"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85"
                   style={{ borderColor: "var(--crm-border-strong)", color: "var(--crm-accent)" }}
                 >
                   {t("Cadastros")}
-                  <ArrowUpRight className="h-3 w-3" />
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[180px] flex-1">
+            <div className="mb-4 flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[200px] flex-1">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2"
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
                   style={{ color: "var(--crm-text-subtle)" }}
                 />
                 <input
@@ -868,7 +882,7 @@ export function RkwWorkspaceView() {
                   value={machineSearch}
                   onChange={(e) => setMachineSearch(e.target.value)}
                   placeholder={t("Buscar máquina do cadastro...")}
-                  className="h-8 w-full rounded-lg border pr-2.5 pl-8 text-xs outline-hidden"
+                  className="h-9 w-full rounded-xl border pr-3 pl-9 text-[13px] outline-hidden"
                   style={{
                     backgroundColor: "var(--crm-surface-muted)",
                     borderColor: "var(--crm-border)",
@@ -877,7 +891,7 @@ export function RkwWorkspaceView() {
                 />
               </div>
               <PillNav<"vinculadas" | "todas">
-                size="xs"
+                size="sm"
                 ariaLabel={t("Filtrar máquinas RKW")}
                 value={machineFilterMode}
                 onChange={setMachineFilterMode}
@@ -888,24 +902,28 @@ export function RkwWorkspaceView() {
               />
             </div>
 
-            <div className="max-h-[340px] overflow-x-auto overflow-y-auto">
-              <table className="w-full text-left text-xs">
+            <div className="max-h-[380px] overflow-x-auto overflow-y-auto rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
+              <table className="w-full text-left text-[13px]">
                 <thead>
                   <tr
-                    className="border-b text-[10px] font-bold uppercase tracking-wider"
-                    style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
+                    className="border-b text-[11px] font-semibold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border)",
+                      color: "var(--crm-text-subtle)",
+                    }}
                   >
-                    <th className="py-2 pr-3">{t("Máquina")}</th>
-                    <th className="px-2 py-2">{t("Setor RKW")}</th>
-                    <th className="px-2 py-2 text-right">{t("Base Setor/h")}</th>
-                    <th className="px-2 py-2 text-right">{t("Depreciação/h")}</th>
-                    <th className="py-2 pl-2 text-right">{t("Custo-Hora Efetivo")}</th>
+                    <th className="px-4 py-3">{t("Máquina")}</th>
+                    <th className="px-4 py-3">{t("Setor RKW")}</th>
+                    <th className="px-4 py-3 text-right">{t("Base Setor/h")}</th>
+                    <th className="px-4 py-3 text-right">{t("Depreciação/h")}</th>
+                    <th className="px-4 py-3 text-right">{t("Custo-Hora Efetivo")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {displayedMachineResults.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                      <td colSpan={5} className="px-4 py-10 text-center text-sm" style={{ color: "var(--crm-text-subtle)" }}>
                         {t("Nenhuma máquina encontrada. Clique em Todas para vincular equipamentos do Cadastro Técnico.")}
                       </td>
                     </tr>
@@ -917,15 +935,15 @@ export function RkwWorkspaceView() {
                         <tr
                           key={m.id}
                           onClick={() => raw && setMaquinaModal(raw)}
-                          className="cursor-pointer border-b last:border-b-0 transition hover:opacity-90"
+                          className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-[var(--crm-surface-muted)]/50"
                           style={{ borderColor: "var(--crm-border)" }}
                         >
-                          <td className="py-2.5 pr-3">
+                          <td className="px-4 py-3">
                             <div className="flex items-center gap-2 font-semibold">
                               <span>{m.nome}</span>
                               {m.usandoOverrideManual && (
                                 <span
-                                  className="rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold"
+                                  className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
                                   style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
                                 >
                                   Override
@@ -933,29 +951,29 @@ export function RkwWorkspaceView() {
                               )}
                             </div>
                           </td>
-                          <td className="px-2 py-2.5 whitespace-nowrap">
+                          <td className="whitespace-nowrap px-4 py-3">
                             {cc ? (
                               <span
-                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-2 py-0.5 text-[10.5px] font-medium"
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold"
                                 style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}
                               >
                                 <Layers className="h-3 w-3 shrink-0" />
                                 {cc.codigo}
                               </span>
                             ) : (
-                              <span className="whitespace-nowrap text-[11px]" style={{ color: "var(--crm-amber-fg)" }}>
+                              <span className="whitespace-nowrap text-xs font-medium" style={{ color: "var(--crm-amber-fg)" }}>
                                 {t("Sem vínculo")}
                               </span>
                             )}
                           </td>
-                          <td className="px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
                             {formatBRL(m.custoHoraSetorBase)}
                           </td>
-                          <td className="px-2 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                          <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
                             {formatBRL(m.depreciacaoHora)}
                           </td>
                           <td
-                            className="py-2.5 pl-2 text-right font-mono font-extrabold tabular-nums whitespace-nowrap"
+                            className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold tabular-nums"
                             style={{ color: m.usandoOverrideManual ? "var(--crm-amber-fg)" : "var(--crm-accent)" }}
                           >
                             {formatBRL(m.custoHoraRkwEfetivo)}/h
@@ -971,13 +989,13 @@ export function RkwWorkspaceView() {
         </div>
 
         <section
-          className="flex flex-col rounded-2xl border p-5 shadow-xs xl:col-span-5"
+          className="flex flex-col rounded-xl border p-4 shadow-xs sm:p-5 xl:col-span-5"
           style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
         >
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold">{t("Despesas Mensais (Integrado)")}</h2>
-              <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="text-base font-bold tracking-tight">{t("Despesas Mensais (Integrado)")}</h2>
+              <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                 {t("Lançamentos por natureza e critério de rateio • Clique para editar")}
               </p>
             </div>
@@ -998,22 +1016,22 @@ export function RkwWorkspaceView() {
                   },
                 })
               }
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-85"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface-muted)",
                 color: "var(--crm-text)",
               }}
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
               {t("Despesa")}
             </button>
           </div>
 
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[160px] flex-1">
+          <div className="mb-4 flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[180px] flex-1">
               <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2"
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
                 style={{ color: "var(--crm-text-subtle)" }}
               />
               <input
@@ -1021,7 +1039,7 @@ export function RkwWorkspaceView() {
                 value={expenseSearch}
                 onChange={(e) => setExpenseSearch(e.target.value)}
                 placeholder={t("Filtrar despesa ou natureza...")}
-                className="h-8 w-full rounded-lg border pr-2.5 pl-8 text-xs outline-hidden"
+                className="h-9 w-full rounded-xl border pr-3 pl-9 text-[13px] outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border)",
@@ -1030,13 +1048,13 @@ export function RkwWorkspaceView() {
               />
             </div>
 
-            <div className="flex items-center gap-1">
-              <Sliders className="h-3.5 w-3.5" style={{ color: "var(--crm-text-subtle)" }} />
+            <div className="flex items-center gap-1.5">
+              <Sliders className="h-4 w-4" style={{ color: "var(--crm-text-subtle)" }} />
               <select
                 value={expenseFilterCentro}
                 onChange={(e) => setExpenseFilterCentro(e.target.value)}
                 aria-label={t("Filtrar por centro de custo")}
-                className="h-8 rounded-lg border px-2 text-xs outline-hidden"
+                className="h-9 rounded-xl border px-3 text-xs font-medium outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border)",
@@ -1056,22 +1074,26 @@ export function RkwWorkspaceView() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="flex-1 overflow-x-auto rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
+            <table className="w-full text-left text-[13px]">
               <thead>
                 <tr
-                  className="border-b text-[10px] font-bold uppercase tracking-wider"
-                  style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
+                  className="border-b text-[11px] font-semibold uppercase tracking-wider"
+                  style={{
+                    backgroundColor: "var(--crm-surface-muted)",
+                    borderColor: "var(--crm-border)",
+                    color: "var(--crm-text-subtle)",
+                  }}
                 >
-                  <th className="py-2 pr-2">{t("Natureza / Descrição")}</th>
-                  <th className="px-2 py-2">{t("Rateio")}</th>
-                  <th className="py-2 pl-2 text-right">{t("Valor/Mês")}</th>
+                  <th className="px-4 py-3">{t("Natureza / Descrição")}</th>
+                  <th className="px-3 py-3">{t("Rateio")}</th>
+                  <th className="px-4 py-3 text-right">{t("Valor/Mês")}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredDespesas.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="py-10 text-center text-xs" style={{ color: "var(--crm-text-subtle)" }}>
+                    <td colSpan={3} className="px-4 py-10 text-center text-sm" style={{ color: "var(--crm-text-subtle)" }}>
                       {t("Nenhuma despesa encontrada neste filtro.")}
                     </td>
                   </tr>
@@ -1086,19 +1108,19 @@ export function RkwWorkspaceView() {
                       <tr
                         key={d.id}
                         onClick={() => setDespesaModal({ record: d, isNew: false })}
-                        className="cursor-pointer border-b last:border-b-0 transition hover:opacity-90"
+                        className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-[var(--crm-surface-muted)]/50"
                         style={{ borderColor: "var(--crm-border)" }}
                       >
-                        <td className="py-2.5 pr-2">
-                          <div className="font-bold leading-snug">{t(d.categoria)}</div>
-                          <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold leading-snug">{t(d.categoria)}</div>
+                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                             {d.descricao}
                           </div>
                         </td>
-                        <td className="px-2 py-2.5 whitespace-nowrap text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs" style={{ color: "var(--crm-text-muted)" }}>
                           {criterioStr}
                         </td>
-                        <td className="py-2.5 pl-2 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold tabular-nums">
                           {formatBRL(d.valor_mensal)}
                         </td>
                       </tr>
@@ -1110,7 +1132,7 @@ export function RkwWorkspaceView() {
           </div>
 
           <div
-            className="mt-3 flex items-center justify-between border-t pt-3 text-xs"
+            className="mt-4 flex items-center justify-between border-t pt-3.5 text-[13px]"
             style={{ borderColor: "var(--crm-border)" }}
           >
             <span style={{ color: "var(--crm-text-subtle)" }}>
@@ -1125,15 +1147,15 @@ export function RkwWorkspaceView() {
 
       {/* Formação de Preço & Margem Financeira Padrão */}
       <section
-        className="rounded-2xl border p-5 shadow-xs"
+        className="rounded-xl border p-4 shadow-xs sm:p-5"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <Percent className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--crm-accent)" }} />
-            <div>
-              <h2 className="text-sm font-bold">{t("Formação de Preço, Margem & Taxas Financeiras")}</h2>
-              <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+            <Percent className="mt-1 h-4 w-4 shrink-0" style={{ color: "var(--crm-accent)" }} />
+            <div className="space-y-0.5">
+              <h2 className="text-base font-bold tracking-tight">{t("Formação de Preço, Margem & Taxas Financeiras")}</h2>
+              <p className="text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                 {t("Percentuais padrão aplicados nos orçamentos pelo Mark-up Divisor.")}
               </p>
             </div>
@@ -1142,15 +1164,15 @@ export function RkwWorkspaceView() {
             type="button"
             disabled={savingFin}
             onClick={() => void handleSaveConfigFinanceira()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-xs transition hover:opacity-90 disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition hover:brightness-95 disabled:opacity-60 sm:text-sm"
             style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
           >
-            <Save className="h-3.5 w-3.5" />
+            <Save className="h-4 w-4" />
             {savingFin ? t("Salvando...") : t("Salvar Configuração Financeira")}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-9">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9">
           <NumericField
             label={t("Hora-Homem Padrão (R$/h)")}
             value={configFin.custo_hora_homem_padrao}
@@ -1216,13 +1238,13 @@ export function RkwWorkspaceView() {
         </div>
 
         {/* Tabela de Condições de Pagamento (PAGTO -> FIN %) */}
-        <div className="mt-5 border-t border-slate-200 pt-4">
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">
+        <div className="mt-6 border-t pt-5" style={{ borderColor: "var(--crm-border)" }}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-bold" style={{ color: "var(--crm-text)" }}>
                 {t("Condições de Pagamento (PAGTO → FIN %)")}
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
                 {t(
                   "Ao selecionar uma condição em PAGTO na tela de orçamento, a taxa FIN % cadastrada abaixo é preenchida automaticamente.",
                 )}
@@ -1246,29 +1268,41 @@ export function RkwWorkspaceView() {
                   ],
                 })
               }
-              className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition hover:opacity-90 sm:text-sm"
+              style={{
+                borderColor: "var(--crm-accent)",
+                backgroundColor: "var(--crm-accent-soft)",
+                color: "var(--crm-accent)",
+              }}
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
               {t("Adicionar Condição")}
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded border border-slate-200">
-            <table className="w-full border-collapse text-xs">
+          <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
+            <table className="w-full border-collapse text-[13px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
-                  <th className="px-2 py-1.5 text-left">Nome (exibido em PAGTO)</th>
-                  <th className="w-36 px-2 py-1.5 text-left">Forma</th>
-                  <th className="w-24 px-2 py-1.5 text-center">Parcelas</th>
-                  <th className="w-28 px-2 py-1.5 text-right">Taxa FIN %</th>
-                  <th className="w-20 px-2 py-1.5 text-center">Padrão</th>
-                  <th className="w-9 px-1 py-1.5"></th>
+                <tr
+                  className="border-b text-[11px] font-semibold uppercase tracking-wider"
+                  style={{
+                    backgroundColor: "var(--crm-surface-muted)",
+                    borderColor: "var(--crm-border)",
+                    color: "var(--crm-text-subtle)",
+                  }}
+                >
+                  <th className="px-4 py-3 text-left">Nome (exibido em PAGTO)</th>
+                  <th className="w-40 px-3 py-3 text-left">Forma</th>
+                  <th className="w-28 px-3 py-3 text-center">Parcelas</th>
+                  <th className="w-32 px-3 py-3 text-right">Taxa FIN %</th>
+                  <th className="w-24 px-3 py-3 text-center">Padrão</th>
+                  <th className="w-12 px-3 py-3"></th>
                 </tr>
               </thead>
               <tbody>
                 {configFin.condicoes_pagamento_json.map((cond, idx) => (
-                  <tr key={`${cond.id}-${idx}`} className="border-b border-slate-100">
-                    <td className="px-1.5 py-1">
+                  <tr key={`${cond.id}-${idx}`} className="border-b last:border-b-0" style={{ borderColor: "var(--crm-border)" }}>
+                    <td className="px-3 py-2">
                       <input
                         type="text"
                         value={cond.nome}
@@ -1277,10 +1311,14 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, nome: e.target.value };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                        className="h-9 w-full rounded-lg border px-2.5 text-[13px] font-medium outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface)",
+                          borderColor: "var(--crm-border-strong)",
+                        }}
                       />
                     </td>
-                    <td className="px-1.5 py-1">
+                    <td className="px-3 py-2">
                       <select
                         value={cond.forma_pagamento}
                         onChange={(e) => {
@@ -1288,7 +1326,11 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, forma_pagamento: e.target.value };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-xs outline-none focus:border-sky-700"
+                        className="h-9 w-full rounded-lg border px-2 text-[13px] outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface)",
+                          borderColor: "var(--crm-border-strong)",
+                        }}
                       >
                         <option value="Pix">PIX</option>
                         <option value="Dinheiro">Dinheiro</option>
@@ -1298,7 +1340,7 @@ export function RkwWorkspaceView() {
                         <option value="Faturado">Faturado</option>
                       </select>
                     </td>
-                    <td className="px-1.5 py-1">
+                    <td className="px-3 py-2">
                       <input
                         type="number"
                         min={1}
@@ -1309,10 +1351,14 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, parcelas: Math.max(1, parseInt(e.target.value, 10) || 1) };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-center font-mono text-xs outline-none focus:border-sky-700"
+                        className="h-9 w-full rounded-lg border px-2 text-center font-mono text-[13px] outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface)",
+                          borderColor: "var(--crm-border-strong)",
+                        }}
                       />
                     </td>
-                    <td className="px-1.5 py-1">
+                    <td className="px-3 py-2">
                       <input
                         type="number"
                         step="0.01"
@@ -1325,10 +1371,14 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, taxa_fin_pct: Number.isFinite(v) && v >= 0 ? v : 0 };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
+                        className="h-9 w-full rounded-lg border px-2.5 text-right font-mono text-[13px] font-semibold outline-none"
+                        style={{
+                          backgroundColor: "var(--crm-surface)",
+                          borderColor: "var(--crm-border-strong)",
+                        }}
                       />
                     </td>
-                    <td className="px-1.5 py-1 text-center">
+                    <td className="px-3 py-2 text-center">
                       <input
                         type="radio"
                         name="condicao-pagto-padrao"
@@ -1340,9 +1390,10 @@ export function RkwWorkspaceView() {
                           }));
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
+                        className="accent-[var(--crm-accent)]"
                       />
                     </td>
-                    <td className="px-1 py-1 text-center">
+                    <td className="px-3 py-2 text-center">
                       <button
                         type="button"
                         onClick={() =>
@@ -1353,7 +1404,9 @@ export function RkwWorkspaceView() {
                             ),
                           })
                         }
-                        className="text-sm font-bold text-slate-400 hover:text-red-600"
+                        aria-label={t("Remover condição")}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-base font-bold transition hover:text-red-600"
+                        style={{ color: "var(--crm-text-subtle)" }}
                       >
                         ×
                       </button>
