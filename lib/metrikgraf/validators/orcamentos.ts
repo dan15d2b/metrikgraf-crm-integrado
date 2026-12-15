@@ -162,6 +162,8 @@ export const OrcamentoPlanoDraftSchema = z.object({
   montagemTexto: z.string().trim().max(20).nullable().optional(),
   /** Número de modelos (NM no GE4 — ex.: 5 modelos diferentes de cartão). */
   numeroModelos: z.number().int().min(1).max(500).optional(),
+  /** Custo manual de impressão quando a máquina selecionada for "Impressão de Terceiros". */
+  custoImpressaoTerceiros: z.number().finite().min(0).nullable().optional(),
   /** Abertura / sangria específica do plano (AB mm) e linhas/refile (LI/RE mm). */
   linhasRefileMm: z.number().finite().min(0).max(50).optional(),
   aberturaSangriaMm: z.number().finite().min(0).max(50).optional(),

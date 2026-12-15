@@ -53,8 +53,10 @@ import {
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   avaliarElegibilidadeCv,
+  isImpressaoTerceiros,
   isSemImpressao,
   isTipoTerceirizacao,
+  MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
@@ -757,6 +759,17 @@ export function OrcamentoEditorView({
         maquinaNome: null,
         densidadeModoId: null,
         custoHoraRkwOverride: null,
+        custoImpressaoTerceiros: null,
+      }));
+      return;
+    }
+    if (isImpressaoTerceiros(machineCodeOrId)) {
+      updatePlano(safePlanoIdx, (pl) => ({
+        ...pl,
+        maquinaCodigo: MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+        maquinaNome: "Impressão de Terceiros",
+        densidadeModoId: null,
+        custoHoraRkwOverride: null,
       }));
       return;
     }
@@ -771,6 +784,7 @@ export function OrcamentoEditorView({
       maquinaNome: maq?.nome ?? pl.maquinaNome,
       densidadeModoId: defaultMode?.id ?? null,
       custoHoraRkwOverride: null,
+      custoImpressaoTerceiros: null,
     }));
   };
 
@@ -1160,23 +1174,47 @@ export function OrcamentoEditorView({
   const empresaLabel = empresaNome?.trim() || "Gráfica";
 
   return (
-    <div className="-m-4 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#edf2f7] text-[13px] leading-[1.35] text-slate-900 sm:-m-6">
+    <div
+      className="flex min-h-[calc(100dvh-5rem)] flex-col rounded-xl border text-[14px] leading-[1.4] shadow-xs"
+      style={{
+        backgroundColor: "var(--crm-bg)",
+        borderColor: "var(--crm-border)",
+        color: "var(--crm-text)",
+      }}
+    >
       {/* BARRA SUPERIOR FIXA */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-950 bg-slate-900 px-4 py-2 text-white shadow-xs">
+      <header
+        className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b px-4 py-2.5 shadow-xs"
+        style={{
+          backgroundColor: "var(--crm-surface)",
+          borderColor: "var(--crm-border)",
+          color: "var(--crm-text)",
+        }}
+      >
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Orçamentos
           </button>
-          <span className="text-sm font-semibold tracking-tight text-white">
+          <span className="text-[15px] font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
             {empresaLabel} — Orçamento
           </span>
           <span
-            className="rounded-lg border border-amber-500/40 bg-slate-800 px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-amber-300"
+            className="rounded-lg border px-2.5 py-0.5 text-xs font-bold tabular-nums"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface-muted)",
+              color: "var(--crm-accent)",
+            }}
             title="Número do Orçamento e Item ativo"
           >
             {draft.codigoExibicao}/{String(safeItemIdx + 1).padStart(2, "0")}
@@ -1184,7 +1222,12 @@ export function OrcamentoEditorView({
           <select
             value={draft.status}
             onChange={(e) => onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })}
-            className="h-8 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-100 outline-none focus:border-sky-400"
+            className="h-8 rounded-lg border px-2.5 text-xs font-semibold outline-none"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
           >
             <option value="rascunho">Rascunho</option>
             <option value="enviado">Enviado</option>
@@ -1198,7 +1241,12 @@ export function OrcamentoEditorView({
           <button
             type="button"
             onClick={onOpenPdf}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-100 transition-[background-color,border-color] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
           >
             <Eye className="h-3.5 w-3.5" />
             PDF
@@ -1208,7 +1256,7 @@ export function OrcamentoEditorView({
               type="button"
               disabled={sendingWhatsApp}
               onClick={onSendWhatsApp}
-              className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-800/80 px-2 text-xs font-medium text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
@@ -1218,7 +1266,12 @@ export function OrcamentoEditorView({
             type="button"
             disabled={generatingProposal}
             onClick={onGenerateProposal}
-            className="inline-flex h-7 items-center gap-1 rounded border border-sky-700 bg-sky-800 px-2 text-xs font-medium text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-sky-700 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
           >
             <FileCheck2 className="h-3.5 w-3.5" />
             {generatingProposal ? "Gerando..." : "Proposta"}
@@ -1233,7 +1286,12 @@ export function OrcamentoEditorView({
                   ? "Abrir Ordem de Serviço na Produção"
                   : "Salvar e gerar Ordem de Serviço (O.S.) na Produção"
               }
-              className="inline-flex h-7 items-center gap-1 rounded border border-indigo-500 bg-indigo-600 px-2.5 text-xs font-semibold text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85 disabled:opacity-50"
+              style={{
+                borderColor: "var(--crm-accent)",
+                backgroundColor: "var(--crm-accent-soft)",
+                color: "var(--crm-accent)",
+              }}
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
               {generatingOs
@@ -1247,7 +1305,12 @@ export function OrcamentoEditorView({
             type="button"
             disabled={saving}
             onClick={() => onSave(true)}
-            className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs font-medium text-slate-200 transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-slate-700 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
             title="Salvar como nova revisão"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -1257,7 +1320,11 @@ export function OrcamentoEditorView({
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="inline-flex h-7 items-center gap-1 rounded bg-[#e85d22] px-2.5 text-xs font-semibold text-white transition-[background-color,opacity] duration-[140ms] ease-[var(--ease-out)] hover:bg-orange-600 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold shadow-2xs transition hover:brightness-95 disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--crm-accent)",
+              color: "var(--crm-accent-fg)",
+            }}
           >
             <Save className="h-3.5 w-3.5" />
             {saving ? "Salvando..." : "Salvar"}
@@ -1265,16 +1332,16 @@ export function OrcamentoEditorView({
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1680px] flex-col gap-1.5 p-2">
-        {/* CABEÇALHO GE4 EM 2 LINHAS (1:1 com Print #1) */}
-        <section className="rounded border border-slate-300 bg-[#f4f7fb] p-1.5 shadow-2xs">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2.5 p-3">
+        {/* CABEÇALHO DE DADOS DO CLIENTE */}
+        <section className="rounded-lg border border-slate-300 bg-white p-3 shadow-2xs">
           {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
-            <div className="relative flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
+            <div className="relative flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">
                 Cliente {draft.cliente.cpfCnpj ? `(${draft.cliente.cpfCnpj})` : ""}
               </label>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-1">
                 <input
                   type="text"
                   value={draft.cliente.nomeRazao}
@@ -1288,16 +1355,16 @@ export function OrcamentoEditorView({
                     setClientDropdownOpen(true);
                   }}
                   placeholder="Nome, Razão Social ou CNPJ..."
-                  className="h-6 min-w-0 flex-1 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-900 outline-none focus:border-sky-500"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-semibold text-slate-900 outline-none focus:border-slate-600"
                 />
                 <button
                   type="button"
                   disabled={lookingUpCnpj}
                   onClick={handleLookupCnpj}
                   title="Buscar dados por CNPJ"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-slate-300 bg-white text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 >
-                  <Search className="h-3 w-3" />
+                  <Search className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
@@ -1310,9 +1377,9 @@ export function OrcamentoEditorView({
                     }
                   }}
                   title="Cadastrar novo cliente"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-slate-300 bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 >
-                  <UserPlus className="h-3 w-3" />
+                  <UserPlus className="h-3.5 w-3.5" />
                 </button>
               </div>
               {clientDropdownOpen && (
@@ -1731,119 +1798,18 @@ export function OrcamentoEditorView({
             </div>
           </div>
 
-          {/* FAIXA DE PREÇO EM DESTAQUE NO TOPO */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/90 via-white to-sky-50/80 px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wide text-indigo-900">
-                    {draft.itens.length > 1
-                      ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
-                      : "Preço de Venda"}
-                  </span>
-                  {activeItemHasManualOverride && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextItens = draft.itens.map((it, idx) =>
-                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                        );
-                        onChangeDraft({
-                          ...draft,
-                          totalManualOverride: null,
-                          itens: nextItens,
-                        });
-                      }}
-                      className="text-[11px] font-semibold text-sky-700 underline"
-                      title="Voltar para preço calculado automaticamente"
-                    >
-                      Auto
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-bold text-slate-500">R$</span>
-                  <SafeTextInput
-                    value={formatNumberBR(activeItemValorVenda, 2)}
-                    align="right"
-                    title="Preço de venda do item (editável)"
-                    className={`h-10 w-36 rounded-lg border px-2.5 font-mono text-xl font-extrabold tabular-nums outline-none focus:border-sky-600 focus:bg-amber-50 ${
-                      activeItemHasManualOverride
-                        ? "border-amber-500 bg-amber-50 text-amber-950"
-                        : "border-indigo-300 bg-white text-indigo-950"
-                    }`}
-                    onCommit={commitPrecoVenda}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Preço Unitário
-                </span>
-                <div className="flex items-center gap-1">
-                  <span className="text-xs font-semibold text-slate-500">R$</span>
-                  <SafeTextInput
-                    value={formatNumberBR(precoUnitarioAtual, 3, 3)}
-                    align="right"
-                    title="Preço unitário do item (editável)"
-                    className="h-10 w-28 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-base font-bold tabular-nums text-slate-900 outline-none focus:border-sky-600 focus:bg-amber-50"
-                    onCommit={commitPrecoUnitario}
-                  />
-                </div>
-              </div>
-
-              {podeVerCustos && (
-                <div className="flex flex-col gap-0.5 border-l border-slate-200 pl-4">
-                  <span className="text-xs font-semibold text-slate-500">Custo do Item</span>
-                  <span className="font-mono text-base font-bold tabular-nums text-slate-800">
-                    R$ {formatNumberBR(activeItemCustoTotal, 2)}
-                  </span>
-                </div>
-              )}
-
-              {(activeItemCalc?.lombadaMm ?? 0) > 0 && (
-                <div className="flex flex-col gap-0.5 border-l border-slate-200 pl-4">
-                  <span className="text-xs font-semibold text-slate-500">Lombada Estimada</span>
-                  <span className="font-mono text-sm font-bold text-indigo-900">
-                    {formatNumberBR(activeItemCalc?.lombadaMm ?? 0, 1)} mm
-                    {activeItemCalc?.wireoBitolaSugerida
-                      ? ` • Wire-o ${activeItemCalc.wireoBitolaSugerida}`
-                      : ""}
-                  </span>
-                </div>
-              )}
+          {/* Ações rápidas compactas (Lombada + Multi-Qtds + Exibir total) sem atrapalhar a quantidade */}
+          {(activeItemCalc?.lombadaMm ?? 0) > 0 && (
+            <div className="mt-2 flex items-center gap-2 text-xs text-slate-700">
+              <span className="font-semibold text-slate-600">Lombada Estimada:</span>
+              <span className="font-bold text-slate-900">
+                {formatNumberBR(activeItemCalc?.lombadaMm ?? 0, 1)} mm
+                {activeItemCalc?.wireoBitolaSugerida
+                  ? ` • Wire-o ${activeItemCalc.wireoBitolaSugerida}`
+                  : ""}
+              </span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!activeItem.ehTerceirizado && (
-                <button
-                  type="button"
-                  onClick={() => onOpenMultiQtd(safeItemIdx)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 text-xs font-bold text-indigo-800 shadow-2xs transition hover:bg-indigo-600 hover:text-white"
-                  title="Simular preços para múltiplas quantidades deste item"
-                >
-                  <Calculator className="h-4 w-4" />
-                  Simular Multi-Qtds
-                </button>
-              )}
-
-              <label
-                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 select-none"
-                title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
-              >
-                <input
-                  type="checkbox"
-                  checked={draft.exibirValorTotalProposta !== false}
-                  onChange={(e) =>
-                    onChangeDraft({ ...draft, exibirValorTotalProposta: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-indigo-600"
-                />
-                Exibir total na proposta
-              </label>
-            </div>
-          </div>
+          )}
 
           {pendenciasAcab.length > 0 && !activeItem.ehTerceirizado && (
             <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
@@ -1946,37 +1912,37 @@ export function OrcamentoEditorView({
           <div className="flex flex-col gap-2">
             {/* A) GRADE DE PLANOS */}
             <div className="overflow-x-auto rounded border border-slate-300 bg-white shadow-2xs">
-              <table className="w-full border-collapse text-[12px]">
+              <table className="w-full min-w-[680px] border-collapse text-[13px]">
                 <thead>
-                  <tr className="border-b border-slate-300 bg-[#dce6f2] text-[11.5px] font-semibold text-slate-800">
-                    <th className="w-7 border-r border-slate-300 px-1 py-1 text-center">#</th>
-                    <th className="w-24 border-r border-slate-300 px-1.5 py-1 text-left">
+                  <tr className="border-b border-slate-300 bg-slate-100 text-xs font-semibold text-slate-800">
+                    <th className="w-8 border-r border-slate-300 px-1 py-1.5 text-center">#</th>
+                    <th className="w-28 border-r border-slate-300 px-2 py-1.5 text-left">
                       Plano
                     </th>
-                    <th className="w-[84px] border-r border-slate-300 px-1.5 py-1 text-left">
+                    <th className="w-[92px] border-r border-slate-300 px-1.5 py-1.5 text-center">
                       Formato (cm)
                     </th>
-                    <th className="w-16 border-r border-slate-300 px-1 py-1 text-center">
-                      Montagem
+                    <th className="w-16 border-r border-slate-300 px-1 py-1.5 text-center">
+                      Mont.
                     </th>
-                    <th className="w-12 border-r border-slate-300 px-1 py-1 text-center">
+                    <th className="w-14 border-r border-slate-300 px-1 py-1.5 text-center">
                       {activeTipo?.exige_vias || activeMotor === "blocos" ? "Vias" : "Págs"}
                     </th>
-                    <th className="w-14 border-r border-slate-300 px-1 py-1 text-center">Cores</th>
-                    <th className="border-r border-slate-300 px-1.5 py-1 text-left">
+                    <th className="w-[82px] border-r border-slate-300 px-1 py-1.5 text-center">Cores</th>
+                    <th className="min-w-[150px] border-r border-slate-300 px-2 py-1.5 text-left">
                       Material (Substrato)
                     </th>
-                    <th className="w-36 border-r border-slate-300 px-1.5 py-1 text-left">
+                    <th className="w-40 border-r border-slate-300 px-2 py-1.5 text-left">
                       Gram. / Esp.
                     </th>
-                    <th className="w-7 px-0.5 py-1 text-center">
+                    <th className="w-8 px-1 py-1.5 text-center">
                       <button
                         type="button"
                         onClick={handleAddPlano}
                         title="Adicionar novo plano (ex.: Capa, Miolo...)"
-                        className="inline-flex h-4 w-4 items-center justify-center rounded bg-sky-700 text-white hover:bg-sky-800"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] hover:brightness-95"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-3.5 w-3.5" />
                       </button>
                     </th>
                   </tr>
@@ -2023,7 +1989,7 @@ export function OrcamentoEditorView({
                         onClick={() => setActivePlanoIdx(pIdx)}
                         className={isSel ? "bg-sky-50/70" : "bg-white hover:bg-slate-50"}
                       >
-                        <td className="border-r border-slate-200 px-1 py-0.5 text-center font-mono text-[11px] font-semibold text-slate-600">
+                        <td className="border-r border-slate-200 px-1 py-1 text-center font-mono text-xs font-semibold text-slate-700">
                           {String(pIdx + 1).padStart(2, "0")}
                         </td>
                         <td className="border-r border-slate-200 p-0">
@@ -2033,7 +1999,7 @@ export function OrcamentoEditorView({
                             onChange={(e) =>
                               updatePlano(pIdx, (p) => ({ ...p, nome: e.target.value }))
                             }
-                            className="h-7 w-full bg-transparent px-1.5 text-[12px] outline-none focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-slate-900 outline-none focus:bg-amber-50"
                           />
                         </td>
                         <td className="border-r border-slate-200 p-0">
@@ -2042,7 +2008,7 @@ export function OrcamentoEditorView({
                             placeholder="LxA"
                             align="center"
                             title="Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
-                            className="h-7 w-full bg-transparent px-1 font-mono text-[12px] font-semibold outline-none placeholder:text-slate-400 focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-none placeholder:text-slate-400 focus:bg-amber-50"
                             onCommit={(raw) => handleChangePlanoDim(pIdx, raw)}
                           />
                         </td>
@@ -2052,7 +2018,7 @@ export function OrcamentoEditorView({
                             align="center"
                             placeholder={String(pCalc?.pecasPorFolha ?? "")}
                             title="Montagem (ex.: 9TR, 18 ou vazio para automático)"
-                            className="h-6 w-full bg-transparent px-1 font-mono text-[11px] font-semibold text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50"
                             onCommit={(raw) => handleChangePlanoMont(pIdx, raw)}
                           />
                         </td>
@@ -2060,7 +2026,7 @@ export function OrcamentoEditorView({
                           <SafeTextInput
                             value={String(pl.paginasOuVias || 1)}
                             align="center"
-                            className="h-6 w-full bg-transparent px-0.5 font-mono text-[11px] outline-none focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-none focus:bg-amber-50"
                             onCommit={(raw) => {
                               const n = parseInt(raw, 10);
                               if (Number.isFinite(n) && n >= 1 && n <= 2000) {
@@ -2079,7 +2045,7 @@ export function OrcamentoEditorView({
                             onChange={(e) =>
                               updatePlano(pIdx, (p) => ({ ...p, cores: e.target.value }))
                             }
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[11.5px] font-semibold outline-none focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-slate-900 outline-none focus:bg-amber-50"
                           >
                             <option value="4x4">4×4</option>
                             <option value="4x0">4×0</option>
@@ -2099,7 +2065,7 @@ export function OrcamentoEditorView({
                             hideIcon
                             minMenuWidth={310}
                             ariaLabel="Material (Substrato)"
-                            triggerClassName="flex h-7 w-full items-center justify-between gap-1 bg-transparent px-1.5 text-left text-[12px] font-medium text-slate-900 outline-none hover:bg-amber-50/70 focus:bg-amber-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-slate-900 outline-none hover:bg-amber-50/70 focus:bg-amber-50"
                             triggerStyle={{}}
                           />
                         </td>
@@ -2396,15 +2362,129 @@ export function OrcamentoEditorView({
           </div>
         )}
 
+        {/* FAIXA DE PREÇO & RESUMO NO RODAPÉ */}
+        <div
+          className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+          style={{
+            borderColor: "var(--crm-border-strong)",
+            backgroundColor: "var(--crm-surface-muted)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                  {draft.itens.length > 1
+                    ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
+                    : "Preço de Venda"}
+                </span>
+                {activeItemHasManualOverride && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextItens = draft.itens.map((it, idx) =>
+                        idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                      );
+                      onChangeDraft({
+                        ...draft,
+                        totalManualOverride: null,
+                        itens: nextItens,
+                      });
+                    }}
+                    className="text-[11px] font-semibold underline"
+                    style={{ color: "var(--crm-accent)" }}
+                    title="Voltar para preço calculado automaticamente"
+                  >
+                    Auto
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-bold text-slate-600">R$</span>
+                <SafeTextInput
+                  value={formatNumberBR(activeItemValorVenda, 2)}
+                  align="right"
+                  title="Preço de venda do item (editável)"
+                  className={`h-9 w-36 rounded-lg border px-2.5 text-lg font-extrabold tabular-nums outline-none focus:border-slate-700 focus:bg-amber-50 ${
+                    activeItemHasManualOverride
+                      ? "border-amber-500 bg-amber-50 text-amber-950"
+                      : "border-slate-300 bg-white text-slate-950"
+                  }`}
+                  onCommit={commitPrecoVenda}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Preço Unitário
+              </span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-semibold text-slate-600">R$</span>
+                <SafeTextInput
+                  value={formatNumberBR(precoUnitarioAtual, 3, 3)}
+                  align="right"
+                  title="Preço unitário do item (editável)"
+                  className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-[15px] font-bold tabular-nums text-slate-900 outline-none focus:border-slate-700 focus:bg-amber-50"
+                  onCommit={commitPrecoUnitario}
+                />
+              </div>
+            </div>
+
+            {podeVerCustos && (
+              <div className="flex flex-col gap-0.5 border-l border-slate-300 pl-4">
+                <span className="text-xs font-semibold text-slate-600">Custo do Item</span>
+                <span className="text-[15px] font-bold tabular-nums text-slate-900">
+                  R$ {formatNumberBR(activeItemCustoTotal, 2)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!activeItem.ehTerceirizado && (
+              <button
+                type="button"
+                onClick={() => onOpenMultiQtd(safeItemIdx)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+                style={{
+                  borderColor: "var(--crm-border-strong)",
+                  backgroundColor: "var(--crm-surface)",
+                  color: "var(--crm-text)",
+                }}
+                title="Simular preços para múltiplas quantidades deste item"
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                Simular Multi-Qtds
+              </button>
+            )}
+
+            <label
+              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 select-none"
+              title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
+            >
+              <input
+                type="checkbox"
+                checked={draft.exibirValorTotalProposta !== false}
+                onChange={(e) =>
+                  onChangeDraft({ ...draft, exibirValorTotalProposta: e.target.checked })
+                }
+                className="h-4 w-4 accent-[var(--crm-accent)]"
+              />
+              Exibir total na proposta
+            </label>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-end justify-between gap-3">
           {/* Esquerda: Parâmetros financeiros essenciais */}
           <div className="flex flex-wrap items-end gap-2.5">
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-blue-900">Margem</span>
+              <span className="text-xs font-bold text-slate-800">Margem</span>
               <SafeTextInput
                 value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
                 align="right"
-                className="h-9 w-20 rounded-lg border border-blue-300 bg-blue-50/50 px-2 font-mono text-xs font-bold text-blue-950 outline-none focus:border-sky-500"
+                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 text-[13px] font-bold text-slate-900 outline-none focus:border-slate-700"
                 onCommit={(raw) => {
                   const n = parseLocaleNumber(raw.replace("%", ""));
                   const nextItens = draft.itens.map((it, idx) =>
@@ -2421,11 +2501,11 @@ export function OrcamentoEditorView({
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-slate-700">Marg. Real</span>
+              <span className="text-xs font-bold text-slate-800">Marg. Real</span>
               <SafeTextInput
                 value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
                 align="right"
-                className="h-9 w-22 rounded-lg border border-sky-300 bg-sky-50/70 px-2 font-mono text-xs font-bold text-slate-900 outline-none focus:border-sky-500"
+                className="h-9 w-22 rounded-lg border border-slate-300 bg-slate-50 px-2 text-[13px] font-bold text-slate-900 outline-none focus:border-slate-700"
                 onCommit={commitMargemReal}
               />
             </label>
@@ -2541,10 +2621,10 @@ export function OrcamentoEditorView({
                 <button
                   type="button"
                   onClick={() => handleChangeEntradaModo("sinal_50_50")}
-                  className={`h-7 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "sinal_50_50"
-                      ? "bg-sky-600 text-white shadow-2xs"
-                      : "bg-white text-slate-700 hover:bg-sky-50"
+                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                      : "bg-white text-slate-700 hover:bg-slate-100"
                   }`}
                 >
                   50% Entrada
@@ -2552,10 +2632,10 @@ export function OrcamentoEditorView({
                 <button
                   type="button"
                   onClick={() => handleChangeEntradaModo("a_vista")}
-                  className={`h-7 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "a_vista"
-                      ? "bg-emerald-600 text-white shadow-2xs"
-                      : "bg-white text-slate-700 hover:bg-emerald-50"
+                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                      : "bg-white text-slate-700 hover:bg-slate-100"
                   }`}
                 >
                   100%
@@ -2563,9 +2643,9 @@ export function OrcamentoEditorView({
                 <button
                   type="button"
                   onClick={() => handleChangeEntradaModo("faturado")}
-                  className={`h-7 rounded-md px-2 text-xs font-bold transition-colors ${
+                  className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "faturado"
-                      ? "bg-slate-800 text-white shadow-2xs"
+                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
                       : "bg-white text-slate-600 hover:bg-slate-100"
                   }`}
                   title="Sem entrada (Boleto / Faturado)"
@@ -2590,7 +2670,7 @@ export function OrcamentoEditorView({
                     itens: nextItens,
                   });
                 }}
-                className="h-4 w-4 accent-orange-600"
+                className="h-4 w-4 accent-[var(--crm-accent)]"
               />
               Arredondar
             </label>

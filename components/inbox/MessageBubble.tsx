@@ -492,12 +492,12 @@ export function MessageBubble({
           </div>
         )}
         {remetente && (
-          <p className="mb-0.5 text-[11px] font-medium text-muted-foreground">
+          <p className="mb-0.5 text-xs font-medium text-muted-foreground">
             {rotuloDoRemetente(remetente)}
           </p>
         )}
         {senderLabel && (
-          <div className="mb-0.5 flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold opacity-80">
+          <div className="mb-0.5 flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold opacity-85">
             {message.sent_via === "ai" ? (
               <Robot size={10} weight="duotone" aria-hidden />
             ) : null}
@@ -590,7 +590,7 @@ export function MessageBubble({
             )}
 
             {message.body && !isContact && !localizacao && (
-              <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{corpo}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere text-[15.5px] leading-relaxed">{corpo}</p>
             )}
 
             {botoesDoModelo.length > 0 && (
@@ -616,7 +616,7 @@ export function MessageBubble({
 
         <div
           className={cn(
-            "mt-1 flex items-center justify-end gap-1 text-[10px]",
+            "mt-1 flex items-center justify-end gap-1 text-[11px]",
             // O carimbo acompanha o FUNDO: numa bolha apagada (cinza) o
             // `primary-foreground` do envio sumiria — hora e check invisíveis
             // numa bolha que existe justamente para deixar registro.

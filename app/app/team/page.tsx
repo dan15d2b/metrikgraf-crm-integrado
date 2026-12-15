@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TeamMembersClient } from "./_components/TeamMembersClient";
 import { TeamInvitesClient } from "./_components/TeamInvitesClient";
+import { CreateUserDirectModal } from "./_components/CreateUserDirectModal";
 import { AttendantsClient } from "./_components/AttendantsClient";
 import { SectorsClient } from "./_components/SectorsClient";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
@@ -63,9 +64,12 @@ export default async function TeamPage({
           </p>
         </div>
         {isAdmin ? (
-          <Button asChild className="shrink-0">
-            <Link href="/app/team/invite">{t("Convidar membros")}</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <CreateUserDirectModal />
+            <Button asChild variant="outline" className="shrink-0">
+              <Link href="/app/team/invite">{t("Convidar por link")}</Link>
+            </Button>
+          </div>
         ) : null}
       </header>
 

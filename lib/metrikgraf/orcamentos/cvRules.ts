@@ -92,6 +92,14 @@ export function isTipoTerceirizacao(input: {
   return txt.includes("terceiriz") || txt.includes("terceiro");
 }
 
+export const MAQUINA_IMPRESSAO_TERCEIROS_CODIGO = "__IMPRESSAO_TERCEIROS__";
+
+export function isImpressaoTerceiros(maquinaCodigo?: string | null): boolean {
+  if (!maquinaCodigo) return false;
+  const norm = maquinaCodigo.trim().toUpperCase();
+  return norm === MAQUINA_IMPRESSAO_TERCEIROS_CODIGO || norm === "IMPRESSAO-TERCEIROS";
+}
+
 export function avaliarElegibilidadeCv(input: CvEligibilityInput): CvEligibilityResult {
   const tipoTxt = normalizeText(`${input.tipoNome ?? ""} ${input.tipoCategoria ?? ""} ${input.tipoSigla ?? ""}`);
   const tituloTxt = normalizeText(input.tituloServico);

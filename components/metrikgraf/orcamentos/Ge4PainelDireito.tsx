@@ -107,7 +107,7 @@ function SafeParamInput({
           e.currentTarget.blur();
         }
       }}
-      className="h-5 w-full bg-transparent px-1.5 font-mono text-[11px] text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-sky-500"
+      className="h-6 w-full bg-transparent px-1.5 font-mono text-[12.5px] text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-slate-500"
     />
   );
 }
@@ -596,9 +596,9 @@ export function Ge4PainelDireito({
   const f5Resumo = activeItemCalc?.f5Resumo;
 
   const tabBtnCls = (active: boolean) =>
-    `no-press flex items-center gap-1.5 rounded-t-lg border border-b-0 px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
+    `no-press flex items-center gap-1.5 rounded-t-lg border border-b-0 px-3 py-1.5 text-[13px] font-semibold transition-[background-color,border-color,color] duration-[150ms] ease-[var(--ease-out)] ${
       active
-        ? "border-orange-500 bg-[#e85d22] text-white shadow-2xs"
+        ? "border-[var(--crm-accent)] bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
         : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-white hover:text-slate-950"
     }`;
 
@@ -661,7 +661,7 @@ export function Ge4PainelDireito({
             type="button"
             disabled={saving}
             onClick={() => onSave(false)}
-            className="flex items-center gap-1.5 rounded-t-lg border border-b-0 border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-[background-color,color,opacity] duration-[150ms] ease-[var(--ease-out)] hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-t-lg border border-b-0 border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-50"
             title="Salvar Orçamento"
           >
             <Save className="h-3.5 w-3.5" />
@@ -881,7 +881,7 @@ export function Ge4PainelDireito({
                     <div
                       key={`sug-${item.codigo}`}
                       onClick={() => handleToggleChecklistFinish(item)}
-                      className="grid h-[23px] cursor-pointer grid-cols-[26px_1fr_52px_66px_20px] items-center bg-slate-50/40 px-1.5 text-[11px] text-slate-600 hover:bg-orange-50/70 hover:text-slate-900"
+                      className="grid h-7 cursor-pointer grid-cols-[26px_1fr_56px_70px_22px] items-center bg-slate-50/40 px-1.5 text-[12.5px] text-slate-700 hover:bg-slate-100 hover:text-slate-950"
                       title={`Clique para ativar ${fullLabel}`}
                     >
                       <span className="flex items-center justify-center">
@@ -1194,7 +1194,7 @@ export function Ge4PainelDireito({
                                   metalonEspacamentoModo: opt.id,
                                 }))
                               }
-                              className="h-3.5 w-3.5 accent-orange-600"
+                              className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
                             />
                           </label>
                         );
@@ -1240,7 +1240,7 @@ export function Ge4PainelDireito({
                           type="checkbox"
                           checked={ce.checked}
                           onChange={(e) => ce.onToggle(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-orange-600"
+                          className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
                         />
                       </label>
                     ))
@@ -1560,7 +1560,7 @@ export function Ge4PainelDireito({
                     matriz: { ...it.matriz, ativo: e.target.checked },
                   }))
                 }
-                className="accent-orange-600"
+                className="accent-[var(--crm-accent)]"
               />
               <span>Incluir Faca Especial / Clichê / Matriz</span>
             </label>
@@ -1644,7 +1644,7 @@ export function Ge4PainelDireito({
                     instalacao: { ...it.instalacao, ativo: e.target.checked },
                   }))
                 }
-                className="accent-orange-600"
+                className="accent-[var(--crm-accent)]"
               />
               <span>Instalação em Campo</span>
             </label>

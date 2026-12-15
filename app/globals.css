@@ -44,8 +44,8 @@
 
   /* Text (light) */
   --color-text: #0f172a;
-  --color-text-muted: #475569;
-  --color-text-subtle: #64748b;
+  --color-text-muted: #334155;
+  --color-text-subtle: #475569;
 
   /* Borders (light) */
   --color-border: #e2e8f0;
@@ -653,8 +653,9 @@
 
   /* Tipografia */
   --font-sans:
-    var(--font-atkinson), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    var(--font-atkinson), "Roboto", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --font-mono:
+    var(--font-mono), "Roboto", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 
   /* Espaçamento. Os valores são px LITERAIS (`--space-6` = 24px), não rem — e
      essa diferença é carregada por quem consome: ver o cálculo de altura em
@@ -894,21 +895,23 @@
     color: var(--color-text);
     font-family:
       var(--font-atkinson),
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
+      "Roboto",
       "Segoe UI",
-      Roboto,
+      -apple-system,
+      BlinkMacSystemFont,
       "Helvetica Neue",
       Arial,
       sans-serif;
     font-feature-settings:
       "rlig" 1,
-      "calt" 1,
-      "ss01" 1;
+      "calt" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 
   button,
@@ -938,7 +941,7 @@
   pre,
   samp {
     font-family:
-      var(--font-mono), ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+      ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
       "Courier New", monospace;
     font-variant-numeric: tabular-nums;
   }

@@ -363,7 +363,7 @@ export function ConversationListItem({
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
-                "truncate text-[15px] leading-tight",
+                "truncate text-[15.5px] leading-snug",
                 unread > 0 ? "font-bold text-text" : "font-semibold text-text",
                 c?.is_anonymized && "font-normal italic text-text-muted",
               )}
@@ -390,7 +390,7 @@ export function ConversationListItem({
         <div className="mt-1 flex items-center justify-between gap-2">
           <p
             className={cn(
-              "min-w-0 truncate text-sm leading-normal",
+              "min-w-0 truncate text-[14.5px] leading-normal",
               unread > 0 || isSelected ? "text-text font-medium" : "text-text-muted",
             )}
           >

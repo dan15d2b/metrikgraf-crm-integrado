@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
-  Database,
   FileText,
   Kanban,
   List,
@@ -405,40 +404,37 @@ export function OsWorkspaceView({
 
   return (
     <div className="mx-auto w-full max-w-[1620px] space-y-5">
-      {/* Cabeçalho da Página */}
+      {/* Cabeçalho compacto da Página */}
       <div
-        className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-xs"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
       >
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
+            <h1 className="text-lg font-bold tracking-tight sm:text-xl" style={{ color: "var(--crm-text)" }}>
               {t("Produção & Ordens de Serviço")}
             </h1>
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-              style={{
-                backgroundColor: dbOnline ? "var(--crm-accent-soft)" : "var(--crm-amber-soft)",
-                color: dbOnline ? "var(--crm-accent)" : "var(--crm-amber-fg)",
-              }}
-            >
-              <Database className="h-3.5 w-3.5" />
-              {loading
-                ? t("Sincronizando...")
-                : dbOnline
-                  ? t("Ordens de Serviço Ativas")
-                  : t("Modo Local")}
-            </span>
+            {!dbOnline && (
+              <span
+                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--crm-amber-soft)",
+                  color: "var(--crm-amber-fg)",
+                }}
+              >
+                {t("Modo Local")}
+              </span>
+            )}
           </div>
 
-          <p className="text-sm tabular-nums text-[var(--crm-text-muted)]">
+          <p className="text-[14px] tabular-nums text-[var(--crm-text-muted)]">
             <strong className="font-semibold text-[var(--crm-text)]">{totalCarteiras.ativas}</strong>{" "}
             {t("em produção")} • {t("Caixa:")}{" "}
-            <strong className="font-mono font-semibold" style={{ color: "var(--crm-accent)" }}>
+            <strong className="font-semibold" style={{ color: "var(--crm-accent)" }}>
               {formatBRL(totalCarteiras.recebido)}
             </strong>{" "}
             • {t("A receber:")}{" "}
-            <strong className="font-mono font-semibold" style={{ color: "var(--crm-coral-fg)" }}>
+            <strong className="font-semibold" style={{ color: "var(--crm-coral-fg)" }}>
               {formatBRL(totalCarteiras.receber)}
             </strong>
           </p>
@@ -519,10 +515,10 @@ export function OsWorkspaceView({
       </div>
 
       {/* Workspace Principal: Quadro/Lista à Esquerda + Inspetor Detalhes & Caixa à Direita */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_410px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         {viewMode === "quadro" ? (
           <div className="overflow-x-auto pb-2">
-            <div className="flex min-w-[1260px] gap-3.5">
+            <div className="flex min-w-max gap-3.5">
               {OS_KANBAN_COLUMNS.map((col) => {
                 const cards = filteredOrdens.filter((o) => o.etapaKanban === col.id);
                 const isOver = dragOverCol === col.id;
@@ -541,7 +537,7 @@ export function OsWorkspaceView({
                       e.preventDefault();
                       handleDropOnColumn(col.id);
                     }}
-                    className="flex min-h-[500px] w-[248px] shrink-0 flex-col rounded-xl border p-3 transition-colors duration-150"
+                    className="flex h-[calc(100dvh-235px)] min-h-[420px] max-h-[780px] w-[272px] shrink-0 flex-col rounded-xl border p-3 transition-colors duration-150"
                     style={{
                       backgroundColor: isOver
                         ? "var(--crm-accent-soft)"
@@ -549,25 +545,25 @@ export function OsWorkspaceView({
                       borderColor: isOver ? "var(--crm-accent)" : "var(--crm-border)",
                     }}
                   >
-                    <div className="mb-3 flex items-center justify-between px-1">
+                    <div className="mb-3 flex shrink-0 items-center justify-between px-1">
                       <span
-                        className="text-[11px] font-semibold uppercase tracking-wider"
-                        style={{ color: "var(--crm-text-muted)" }}
+                        className="text-xs font-bold uppercase tracking-wide"
+                        style={{ color: "var(--crm-text)" }}
                       >
                         {t(ETAPA_COL_LABELS[col.id])}
                       </span>
                       <span
-                        className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold"
+                        className="rounded-md px-2 py-0.5 text-xs font-bold tabular-nums"
                         style={{
                           backgroundColor: "var(--crm-surface)",
-                          color: "var(--crm-text-subtle)",
+                          color: "var(--crm-text-muted)",
                         }}
                       >
                         {cards.length}
                       </span>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
                       {cards.map((os) => {
                         const fin = computeOsFinanceiro(os);
                         const arte = OS_ARTE_META[os.statusArte];
@@ -600,11 +596,11 @@ export function OsWorkspaceView({
                             }}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[13px] font-bold">
+                              <span className="text-[14.5px] font-bold tabular-nums">
                                 {os.codigoExibicao}
                               </span>
                               <span
-                                className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                className="rounded-full px-2 py-0.5 text-xs font-semibold"
                                 style={{ backgroundColor: fin.badgeBg, color: fin.badgeColor }}
                               >
                                 {t(FIN_SITUACAO_LABELS[fin.situacao])}
@@ -613,7 +609,7 @@ export function OsWorkspaceView({
 
                             {os.alertaNegocioPerdido && (
                               <div
-                                className="mt-2 flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold leading-snug"
+                                className="mt-2 flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold leading-snug"
                                 style={{
                                   backgroundColor: "var(--crm-amber-soft)",
                                   borderColor: "var(--crm-amber)",
@@ -627,12 +623,12 @@ export function OsWorkspaceView({
                               </div>
                             )}
 
-                            <div className="mt-2 truncate text-sm font-semibold">
+                            <div className="mt-2 truncate text-[15px] font-semibold">
                               {os.cliente.nomeRazao}
                             </div>
 
                             <div
-                              className="mt-1 line-clamp-2 text-[13px] leading-snug"
+                              className="mt-1 line-clamp-2 text-[14px] leading-snug"
                               style={{ color: "var(--crm-text-muted)" }}
                             >
                               {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial} •{" "}
@@ -641,7 +637,7 @@ export function OsWorkspaceView({
 
                             {machineLabel && (
                               <div
-                                className="mt-1 truncate text-xs"
+                                className="mt-1 truncate text-[12.5px]"
                                 style={{ color: "var(--crm-text-subtle)" }}
                               >
                                 {machineLabel}
@@ -650,22 +646,22 @@ export function OsWorkspaceView({
 
                             <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: "var(--crm-border)" }}>
                               <span
-                                className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                                className="rounded-md px-2 py-0.5 text-xs font-semibold"
                                 style={{ backgroundColor: arte.bg, color: arte.color }}
                               >
                                 {t(ARTE_STATUS_LABELS[os.statusArte])}
                               </span>
 
                               <span
-                                className="inline-flex items-center gap-1 font-mono text-xs font-semibold"
+                                className="inline-flex items-center gap-1 text-[13px] font-semibold tabular-nums"
                                 style={{
                                   color: prazo.isLate
                                     ? "var(--crm-coral-fg)"
-                                    : "var(--crm-text-subtle)",
+                                    : "var(--crm-text-muted)",
                                 }}
                               >
                                 {os.bloquearProducaoSemSinal && fin.totalPagoBruto <= 0 && (
-                                  <Lock className="h-3 w-3" />
+                                  <Lock className="h-3.5 w-3.5" />
                                 )}
                                 {prazo.label}
                               </span>

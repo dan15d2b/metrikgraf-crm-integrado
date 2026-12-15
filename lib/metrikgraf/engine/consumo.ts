@@ -47,6 +47,8 @@ export interface PlanoCalculoInput {
   /** Especialização Bloco: vias e folhas por bloco. */
   numVias?: number | null;
   folhasPorBloco?: number | null;
+  /** Número de modelos/artes distintas na tiragem total (Opção A: tiragem dividida entre modelos). */
+  numeroModelos?: number | null;
 }
 
 /** Extrai (ncf, ncv) de strings de cor como '4x4', '4x0', '4x1', '1x1', '1x0', 'sem_impressao'. */
@@ -157,6 +159,9 @@ export function calcularPlanoConsumo(
       : "FrenteVersoSep";
 
   const fatorDensidade = FATOR_DENSIDADE[input.densidade] ?? 1.0;
+  const numModelos = Math.max(1, Math.round(input.numeroModelos ?? 1));
+  const tempoAcertoEfetivoMin = numModelos > 1 ? Math.max(3, input.tempoAcertoMin) : input.tempoAcertoMin;
+  const perdaAcertoEfetiva = numModelos > 1 ? Math.max(1, input.perdaAcertoFixa) : input.perdaAcertoFixa;
 
   if (input.unidadeCompraSubstrato === "m2" && nesting.corteMae.nomeFormato.startsWith("Bobina")) {
     const totalPecas = input.tiragem * Math.max(1, input.paginasOuVias);
@@ -165,7 +170,7 @@ export function calcularPlanoConsumo(
 
     const metrosLinearesLiquidos = (linhasBobina * alturaPecaMm) / 1000;
     const metrosLinearesPerda =
-      input.perdaAcertoFixa +
+      input.perdaAcertoFixa * numModelos +
       metrosLinearesLiquidos * ((input.perdaVariavelMaquinaPct + input.quebraAcabamentosCascataPct) / 100);
     const metrosLinearesBrutos = round(metrosLinearesLiquidos + metrosLinearesPerda, 3);
 
@@ -174,7 +179,7 @@ export function calcularPlanoConsumo(
 
     const custoSubstrato = round(m2Totais * input.custoUnitarioSubstrato, 2);
     const velM2Hora = Math.max(0.5, input.velocidadeNominal * input.fatorEficiencia);
-    const horasCalculadas = round(input.tempoAcertoMin / 60 + m2Totais / velM2Hora, 4);
+    const horasCalculadas = round((tempoAcertoEfetivoMin * numModelos) / 60 + m2Totais / velM2Hora, 4);
     const horasTotais =
       overrides.horasMaquinaOverride && overrides.horasMaquinaOverride > 0
         ? overrides.horasMaquinaOverride
@@ -219,7 +224,11 @@ export function calcularPlanoConsumo(
       ? Math.max(1, input.numVias ?? 1) * Math.max(1, input.folhasPorBloco ?? 1)
       : Math.max(1, input.paginasOuVias);
   const demandaTotalUnidades = input.tiragem * blocoMult;
-  const folhasLiquidasMaq = Math.ceil(demandaTotalUnidades / Math.max(1, paginasOuPecasPorFolhaMaq));
+  const folhasLiquidasMaq =
+    numModelos > 1
+      ? Math.ceil(demandaTotalUnidades / numModelos / Math.max(1, paginasOuPecasPorFolhaMaq)) *
+        numModelos
+      : Math.ceil(demandaTotalUnidades / Math.max(1, paginasOuPecasPorFolhaMaq));
 
   const formatoN = Math.max(1, nesting.corteMae.formatoN);
   const folhasLiquidasBaseMae = Math.max(
@@ -234,7 +243,7 @@ export function calcularPlanoConsumo(
   const numeroAcertos =
     overrides.numeroAcertosOverride !== null && overrides.numeroAcertosOverride !== undefined
       ? Math.max(1, Math.round(overrides.numeroAcertosOverride))
-      : numeroCadernosCalc;
+      : numeroCadernosCalc * numModelos;
 
   const pctQuebraTotal =
     overrides.quebraPctOverride !== null && overrides.quebraPctOverride !== undefined
@@ -246,7 +255,7 @@ export function calcularPlanoConsumo(
       : overrides.quebraPctOverride !== null && overrides.quebraPctOverride !== undefined
         ? Math.ceil(folhasLiquidasBaseMae * pctQuebraTotal)
         : Math.ceil(
-            (input.perdaAcertoFixa + input.acertoFixoAcabamentosFolhas) * numeroAcertos +
+            (perdaAcertoEfetiva + input.acertoFixoAcabamentosFolhas) * numeroAcertos +
               folhasLiquidasMaq * pctQuebraTotal
           );
   const folhasBrutasMaq = folhasLiquidasMaq + folhasPerda;
@@ -271,7 +280,7 @@ export function calcularPlanoConsumo(
     Array.isArray(input.clickVtb) &&
     input.clickVtb.length >= 6;
 
-  let horasAcerto = round((input.tempoAcertoMin * numeroAcertos) / 60, 4);
+  let horasAcerto = round((tempoAcertoEfetivoMin * numeroAcertos) / 60, 4);
   let horasImpr = 0;
   let horasCalculadas: number;
   if (input.unidadeVelocidade === "mm/min") {
@@ -283,7 +292,7 @@ export function calcularPlanoConsumo(
     horasCalculadas = round(horasAcerto + horasImpr, 4);
   } else if (hasGe4ClickVtb) {
     const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
-    const acertoRaw = (input.tempoAcertoMin * numeroAcertos) / 60;
+    const acertoRaw = (tempoAcertoEfetivoMin * numeroAcertos) / 60;
     const imprRaw = impressoesLiquidas / velFlsHora;
     horasAcerto = round(acertoRaw, 2);
     horasImpr = round(imprRaw, 2);

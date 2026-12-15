@@ -28,11 +28,11 @@ import {
   desconectarContaResendDaOrganizacao,
 } from "@/app/actions/settings/conectarContaResendDaOrganizacao";
 import { CampoDeLogo } from "@/components/branding/CampoDeLogo";
-import { TiraDeTons, type ItemDaLegenda } from "@/components/branding/TiraDeTons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { cssDaMarca, ESCOPO_DA_ORGANIZACAO } from "@/lib/branding/css";
 import {
@@ -41,7 +41,7 @@ import {
   type DistanciaAteSuaCor,
   type Tom,
 } from "@/lib/branding/linguagem";
-import { ehHexValido, K, normalizarHex } from "@/lib/branding/rampa";
+import { ehHexValido, K } from "@/lib/branding/rampa";
 import { REGUA_DO_PRODUTO } from "@/lib/branding/regua-do-produto";
 import {
   camadaDaInstalacao,
@@ -156,8 +156,79 @@ const CLASSE_DO_TOM: Record<Tom, string> = {
   problema: "text-error-fg",
 };
 
-/** Cinza médio para o seletor visual quando o campo ainda não tem cor válida. */
-const COR_NEUTRA_DO_SELETOR = "#808080";
+interface TemaSistemaPreset {
+  readonly id: "claro-grafite" | "claro-azul" | "escuro-preto" | "escuro-azul";
+  readonly nome: string;
+  readonly descricao: string;
+  readonly mode: "light" | "dark";
+  readonly accent_hex: string;
+  readonly accent_dark_hex: string;
+  readonly sidebar_color: string;
+  readonly sidebar_dark_color: string;
+  readonly previewBg: string;
+  readonly previewSurface: string;
+  readonly previewSidebar: string;
+  readonly previewAccent: string;
+}
+
+const TEMAS_DO_SISTEMA: readonly TemaSistemaPreset[] = [
+  {
+    id: "claro-grafite",
+    nome: "Claro Grafite",
+    descricao: "Fundo branco limpo com predominância preta/grafite",
+    mode: "light",
+    accent_hex: "#18181b",
+    accent_dark_hex: "#e4e4e7",
+    sidebar_color: "#0f172a",
+    sidebar_dark_color: "#09090b",
+    previewBg: "#f4f6fa",
+    previewSurface: "#ffffff",
+    previewSidebar: "#0f172a",
+    previewAccent: "#18181b",
+  },
+  {
+    id: "claro-azul",
+    nome: "Claro Azul",
+    descricao: "Fundo branco com destaque azul corporativo",
+    mode: "light",
+    accent_hex: "#1d4ed8",
+    accent_dark_hex: "#60a5fa",
+    sidebar_color: "#0f172a",
+    sidebar_dark_color: "#0b1120",
+    previewBg: "#f4f6fa",
+    previewSurface: "#ffffff",
+    previewSidebar: "#0f172a",
+    previewAccent: "#1d4ed8",
+  },
+  {
+    id: "escuro-preto",
+    nome: "Escuro Preto",
+    descricao: "Modo escuro limpo em preto e grafite",
+    mode: "dark",
+    accent_hex: "#18181b",
+    accent_dark_hex: "#94a3b8",
+    sidebar_color: "#09090b",
+    sidebar_dark_color: "#09090b",
+    previewBg: "#0b0d12",
+    previewSurface: "#141821",
+    previewSidebar: "#09090b",
+    previewAccent: "#94a3b8",
+  },
+  {
+    id: "escuro-azul",
+    nome: "Escuro Azul",
+    descricao: "Modo escuro com destaque azul sóbrio",
+    mode: "dark",
+    accent_hex: "#1d4ed8",
+    accent_dark_hex: "#3b82f6",
+    sidebar_color: "#0b1120",
+    sidebar_dark_color: "#0b1120",
+    previewBg: "#0b1120",
+    previewSurface: "#131c31",
+    previewSidebar: "#0b1120",
+    previewAccent: "#3b82f6",
+  },
+];
 
 /**
  * De onde veio o campo, na língua de quem administra UMA empresa.
@@ -189,6 +260,7 @@ function LinhaDeOrigem({ campo, valor }: { campo: string; valor: string }) {
 export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalacao, ambiente, vocabulario }: Props) {
   const t = useT();
   const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
   const [nome, setNome] = useState(gravada.app_name ?? "");
   const [hex, setHex] = useState(gravada.accent_hex ?? "");
   const [hexEscuro, setHexEscuro] = useState(gravada.accent_dark_hex ?? "");
@@ -217,9 +289,7 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalaca
   const hexEscuroLimpo = hexEscuro.trim();
   const hexEscuroValido = hexEscuroLimpo.length === 0 || ehHexValido(hexEscuroLimpo);
   const sidebarColorLimpo = sidebarColor.trim();
-  const sidebarColorValido = sidebarColorLimpo.length === 0 || ehHexValido(sidebarColorLimpo);
   const sidebarDarkColorLimpo = sidebarDarkColor.trim();
-  const sidebarDarkColorValido = sidebarDarkColorLimpo.length === 0 || ehHexValido(sidebarDarkColorLimpo);
   const remetenteNomeLimpo = remetenteNome.trim();
   const responderParaLimpo = responderPara.trim();
   // Mesmo piso do schema (`marcaDaOrganizacaoSchema`) — a tela avisa antes de
@@ -308,24 +378,22 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalaca
     [resolvida.motivos, serializacao.motivos, distancia],
   );
 
-  const legenda = useMemo<ItemDaLegenda[]>(() => {
-    if (!derivada || !derivadaEscura || !degraus) return [];
-    return [
-      {
-        rotulo: t("Sua cor"),
-        hex: derivada.marca,
-        indice: degraus.suaCor,
-        nota: degraus.suaCor === null ? t("fora da escala — fica só no logo") : undefined,
-      },
-      { rotulo: t("Botões no modo claro"), hex: derivada.claro.accent, indice: degraus.claro },
-      {
-        rotulo: t("Botões no modo escuro"),
-        // #2482: o escuro deriva da SEGUNDA semente quando ela existe.
-        hex: derivadaEscura.escuro.accent,
-        indice: degraus.escuro,
-      },
-    ];
-  }, [derivada, derivadaEscura, degraus, t]);
+  const temaAtivoId = useMemo(() => {
+    const curAccent = hexLimpo.toLowerCase();
+    const match = TEMAS_DO_SISTEMA.find(
+      (item) => item.mode === resolvedTheme && item.accent_hex.toLowerCase() === curAccent,
+    );
+    if (match) return match.id;
+    return resolvedTheme === "dark" ? "escuro-azul" : "claro-azul";
+  }, [hexLimpo, resolvedTheme]);
+
+  function selecionarTema(preset: TemaSistemaPreset) {
+    setHex(preset.accent_hex);
+    setHexEscuro(preset.accent_dark_hex);
+    setSidebarColor(preset.sidebar_color);
+    setSidebarDarkColor(preset.sidebar_dark_color);
+    setTheme(preset.mode);
+  }
 
   function handleSubmit(evento: React.FormEvent) {
     evento.preventDefault();
@@ -450,260 +518,64 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalaca
           </p>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="org_accent_hex">{t("Cor da sua marca")}</Label>
-          <div className="flex items-center gap-3">
-            {/* Atalho, nunca o controle principal: o seletor do navegador escolhe
-                UM pixel e não mostra o que o sistema faz com ele. Quem ensina é a
-                escala abaixo. */}
-            <label
-              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border"
-              style={{
-                backgroundColor: ehHexValido(hexLimpo)
-                  ? normalizarHex(hexLimpo)
-                  : COR_NEUTRA_DO_SELETOR,
-              }}
-            >
-              <span className="sr-only">{t("Escolher a cor visualmente")}</span>
-              <input
-                type="color"
-                value={ehHexValido(hexLimpo) ? normalizarHex(hexLimpo) : COR_NEUTRA_DO_SELETOR}
-                onChange={(e) => setHex(e.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <Input
-              id="org_accent_hex"
-              value={hex}
-              onChange={(e) => setHex(e.target.value)}
-              placeholder="#7a5cd6"
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={!hexValido}
-              aria-describedby="ajuda-da-cor-da-organizacao"
-              className="w-36 font-mono"
-            />
-            {hexLimpo.length > 0 && !hexValido ? (
-              <span className="text-sm text-error-fg">
-                {t("Use um código de cor como #7a5cd6.")}
-              </span>
-            ) : null}
-          </div>
-          <p id="ajuda-da-cor-da-organizacao" className="text-xs text-text-muted">
-            {t("Deixe em branco para voltar à cor que o sistema já usa.")}
-          </p>
-        </div>
-
-        {/*
-          O PAR da cor (#2482), mesmo desenho do campo de cima e do par de
-          logo: só muda para qual tema a semente vale.
-        */}
-        <div className="space-y-2">
-          <Label htmlFor="org_accent_dark_hex">
-            {t("Cor da sua marca no tema escuro (opcional)")}
-          </Label>
-          <div className="flex items-center gap-3">
-            <label
-              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border"
-              style={{
-                backgroundColor: ehHexValido(hexEscuroLimpo)
-                  ? normalizarHex(hexEscuroLimpo)
-                  : COR_NEUTRA_DO_SELETOR,
-              }}
-            >
-              <span className="sr-only">{t("Escolher a cor visualmente")}</span>
-              <input
-                type="color"
-                value={
-                  ehHexValido(hexEscuroLimpo)
-                    ? normalizarHex(hexEscuroLimpo)
-                    : COR_NEUTRA_DO_SELETOR
-                }
-                onChange={(e) => setHexEscuro(e.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <Input
-              id="org_accent_dark_hex"
-              value={hexEscuro}
-              onChange={(e) => setHexEscuro(e.target.value)}
-              placeholder="#7a5cd6"
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={!hexEscuroValido}
-              aria-describedby="ajuda-da-cor-escura-da-organizacao"
-              className="w-36 font-mono"
-            />
-            {hexEscuroLimpo.length > 0 && !hexEscuroValido ? (
-              <span className="text-sm text-error-fg">
-                {t("Use um código de cor como #7a5cd6.")}
-              </span>
-            ) : null}
-          </div>
-          <p id="ajuda-da-cor-escura-da-organizacao" className="text-xs text-text-muted">
-            {t("Deixe em branco para os dois modos usarem a cor acima.")}
-          </p>
-        </div>
-
-        {/*
-          Cor personalizada da BARRA LATERAL (Sidebar).
-          Permite ao cliente escolher a cor de fundo do menu lateral com atalhos visuais.
-        */}
-        <div className="space-y-3 pt-3 border-t border-border">
+        <div className="space-y-3 border-t border-border pt-4">
           <div>
-            <Label htmlFor="org_sidebar_color" className="text-sm font-medium">
-              {t("Cor de fundo da barra lateral (Menu)")}
-            </Label>
-            <p className="text-xs text-text-muted mt-0.5">
-              {t("Personalize a cor do menu lateral. Deixe em branco para usar o padrão.")}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <label
-              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border"
-              style={{
-                backgroundColor: ehHexValido(sidebarColorLimpo)
-                  ? normalizarHex(sidebarColorLimpo)
-                  : "#1e0850",
-              }}
-            >
-              <span className="sr-only">{t("Escolher a cor da barra lateral visualmente")}</span>
-              <input
-                type="color"
-                value={
-                  ehHexValido(sidebarColorLimpo)
-                    ? normalizarHex(sidebarColorLimpo)
-                    : "#1e0850"
-                }
-                onChange={(e) => setSidebarColor(e.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <Input
-              id="org_sidebar_color"
-              value={sidebarColor}
-              onChange={(e) => setSidebarColor(e.target.value)}
-              placeholder="#1e0850"
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={!sidebarColorValido}
-              className="w-36 font-mono"
-            />
-            {sidebarColorLimpo.length > 0 && !sidebarColorValido ? (
-              <span className="text-sm text-error-fg">
-                {t("Use um código de cor como #1e0850.")}
-              </span>
-            ) : null}
-          </div>
-
-          {/* Atalhos com opções prontas */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-text-muted mr-1">{t("Cores prontas:")}</span>
-            {[
-              { label: "Índigo Real", hex: "#1e0850" },
-              { label: "Grafite Slate", hex: "#0f172a" },
-              { label: "Midnight", hex: "#090b10" },
-              { label: "Azul Noturno", hex: "#1e1b4b" },
-              { label: "Slate Escuro", hex: "#1e293b" },
-              { label: "Branco", hex: "#ffffff" },
-            ].map((preset) => (
-              <button
-                key={preset.hex}
-                type="button"
-                onClick={() => setSidebarColor(preset.hex)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border transition-[background-color,border-color,color,scale] duration-fast ease-out active:scale-[0.97] cursor-pointer",
-                  sidebarColor.toLowerCase() === preset.hex.toLowerCase()
-                    ? "border-primary bg-primary/10 font-bold text-primary shadow-xs"
-                    : "border-border bg-surface hover:bg-surface-elevated text-text"
-                )}
-              >
-                <span
-                  className="h-3 w-3 rounded-full border border-black/10 shrink-0"
-                  style={{ backgroundColor: preset.hex }}
-                />
-                {preset.label}
-              </button>
-            ))}
-            {sidebarColor ? (
-              <button
-                type="button"
-                onClick={() => setSidebarColor("")}
-                className="text-xs text-text-muted hover:text-text underline ml-1 cursor-pointer"
-              >
-                {t("Limpar")}
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Cor da barra lateral no tema escuro (opcional) */}
-        <div className="space-y-2">
-          <Label htmlFor="org_sidebar_dark_color">
-            {t("Cor da barra lateral no tema escuro (opcional)")}
-          </Label>
-          <div className="flex items-center gap-3">
-            <label
-              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border"
-              style={{
-                backgroundColor: ehHexValido(sidebarDarkColorLimpo)
-                  ? normalizarHex(sidebarDarkColorLimpo)
-                  : COR_NEUTRA_DO_SELETOR,
-              }}
-            >
-              <span className="sr-only">{t("Escolher a cor escura da barra lateral visualmente")}</span>
-              <input
-                type="color"
-                value={
-                  ehHexValido(sidebarDarkColorLimpo)
-                    ? normalizarHex(sidebarDarkColorLimpo)
-                    : COR_NEUTRA_DO_SELETOR
-                }
-                onChange={(e) => setSidebarDarkColor(e.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <Input
-              id="org_sidebar_dark_color"
-              value={sidebarDarkColor}
-              onChange={(e) => setSidebarDarkColor(e.target.value)}
-              placeholder="#090b10"
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={!sidebarDarkColorValido}
-              aria-describedby="ajuda-da-cor-escura-da-sidebar"
-              className="w-36 font-mono"
-            />
-            {sidebarDarkColorLimpo.length > 0 && !sidebarDarkColorValido ? (
-              <span className="text-sm text-error-fg">
-                {t("Use um código de cor como #090b10.")}
-              </span>
-            ) : null}
-          </div>
-          <p id="ajuda-da-cor-escura-da-sidebar" className="text-xs text-text-muted">
-            {t("Deixe em branco para acompanhar a cor da barra lateral.")}
-          </p>
-        </div>
-
-        {derivada ? (
-          <div className="space-y-2">
-            <p className="text-sm text-text-muted">
+            <Label className="text-sm font-semibold">{t("Tema visual do sistema")}</Label>
+            <p className="mt-0.5 text-xs text-text-muted">
               {t(
-                "A partir da sua cor o sistema monta esta escala e escolhe, dentro dela, o tom que vai nos botões:",
-              )}
-            </p>
-            <TiraDeTons tons={derivada.rampa} legenda={legenda} />
-            {/* Fato de desenho do produto, não diagnóstico desta cor: o modo
-                escuro parte de um tom mais claro da escala por construção. Sem
-                esta linha, ver dois tons marcados na escala parece incoerência. */}
-            <p className="text-xs text-text-muted">
-              {t(
-                "No modo escuro o sistema usa naturalmente um tom mais claro da escala, para a cor não se perder no fundo escuro.",
+                "Escolha um dos 4 temas prontos (claro ou escuro). Todas as telas seguem automaticamente o tema selecionado.",
               )}
             </p>
           </div>
-        ) : null}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {TEMAS_DO_SISTEMA.map((preset) => {
+              const ativo = temaAtivoId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => selecionarTema(preset)}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-3.5 rounded-xl border p-3.5 text-left transition-colors",
+                    ativo
+                      ? "border-accent bg-accent-soft/50 ring-1 ring-accent"
+                      : "border-border bg-surface hover:bg-surface-elevated",
+                  )}
+                >
+                  <div
+                    className="flex h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-black/15 shadow-xs"
+                    style={{ backgroundColor: preset.previewBg }}
+                    aria-hidden
+                  >
+                    <div className="h-full w-4" style={{ backgroundColor: preset.previewSidebar }} />
+                    <div className="flex flex-1 flex-col justify-between p-1.5">
+                      <div
+                        className="h-2.5 w-full rounded-xs"
+                        style={{ backgroundColor: preset.previewSurface }}
+                      />
+                      <div
+                        className="h-2.5 w-6 rounded-xs"
+                        style={{ backgroundColor: preset.previewAccent }}
+                      />
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-text">{t(preset.nome)}</span>
+                      {ativo ? (
+                        <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
+                          {t("Ativo")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-xs text-text-muted">{t(preset.descricao)}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/*
           O logo fica na MESMA prancheta que o nome e a cor porque, para quem

@@ -41,7 +41,9 @@ import {
 } from "@/lib/metrikgraf/engine/papelEspessura";
 import {
   calcularCompensacaoAcmCmPorLado,
+  isImpressaoTerceiros,
   isSemImpressao,
+  MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import type {
@@ -460,6 +462,39 @@ const NO_PRINT_CHAPA_MACHINE: MachineRecord = {
   depreciacao_hora: 0,
   custo_hora_rkw_efetivo: 0,
   cores_suportadas_json: ["0x0", "sem_impressao"],
+  modos_impressao_json: [],
+  custo_insumo_json: { tipo: "nenhum" },
+};
+
+const IMPRESSAO_TERCEIROS_MACHINE: MachineRecord = {
+  ...FALLBACK_MACHINE,
+  id: "impressao-terceiros",
+  preset_origem_codigo: MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+  nome: "Impressão de Terceiros",
+  categoria: "digital_laser",
+  tipo_alimentacao: "folha_plana",
+  tipos_midia_json: ["folha", "chapa", "bobina"],
+  perfis_velocidade_json: [],
+  operador_tempo_integral: false,
+  formato_max_w_mm: 5000,
+  formato_max_h_mm: 5000,
+  formato_min_w_mm: 50,
+  formato_min_h_mm: 50,
+  pinca_mm: 10,
+  contrapinca_mm: 5,
+  margem_lateral_mm: 5,
+  tempo_acerto_min: 0,
+  perda_acerto_fixa: 0,
+  perda_variavel_pct: 2,
+  velocidade_nominal: 1000,
+  unidade_velocidade: "fls/h",
+  fator_eficiencia: 1,
+  custo_hora_rkw_manual: 0,
+  valor_equipamento: 0,
+  valor_residual: 0,
+  depreciacao_hora: 0,
+  custo_hora_rkw_efetivo: 0,
+  cores_suportadas_json: ["4x4", "4x0", "4x1", "1x1", "1x0", "sem_impressao"],
   modos_impressao_json: [],
   custo_insumo_json: { tipo: "nenhum" },
 };
@@ -1314,18 +1349,27 @@ function evaluateSingleMachineOnPlano(params: {
       3
     );
 
+    const numModelosChapa = Math.max(1, Math.round(plano.numeroModelos ?? 1));
+    const ehImpressaoTerceirosChapa = isImpressaoTerceiros(machine.preset_origem_codigo);
+    const custoTercChapa = round(Math.max(0, Number(plano.custoImpressaoTerceiros ?? 0)), 2);
     const semImpressao =
       isSemImpressao(plano.cores) ||
       machine.id === "no-print-chapa";
     const ehMaquinaCorteOuCnc =
+      !ehImpressaoTerceirosChapa &&
       machine.id !== "no-print-chapa" &&
       (machine.categoria === "router_cnc" ||
         machine.categoria === "laser" ||
         machine.tipo_alimentacao === "corte_cnc" ||
         machine.unidade_velocidade === "mm/min");
     const velEff = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
-    let horasCalc = semImpressao && !ehMaquinaCorteOuCnc ? 0 : speedCfg.tempoAcertoMin / 60;
-    if (!semImpressao || ehMaquinaCorteOuCnc) {
+    const tempoAcertoChapaMin =
+      numModelosChapa > 1 ? Math.max(3, speedCfg.tempoAcertoMin) : speedCfg.tempoAcertoMin;
+    let horasCalc =
+      ehImpressaoTerceirosChapa || (semImpressao && !ehMaquinaCorteOuCnc)
+        ? 0
+        : (tempoAcertoChapaMin * numModelosChapa) / 60;
+    if (!ehImpressaoTerceirosChapa && (!semImpressao || ehMaquinaCorteOuCnc)) {
       if (machine.unidade_velocidade === "mm/min") {
         const perimTotalMm = chapaRes.bandejas.reduce(
           (acc, b) => acc + 2 * (b.larguraPlanificadaCm + b.alturaPlanificadaCm) * 10,
@@ -1339,29 +1383,37 @@ function evaluateSingleMachineOnPlano(params: {
       }
     }
 
-    const horasAplic =
-      params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
+    const horasAplic = ehImpressaoTerceirosChapa
+      ? 0
+      : params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
         ? plano.horasMaquinaOverride
         : round(horasCalc, 4);
 
     const custoSubstrato = usaFracaoM2
       ? round(areaCobrancaM2 * precoM2, 2)
       : round(chapaRes.chapasInteirasNecessarias * precoChapaInteira, 2);
-    const custoImpressaoInsumos =
-      semImpressao
+    const custoImpressaoInsumos = ehImpressaoTerceirosChapa
+      ? custoTercChapa
+      : semImpressao
         ? 0
         : consumables.tipoInsumo === "tinta_m2"
           ? round(areaM2 * consumables.base, 2)
           : 0;
-    const custoMaquinaRkw = semImpressao ? 0 : round(horasAplic * params.custoHoraRkw, 2);
-    const custoHoraHomem = semImpressao ? 0 : computeHoraHomemMaquina(horasAplic);
+    const custoMaquinaRkw =
+      ehImpressaoTerceirosChapa || semImpressao ? 0 : round(horasAplic * params.custoHoraRkw, 2);
+    const custoHoraHomem =
+      ehImpressaoTerceirosChapa || semImpressao ? 0 : computeHoraHomemMaquina(horasAplic);
     const fracoesChapa = round(areaCobrancaM2 / areaChapaM2, 2);
 
-    const insumoDetalhe = semImpressao
-      ? usaFracaoM2
-        ? `Chapa em Fração / Retalho (${areaCobrancaM2.toFixed(2).replace(".", ",")} m² • R$ ${precoM2.toFixed(2).replace(".", ",")}/m²)`
-        : `Chapa Inteira (${chapaRes.chapasInteirasNecessarias} chp) — Sem Impressão Direta`
-      : `${areaM2.toFixed(2).replace(".", ",")} m² × R$ ${consumables.base.toFixed(2).replace(".", ",")}/m² • ${machine.nome}`;
+    const insumoDetalhe = ehImpressaoTerceirosChapa
+      ? custoTercChapa > 0
+        ? `Impressão de Terceiros (R$ ${custoTercChapa.toFixed(2).replace(".", ",")})`
+        : "Impressão de Terceiros (custo R$ 0,00 — informe valor manual ou acabamento)"
+      : semImpressao
+        ? usaFracaoM2
+          ? `Chapa em Fração / Retalho (${areaCobrancaM2.toFixed(2).replace(".", ",")} m² • R$ ${precoM2.toFixed(2).replace(".", ",")}/m²)`
+          : `Chapa Inteira (${chapaRes.chapasInteirasNecessarias} chp) — Sem Impressão Direta`
+        : `${areaM2.toFixed(2).replace(".", ",")} m² × R$ ${consumables.base.toFixed(2).replace(".", ",")}/m² • ${machine.nome}`;
 
     return {
       custoSubstrato,
@@ -1440,31 +1492,47 @@ function evaluateSingleMachineOnPlano(params: {
       techRules.quebraExtraMaterialPct > 0
         ? round(m2Base * (1 + techRules.quebraExtraMaterialPct / 100), 3)
         : m2Base;
+    const numModelosBob = Math.max(1, Math.round(plano.numeroModelos ?? 1));
+    const ehImpressaoTerceirosBob = isImpressaoTerceiros(machine.preset_origem_codigo);
+    const custoTercBob = round(Math.max(0, Number(plano.custoImpressaoTerceiros ?? 0)), 2);
+    const tempoAcertoBobMin =
+      numModelosBob > 1 ? Math.max(3, speedCfg.tempoAcertoMin) : speedCfg.tempoAcertoMin;
     const custoSubstrato = round(m2Totais * params.custoUnitarioSub, 2);
     const velM2Hora = Math.max(1, speedCfg.velocidadeNominal * speedCfg.fatorEficiencia);
-    const horasCalc = round(speedCfg.tempoAcertoMin / 60 + m2Totais / velM2Hora, 4);
-    const horasBrutas =
-      params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
+    const horasCalc = ehImpressaoTerceirosBob
+      ? 0
+      : round((tempoAcertoBobMin * numModelosBob) / 60 + m2Totais / velM2Hora, 4);
+    const horasBrutas = ehImpressaoTerceirosBob
+      ? 0
+      : params.allowManualHoursAndCut && plano.horasMaquinaOverride && plano.horasMaquinaOverride > 0
         ? plano.horasMaquinaOverride
         : horasCalc;
-    const billedBob = applyMachineBillingRules(
-      horasBrutas,
-      round(horasBrutas * params.custoHoraRkw, 2),
-      params.custoHoraRkw,
-      techRules,
-    );
+    const billedBob = ehImpressaoTerceirosBob
+      ? { horas: 0, custoMaquinaRkw: 0 }
+      : applyMachineBillingRules(
+          horasBrutas,
+          round(horasBrutas * params.custoHoraRkw, 2),
+          params.custoHoraRkw,
+          techRules,
+        );
     const horasAplic = billedBob.horas;
 
     const semImpressao = isSemImpressao(plano.cores);
-    const custoImpressaoInsumos = semImpressao
-      ? 0
-      : round(m2Totais * (consumables.base + consumables.extra) * techRules.multiplicadorTinta, 2);
+    const custoImpressaoInsumos = ehImpressaoTerceirosBob
+      ? custoTercBob
+      : semImpressao
+        ? 0
+        : round(m2Totais * (consumables.base + consumables.extra) * techRules.multiplicadorTinta, 2);
     const custoMaquinaRkw = billedBob.custoMaquinaRkw;
-    const custoHoraHomem = computeHoraHomemMaquina(horasAplic);
+    const custoHoraHomem = ehImpressaoTerceirosBob ? 0 : computeHoraHomemMaquina(horasAplic);
 
-    const insumoDetalhe = semImpressao
-      ? `Sem Impressão (Recorte) • ${machine.nome}`
-      : `${m2Totais.toFixed(2).replace(".", ",")} m² × R$ ${(consumables.base + consumables.extra).toFixed(2).replace(".", ",")}/m² • ${machine.nome}`;
+    const insumoDetalhe = ehImpressaoTerceirosBob
+      ? custoTercBob > 0
+        ? `Impressão de Terceiros (R$ ${custoTercBob.toFixed(2).replace(".", ",")})`
+        : "Impressão de Terceiros (custo R$ 0,00 — informe valor manual ou acabamento)"
+      : semImpressao
+        ? `Sem Impressão (Recorte) • ${machine.nome}`
+        : `${m2Totais.toFixed(2).replace(".", ",")} m² × R$ ${(consumables.base + consumables.extra).toFixed(2).replace(".", ",")}/m² • ${machine.nome}`;
 
     return {
       custoSubstrato,
@@ -1700,6 +1768,7 @@ function evaluateSingleMachineOnPlano(params: {
           valorInsumoExtra: consumables.extra,
           baseClique,
           clickVtb,
+          numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
         },
         cand,
         {
@@ -1752,6 +1821,7 @@ function evaluateSingleMachineOnPlano(params: {
       paginasPorCaderno: plano.paginasPorCaderno ?? null,
       numVias: plano.numVias ?? null,
       folhasPorBloco: plano.folhasPorBloco ?? null,
+      numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
     },
     bestNesting,
     {
@@ -1792,19 +1862,26 @@ function evaluateSingleMachineOnPlano(params: {
             valorInsumoExtra: consumables.extra,
             baseClique,
             clickVtb,
+            numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
           },
           bestNesting,
           { montagemManualOverride: plano.montagemManualOverride, horasMaquinaOverride: null }
         ).horasTotaisMaquina
       : resConsumo.horasTotaisMaquina;
 
+  const ehImpressaoTerceirosFolha = isImpressaoTerceiros(machine.preset_origem_codigo);
+  const custoTercFolha = round(Math.max(0, Number(plano.custoImpressaoTerceiros ?? 0)), 2);
+
   const wMaqMm = bestNesting?.corteMae.larguraMaquinaMm ?? machine.formato_max_w_mm;
   const hMaqMm = bestNesting?.corteMae.alturaMaquinaMm ?? machine.formato_max_h_mm;
   const { ncf, ncv } = parseCoresFrenteVerso(plano.cores);
   const numLados = isSemImpressao(plano.cores) ? 0 : ncv > 0 ? 2 : 1;
   const fatorClique = calcularFatorCliqueDigital(wMaqMm, hMaqMm, baseClique);
-  const insumoDetalhe =
-    isSemImpressao(plano.cores)
+  const insumoDetalhe = ehImpressaoTerceirosFolha
+    ? custoTercFolha > 0
+      ? `Impressão de Terceiros (R$ ${custoTercFolha.toFixed(2).replace(".", ",")})`
+      : "Impressão de Terceiros (custo R$ 0,00 — informe valor manual ou acabamento)"
+    : isSemImpressao(plano.cores)
       ? `Sem Impressão (Somente Corte) • ${machine.nome}`
       : consumables.tipoInsumo === "clique_digital"
         ? (() => {
@@ -1824,13 +1901,20 @@ function evaluateSingleMachineOnPlano(params: {
           })()
         : `${resConsumo.folhasOuChapasBrutasMaquina} fls máq. (${consumables.tipoInsumo === "offset_chapa_tinta" ? "Chapa + Tinta Offset" : "Insumo"}) • ${machine.nome}`;
 
-  const billedFolha = applyMachineBillingRules(
-    resConsumo.horasTotaisMaquina,
-    resConsumo.custoHoraMaquinaRkw,
-    params.custoHoraRkw,
-    techRules,
-  );
-  const custoHoraHomemFolha = computeHoraHomemMaquina(billedFolha.horas);
+  const billedFolha = ehImpressaoTerceirosFolha
+    ? { horas: 0, custoMaquinaRkw: 0 }
+    : applyMachineBillingRules(
+        resConsumo.horasTotaisMaquina,
+        resConsumo.custoHoraMaquinaRkw,
+        params.custoHoraRkw,
+        techRules,
+      );
+  const custoHoraHomemFolha = ehImpressaoTerceirosFolha
+    ? 0
+    : computeHoraHomemMaquina(billedFolha.horas);
+  const custoImpressaoFolhaFinal = ehImpressaoTerceirosFolha
+    ? custoTercFolha
+    : resConsumo.custoImpressaoInsumos;
   const corteMaqWCm = round((bestNesting?.corteMae.larguraMaquinaMm ?? machine.formato_max_w_mm) / 10, 2);
   const corteMaqHCm = round((bestNesting?.corteMae.alturaMaquinaMm ?? machine.formato_max_h_mm) / 10, 2);
   const formatoCorteN = Math.max(1, bestNesting?.corteMae.formatoN ?? 1);
@@ -1867,7 +1951,7 @@ function evaluateSingleMachineOnPlano(params: {
 
   return {
     custoSubstrato: resConsumo.custoSubstrato,
-    custoImpressaoInsumos: resConsumo.custoImpressaoInsumos,
+    custoImpressaoInsumos: custoImpressaoFolhaFinal,
     custoMaquinaRkw: billedFolha.custoMaquinaRkw,
     custoHoraHomem: custoHoraHomemFolha,
     custoMetalon,
@@ -1880,7 +1964,7 @@ function evaluateSingleMachineOnPlano(params: {
     pesoMetalonKg,
     custoTotalPlano: round(
       resConsumo.custoSubstrato +
-        resConsumo.custoImpressaoInsumos +
+        custoImpressaoFolhaFinal +
         billedFolha.custoMaquinaRkw +
         custoHoraHomemFolha +
         custoMetalon +
@@ -3008,11 +3092,14 @@ export function calcularItemOrcamento(
       candidates = [codeMatch.candidate];
     }
 
-    const explicitMachineRaw = plano.maquinaCodigo
-      ? catalog.machines.find(
-          (m) => m.preset_origem_codigo === plano.maquinaCodigo || m.id === plano.maquinaCodigo
-        )
-      : undefined;
+    const ehPlanoImpressaoTerceiros = isImpressaoTerceiros(plano.maquinaCodigo);
+    const explicitMachineRaw = ehPlanoImpressaoTerceiros
+      ? IMPRESSAO_TERCEIROS_MACHINE
+      : plano.maquinaCodigo
+        ? catalog.machines.find(
+            (m) => m.preset_origem_codigo === plano.maquinaCodigo || m.id === plano.maquinaCodigo
+          )
+        : undefined;
     const explicitMachine =
       explicitMachineRaw &&
       explicitMachineRaw.categoria !== "router_cnc" &&

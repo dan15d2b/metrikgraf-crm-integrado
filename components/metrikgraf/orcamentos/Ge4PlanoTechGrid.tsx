@@ -72,7 +72,7 @@ function SafeTechInput({
           e.currentTarget.blur();
         }
       }}
-      className={`h-7 w-full bg-transparent px-1.5 font-mono text-[12px] leading-none text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50 focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-slate-400 ${alignCls} ${className}`}
+      className={`h-8 w-full bg-transparent px-2 font-mono text-[13.5px] leading-none text-slate-900 outline-none placeholder:text-slate-400 focus:bg-amber-50 focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-slate-400 ${alignCls} ${className}`}
     />
   );
 }
@@ -117,7 +117,11 @@ export interface Ge4PlanoTechGridProps {
   onToggleMatriz?: () => void;
 }
 
-import { isSemImpressao } from "@/lib/metrikgraf/orcamentos/cvRules";
+import {
+  isImpressaoTerceiros,
+  isSemImpressao,
+  MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
 
 const COR_OPCOES = ["4x0", "4x4", "4x1", "1x0", "1x1", "sem_impressao"] as const;
 
@@ -256,6 +260,13 @@ export function Ge4PlanoTechGrid({
         group: "Seleção Inteligente",
         subtitle: "Escolhe automaticamente a máquina mais barata para o substrato",
         searchText: "automatica menor custo mais barata auto",
+      },
+      {
+        value: MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+        label: "Impressão de Terceiros (Custo Manual)",
+        group: "Terceirização de Impressão",
+        subtitle: "Calcula papel/substrato normalmente e permite informar o custo manual da impressão",
+        searchText: "impressao terceiros terceirizada externa manual fora",
       },
     ];
     if (isChapa || isSemImpressao(plano.cores)) {
@@ -497,11 +508,11 @@ export function Ge4PlanoTechGrid({
       <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-[#f6f9fc] p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold text-blue-900">
+            <span className="text-xs font-semibold text-slate-800">
               {isSemImpressao(plano.cores) ? "Máquina / Equipamento" : "Máquina de Impressão"}
             </span>
             {!maqCode && planoCalc?.machine?.nome && (
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800">
+              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
                 Auto: menor custo
               </span>
             )}
@@ -515,45 +526,75 @@ export function Ge4PlanoTechGrid({
             hideIcon
             minMenuWidth={320}
             ariaLabel="Máquina de Impressão"
-            triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-semibold text-slate-900 outline-none transition hover:border-sky-400 focus:border-sky-500"
+            triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13.5px] font-semibold text-slate-900 outline-none transition hover:border-slate-500 focus:border-slate-700"
             triggerStyle={{}}
           />
         </div>
 
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold text-slate-700">Qualidade / Densidade</span>
-            {planoCalc?.clickFaixaLabel && (planoCalc?.clickPrecoUnitario ?? 0) > 0 && (
-              <span
-                className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-900"
-                title="Faixa de clique calculada automaticamente pelo maior lado da folha de corte (A4 ≤33cm, A3 ≤48,6cm, Banner ≥48,7cm)"
-              >
-                {planoCalc.clickFaixaLabel} • R$ {formatNumberBR(planoCalc.clickPrecoUnitario ?? 0, 2)}/clq
+          {isImpressaoTerceiros(maqCode) ? (
+            <>
+              <span className="text-xs font-semibold text-slate-800">
+                Custo Impressão Terceiros (R$)
               </span>
-            )}
-          </div>
-          {activeDensityModes.length > 0 ? (
-            <SearchableSelect
-              value={
-                planoCalc?.densidadeModoId ??
-                plano.densidadeModoId ??
-                activeDensityModes[0]?.id ??
-                ""
-              }
-              onChange={onChangeDensity}
-              options={densityOptions}
-              placeholder="Selecionar modo..."
-              searchPlaceholder="Buscar modo..."
-              hideIcon
-              minMenuWidth={240}
-              ariaLabel="Modo e Qualidade de Impressão"
-              triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 text-left text-[13px] font-semibold text-sky-950 outline-none transition hover:border-sky-400"
-              triggerStyle={{}}
-            />
+              <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2.5">
+                <span className="mr-1.5 text-xs font-semibold text-slate-500">R$</span>
+                <SafeTechInput
+                  value={
+                    plano.custoImpressaoTerceiros && plano.custoImpressaoTerceiros > 0
+                      ? formatNumberBR(plano.custoImpressaoTerceiros, 2)
+                      : ""
+                  }
+                  placeholder="0,00 (ou lance em Acabamentos)"
+                  align="right"
+                  title="Valor cobrado pelo terceiro para imprimir este plano (deixe vazio se lançar nos acabamentos)"
+                  onCommit={(raw) => {
+                    const n = parsePtNumber(raw);
+                    onChangePlano((pl) => ({
+                      ...pl,
+                      custoImpressaoTerceiros: n !== null && n >= 0 ? n : null,
+                    }));
+                  }}
+                />
+              </div>
+            </>
           ) : (
-            <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[13px] text-slate-500">
-              Padrão ({plano.densidade || "Média"})
-            </div>
+            <>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-xs font-semibold text-slate-800">Qualidade / Densidade</span>
+                {planoCalc?.clickFaixaLabel && (planoCalc?.clickPrecoUnitario ?? 0) > 0 && (
+                  <span
+                    className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800"
+                    title="Faixa de clique calculada automaticamente pelo maior lado da folha de corte (A4 ≤33cm, A3 ≤48,6cm, Banner ≥48,7cm)"
+                  >
+                    {planoCalc.clickFaixaLabel} • R$ {formatNumberBR(planoCalc.clickPrecoUnitario ?? 0, 2)}/clq
+                  </span>
+                )}
+              </div>
+              {activeDensityModes.length > 0 ? (
+                <SearchableSelect
+                  value={
+                    planoCalc?.densidadeModoId ??
+                    plano.densidadeModoId ??
+                    activeDensityModes[0]?.id ??
+                    ""
+                  }
+                  onChange={onChangeDensity}
+                  options={densityOptions}
+                  placeholder="Selecionar modo..."
+                  searchPlaceholder="Buscar modo..."
+                  hideIcon
+                  minMenuWidth={240}
+                  ariaLabel="Modo e Qualidade de Impressão"
+                  triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13.5px] font-semibold text-slate-900 outline-none transition hover:border-slate-500"
+                  triggerStyle={{}}
+                />
+              ) : (
+                <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[13.5px] text-slate-600">
+                  Padrão ({plano.densidade || "Média"})
+                </div>
+              )}
+            </>
           )}
         </div>
 
