@@ -100,6 +100,126 @@ export function isImpressaoTerceiros(maquinaCodigo?: string | null): boolean {
   return norm === MAQUINA_IMPRESSAO_TERCEIROS_CODIGO || norm === "IMPRESSAO-TERCEIROS";
 }
 
+export interface SobraAcabamentoInput {
+  enabled?: boolean;
+  modo?: "menor_2" | "maior_2" | "todos_4" | "um_lado" | "personalizado";
+  valorCm?: number;
+  ladoUnico?: "cima" | "baixo" | "esquerda" | "direita";
+  cimaCm?: number;
+  baixoCm?: number;
+  esquerdaCm?: number;
+  direitaCm?: number;
+}
+
+export interface SobraAcabamentoCalculada {
+  enabled: boolean;
+  cimaCm: number;
+  baixoCm: number;
+  esquerdaCm: number;
+  direitaCm: number;
+  larguraComSobraCm: number;
+  alturaComSobraCm: number;
+  resumo: string;
+}
+
+/**
+ * Calcula a sobra unificada para acabamento / bolsa / revestimento em Comunicação Visual.
+ * - "menor_2": aplica valorCm nos 2 lados menores (ex.: banner 100×130 → topo/base +12cm → 100×154 cm)
+ * - "maior_2": aplica valorCm nos 2 lados maiores
+ * - "todos_4": aplica valorCm nos 4 lados (revestimento/dobra completa)
+ * - "um_lado": aplica valorCm apenas em cima, baixo, esquerda ou direita
+ * - "personalizado": usa cimaCm, baixoCm, esquerdaCm e direitaCm individualmente
+ */
+export function calcularSobrasAcabamentoCm(
+  larguraCm: number,
+  alturaCm: number,
+  cfg?: SobraAcabamentoInput | null,
+): SobraAcabamentoCalculada {
+  const w = Math.max(0, Number(larguraCm) || 0);
+  const h = Math.max(0, Number(alturaCm) || 0);
+  if (!cfg?.enabled) {
+    return {
+      enabled: false,
+      cimaCm: 0,
+      baixoCm: 0,
+      esquerdaCm: 0,
+      direitaCm: 0,
+      larguraComSobraCm: w,
+      alturaComSobraCm: h,
+      resumo: "",
+    };
+  }
+
+  const v = Math.max(0, Number(cfg.valorCm ?? 0) || 0);
+  const modo = cfg.modo ?? "menor_2";
+  let cimaCm = 0;
+  let baixoCm = 0;
+  let esquerdaCm = 0;
+  let direitaCm = 0;
+
+  if (modo === "menor_2") {
+    // Se largura <= altura, os lados menores são topo e base (somam na altura)
+    if (w <= h) {
+      cimaCm = v;
+      baixoCm = v;
+    } else {
+      esquerdaCm = v;
+      direitaCm = v;
+    }
+  } else if (modo === "maior_2") {
+    if (w <= h) {
+      esquerdaCm = v;
+      direitaCm = v;
+    } else {
+      cimaCm = v;
+      baixoCm = v;
+    }
+  } else if (modo === "todos_4") {
+    cimaCm = v;
+    baixoCm = v;
+    esquerdaCm = v;
+    direitaCm = v;
+  } else if (modo === "um_lado") {
+    const lado = cfg.ladoUnico ?? "cima";
+    if (lado === "cima") cimaCm = v;
+    else if (lado === "baixo") baixoCm = v;
+    else if (lado === "esquerda") esquerdaCm = v;
+    else direitaCm = v;
+  } else {
+    cimaCm = Math.max(0, Number(cfg.cimaCm ?? 0) || 0);
+    baixoCm = Math.max(0, Number(cfg.baixoCm ?? 0) || 0);
+    esquerdaCm = Math.max(0, Number(cfg.esquerdaCm ?? 0) || 0);
+    direitaCm = Math.max(0, Number(cfg.direitaCm ?? 0) || 0);
+  }
+
+  const larguraComSobraCm = Math.round((w + esquerdaCm + direitaCm) * 100) / 100;
+  const alturaComSobraCm = Math.round((h + cimaCm + baixoCm) * 100) / 100;
+  const parts: string[] = [];
+  if (cimaCm > 0 && cimaCm === baixoCm && esquerdaCm === 0 && direitaCm === 0) {
+    parts.push(`+${cimaCm}cm cima/baixo`);
+  } else if (esquerdaCm > 0 && esquerdaCm === direitaCm && cimaCm === 0 && baixoCm === 0) {
+    parts.push(`+${esquerdaCm}cm esq./dir.`);
+  } else if (cimaCm > 0 && cimaCm === baixoCm && cimaCm === esquerdaCm && cimaCm === direitaCm) {
+    parts.push(`+${cimaCm}cm nos 4 lados`);
+  } else {
+    if (cimaCm > 0) parts.push(`cima +${cimaCm}cm`);
+    if (baixoCm > 0) parts.push(`baixo +${baixoCm}cm`);
+    if (esquerdaCm > 0) parts.push(`esq. +${esquerdaCm}cm`);
+    if (direitaCm > 0) parts.push(`dir. +${direitaCm}cm`);
+  }
+
+  return {
+    enabled: true,
+    cimaCm,
+    baixoCm,
+    esquerdaCm,
+    direitaCm,
+    larguraComSobraCm,
+    alturaComSobraCm,
+    resumo: parts.join(", "),
+  };
+}
+
 export function avaliarElegibilidadeCv(input: CvEligibilityInput): CvEligibilityResult {
   const tipoTxt = normalizeText(`${input.tipoNome ?? ""} ${input.tipoCategoria ?? ""} ${input.tipoSigla ?? ""}`);
   const tituloTxt = normalizeText(input.tituloServico);
@@ -176,10 +296,24 @@ export function calcularCompensacaoAcmCmPorLado(params: {
  */
 export function formatCoresLabel(cores: string | null | undefined): string {
   const raw = (cores ?? "").trim().toLowerCase();
-  if (!raw || raw === "0x0" || raw === "0×0" || raw === "sem_impressao" || raw === "sem impressao") {
+  if (!raw) return "";
+  if (raw === "0x0" || raw === "0×0" || raw === "sem_impressao" || raw === "sem impressao") {
     return "Sem impressão";
   }
   return (cores ?? "").trim();
+}
+
+export function normalizeCoresInput(input: string): string {
+  const raw = input.trim().toLowerCase();
+  if (!raw) return "";
+  if (raw.startsWith("sem") || raw === "0x0" || raw === "0/0" || raw === "0×0" || raw === "0") {
+    return "sem_impressao";
+  }
+  const pair = /^(\d)\s*[x×/]\s*(\d)$/.exec(raw);
+  if (pair) return `${pair[1]}x${pair[2]}`;
+  const twoDigits = /^([14])([014])$/.exec(raw);
+  if (twoDigits) return `${twoDigits[1]}x${twoDigits[2]}`;
+  return input.trim();
 }
 
 export function isSemImpressao(cores: string | null | undefined): boolean {

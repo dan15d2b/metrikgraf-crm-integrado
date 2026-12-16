@@ -121,6 +121,60 @@ export function PainelCvEstruturaAcm({
     }));
   };
 
+  const [expanded, setExpanded] = useState(Boolean(mCfg.enabled || isBandejaAtiva));
+  const isPanelActive = Boolean(mCfg.enabled || isBandejaAtiva || expanded);
+
+  if (!isPanelActive) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 shadow-2xs">
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <Wrench className="h-3.5 w-3.5 text-slate-500" />
+          <span className="font-semibold text-slate-700">
+            Estrutura Metálica / Bandeja ACM
+          </span>
+          <span className="text-slate-500">(desativada)</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {permiteEstruturaMetalica && (
+            <button
+              type="button"
+              onClick={() => {
+                setTab("metalon");
+                setExpanded(true);
+                onUpdatePlano((pl) => ({
+                  ...pl,
+                  metalonConfig: {
+                    ...mCfg,
+                    enabled: true,
+                    recuoPerimetralCm: mCfg.recuoPerimetralCm ?? compensacaoAcmCm,
+                  },
+                }));
+              }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Ativar Estrutura Metálica
+            </button>
+          )}
+          {permiteBandejaAcm && (
+            <button
+              type="button"
+              onClick={() => {
+                setTab("acm");
+                setExpanded(true);
+                updateChapa({ tipoServico: "bandeja_acm" });
+              }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Ativar Bandeja ACM
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-xl border border-slate-300 bg-white shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
@@ -135,7 +189,7 @@ export function PainelCvEstruturaAcm({
                 onClick={() => setTab("metalon")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeTab === "metalon"
-                    ? "bg-slate-900 text-white shadow-2xs"
+                    ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
                     : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -149,8 +203,8 @@ export function PainelCvEstruturaAcm({
                 onClick={() => setTab("acm")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeTab === "acm"
-                    ? "bg-indigo-700 text-white shadow-2xs"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-indigo-50"
+                    ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
@@ -160,14 +214,30 @@ export function PainelCvEstruturaAcm({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onExpandVisual}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-          Abrir Raio-X / Corte Ampliado
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExpandVisual}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            Abrir Raio-X / Corte Ampliado
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setExpanded(false);
+              onUpdatePlano((pl) => ({
+                ...pl,
+                metalonConfig: pl.metalonConfig ? { ...pl.metalonConfig, enabled: false } : pl.metalonConfig,
+                chapaConfig: pl.chapaConfig ? { ...pl.chapaConfig, tipoServico: "chapa_plana" } : pl.chapaConfig,
+              }));
+            }}
+            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            Desativar
+          </button>
+        </div>
       </div>
 
       <div className="p-4">
@@ -178,19 +248,21 @@ export function PainelCvEstruturaAcm({
                 <input
                   type="checkbox"
                   checked={mCfg.enabled}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextEnabled = e.target.checked;
+                    if (!nextEnabled) setExpanded(false);
                     onUpdatePlano((pl) => ({
                       ...pl,
                       metalonConfig: {
                         ...mCfg,
-                        enabled: e.target.checked,
+                        enabled: nextEnabled,
                         recuoPerimetralCm: mCfg.recuoPerimetralCm ?? compensacaoAcmCm,
                       },
-                    }))
-                  }
-                  className="h-4 w-4 accent-orange-600"
+                    }));
+                  }}
+                  className="h-4 w-4 accent-[var(--crm-accent)]"
                 />
-                Incluir plano visual e cálculo de Estrutura Metálica no plano (ou marque &quot;Estrutura em Metalon&quot; nos Acabamentos)
+                Incluir cálculo e desenho de Estrutura Metálica neste plano
               </label>
 
               {compensacaoAcmCm > 0 && (

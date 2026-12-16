@@ -530,7 +530,8 @@ export function OrcamentoPdfA4Modal({
                           {formatBRL(calcItem?.valorVendaItemComTaxas ?? 0)}
                         </td>
                         <td className="px-2.5 py-2.5 text-center text-[10.5px] font-semibold text-slate-700">
-                          {item.prazoDiasUteis} {t("dias úteis")}
+                          {item.prazoDiasUteis}{" "}
+                          {item.prazoDiasUteis === 1 ? t("dia útil") : t("dias úteis")}
                         </td>
                       </tr>
                     );
@@ -540,20 +541,24 @@ export function OrcamentoPdfA4Modal({
             </div>
 
             {exibirValorTotal && (
-              <div className="mt-4 flex items-center justify-between rounded-lg border-2 border-indigo-700 bg-indigo-50/70 px-4 py-3">
+              <div className="mt-4 flex items-center justify-between rounded-lg border-2 border-slate-800 bg-slate-50 px-4 py-3">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-800">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-800">
                     {t("VALOR TOTAL DO ORÇAMENTO")}
                   </div>
                   <div className="mt-0.5 text-xs font-medium text-slate-700">
                     {t("Condição selecionada:")}{" "}
-                    <strong>{orcamento.condicaoPagamentoTexto}</strong>
+                    <strong>
+                      {selectedEntries.length === 1 && selectedEntries[0]?.item.condicaoPagamentoTextoItem
+                        ? selectedEntries[0].item.condicaoPagamentoTextoItem
+                        : orcamento.condicaoPagamentoTexto}
+                    </strong>
                     {orcamento.formaPagamento === "CartaoCredito" &&
                       orcamento.parcelasCredito > 1 &&
                       ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
                   </div>
                 </div>
-                <div className="font-mono text-2xl font-extrabold tabular-nums text-indigo-800">
+                <div className="font-mono text-2xl font-extrabold tabular-nums text-slate-950">
                   {formatBRL(totalSelecionado)}
                 </div>
               </div>
@@ -565,7 +570,15 @@ export function OrcamentoPdfA4Modal({
                   {t("CONDIÇÕES DE PAGAMENTO")}
                 </div>
                 <p>
-                  • <strong>{t("Forma / Condição:")}</strong> {orcamento.condicaoPagamentoTexto}
+                  • <strong>{t("Forma / Condição:")}</strong>{" "}
+                  {selectedEntries.length === 1 && selectedEntries[0]?.item.condicaoPagamentoTextoItem
+                    ? selectedEntries[0].item.condicaoPagamentoTextoItem
+                    : orcamento.condicaoPagamentoTexto}
+                </p>
+                <p>
+                  • <strong>{t("Prazo de Entrega:")}</strong>{" "}
+                  {prazoDiasPrincipal} {prazoDiasPrincipal === 1 ? t("dia útil") : t("dias úteis")},{" "}
+                  {t("após aprovação da arte.")}
                 </p>
                 {!exibirValorTotal ? (
                   <p>

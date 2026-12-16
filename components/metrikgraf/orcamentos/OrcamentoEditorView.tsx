@@ -54,10 +54,12 @@ import {
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   avaliarElegibilidadeCv,
+  formatCoresLabel,
   isImpressaoTerceiros,
   isSemImpressao,
   isTipoTerceirizacao,
   MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+  normalizeCoresInput,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
@@ -642,14 +644,14 @@ export function OrcamentoEditorView({
       ...base,
       larguraCm: activePlano?.larguraCm ?? 0,
       alturaCm: activePlano?.alturaCm ?? 0,
-      cores: activePlano?.cores ?? "4x0",
+      cores: "",
       substratoPerfilKey: null,
       substratoEspecificacao: null,
       substratoCodigo: null,
       substratoNome: null,
       maquinaCodigo: null,
       maquinaNome: null,
-      substratoFormatoModo: "especifico",
+      substratoFormatoModo: "auto_melhor",
     };
     updateItem((it) => ({ ...it, planos: [...it.planos, novoPlano] }));
     setActivePlanoIdx(nextNum - 1);
@@ -1046,19 +1048,31 @@ export function OrcamentoEditorView({
     const sorted = sortVariationCandidates(group.candidates);
     const first = sorted[0];
     if (!first) return;
+    const isBobinaGroup = group.candidates.some((c) => c.substrate.formato_tipo === "bobina");
     updatePlano(planoIdx, (pl) => ({
       ...pl,
       substratoPerfilKey: group.profileKey,
-      substratoEspecificacao: first.especificacao,
-      substratoFormatoModo: "especifico",
+      substratoEspecificacao: isBobinaGroup ? null : first.especificacao,
+      substratoFormatoModo: isBobinaGroup ? "auto_melhor" : "especifico",
       substratoCodigo: first.key,
       substratoNome: first.substrate.nome,
       custoUnitarioSubstratoOverride: null,
       cutMode: "auto",
+      bobinaRotacaoModo: isBobinaGroup ? "auto" : pl.bobinaRotacaoModo,
     }));
   };
 
   const handleChangePlanoVariation = (planoIdx: number, variationKey: string) => {
+    if (variationKey === "__auto_bobina__") {
+      updatePlano(planoIdx, (pl) => ({
+        ...pl,
+        substratoEspecificacao: null,
+        substratoFormatoModo: "auto_melhor",
+        custoUnitarioSubstratoOverride: null,
+        cutMode: "auto",
+      }));
+      return;
+    }
     const match = findProfileForSubstrateCode(substrateProfileGroups, variationKey);
     if (!match.candidate) return;
     updatePlano(planoIdx, (pl) => ({
@@ -1959,20 +1973,42 @@ export function OrcamentoEditorView({
                         resolvedMatch.group
                       : undefined;
                     const variations = selGroup ? sortVariationCandidates(selGroup.candidates) : [];
-                    const selVarKey =
-                      resolvedMatch.candidate?.key ??
-                      (hasExplicitSub ? variations[0]?.key ?? pl.substratoCodigo ?? "" : "");
+                    const isBobinaGroup = variations.some((v) => v.substrate.formato_tipo === "bobina");
+                    const isAutoBobina = isBobinaGroup && pl.substratoFormatoModo !== "especifico";
+                    const selVarKey = isAutoBobina
+                      ? "__auto_bobina__"
+                      : (resolvedMatch.candidate?.key ??
+                        (hasExplicitSub ? (variations[0]?.key ?? pl.substratoCodigo ?? "") : ""));
 
-                    const variationOptions = variations.map((v) => {
-                      const un = formatVariationShortUnit(v.substrate.unidade_consumo);
-                      const pr = formatNumberBR(v.substrate.custo_unitario, 2);
-                      return {
-                        value: v.key,
-                        label: `${v.especificacao} (${v.formatoLabel})`,
-                        rightText: `R$ ${pr}/${un}`,
-                        searchText: `${v.especificacao} ${v.formatoLabel} ${v.substrate.nome}`,
-                      };
-                    });
+                    const variationOptions = [
+                      ...(isBobinaGroup
+                        ? [
+                            {
+                              value: "__auto_bobina__",
+                              label: pCalc?.folhaMaeWCm
+                                ? `Auto • ${formatNumberBR(pCalc.folhaMaeWCm / 100, 2)}m`
+                                : "Auto (melhor largura)",
+                              rightText: "Nesting",
+                              searchText: "auto automatica melhor largura nesting bobina",
+                            },
+                          ]
+                        : []),
+                      ...variations.map((v) => {
+                        const un = formatVariationShortUnit(v.substrate.unidade_consumo);
+                        const pr = formatNumberBR(v.substrate.custo_unitario, 2);
+                        const gramNum = v.substrate.gramatura_g ? String(v.substrate.gramatura_g) : "";
+                        const largM =
+                          v.substrate.formato_tipo === "bobina" && v.substrate.largura_mm > 0
+                            ? `${(v.substrate.largura_mm / 1000).toFixed(2)}m`
+                            : "";
+                        return {
+                          value: v.key,
+                          label: `${v.especificacao} (${v.formatoLabel})`,
+                          rightText: `R$ ${pr}/${un}`,
+                          searchText: `${gramNum} ${v.especificacao} ${largM} ${v.formatoLabel} ${v.substrate.nome}`,
+                        };
+                      }),
+                    ];
 
                     const dimStr =
                       pl.larguraCm > 0 && pl.alturaCm > 0
@@ -2039,32 +2075,29 @@ export function OrcamentoEditorView({
                           />
                         </td>
                         <td className="border-r border-slate-200 p-0">
-                          <select
-                            value={isSemImpressao(pl.cores) ? "sem_impressao" : pl.cores}
-                            onChange={(e) =>
-                              updatePlano(pIdx, (p) => ({ ...p, cores: e.target.value }))
+                          <SafeTextInput
+                            value={pl.cores ? formatCoresLabel(pl.cores) : ""}
+                            placeholder="Ex: 4x0"
+                            align="center"
+                            title="Digite a cor (ex.: 4x0, 4x4, 1x0, 1x1 ou Sem impressão)"
+                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400 focus:bg-amber-50"
+                            onCommit={(raw) =>
+                              updatePlano(pIdx, (p) => ({ ...p, cores: normalizeCoresInput(raw) }))
                             }
-                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-slate-900 outline-none focus:bg-amber-50"
-                          >
-                            <option value="4x4">4×4</option>
-                            <option value="4x0">4×0</option>
-                            <option value="4x1">4×1</option>
-                            <option value="1x1">1×1</option>
-                            <option value="1x0">1×0</option>
-                            <option value="sem_impressao">Sem impr.</option>
-                          </select>
+                          />
                         </td>
                         <td className="border-r border-slate-200 p-0">
                           <SearchableSelect
                             value={selGroup?.profileKey ?? ""}
                             onChange={(val) => handleChangePlanoProfile(pIdx, val)}
                             options={substrateProfileOptions}
-                            placeholder="Selecionar substrato..."
+                            placeholder="Digite o substrato..."
                             searchPlaceholder="Digite o substrato (ex: Couché, Lona 340, Adesivo...)"
                             hideIcon
+                            inlineSearch
                             minMenuWidth={310}
                             ariaLabel="Material (Substrato)"
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-slate-900 outline-none hover:bg-amber-50/70 focus:bg-amber-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-slate-900 outline-none hover:bg-amber-50/70 focus-within:bg-amber-50"
                             triggerStyle={{}}
                           />
                         </td>
@@ -2073,13 +2106,20 @@ export function OrcamentoEditorView({
                             value={selVarKey}
                             onChange={(val) => handleChangePlanoVariation(pIdx, val)}
                             options={variationOptions}
-                            placeholder={selGroup ? "Medida/Gram..." : "—"}
-                            searchPlaceholder="Digite gramatura ou medida (ex: 300g, 1.52, 66x96...)"
+                            placeholder={
+                              selGroup
+                                ? isBobinaGroup
+                                  ? "Auto (largura)"
+                                  : "Digite gram. (ex: 300)..."
+                                : "—"
+                            }
+                            searchPlaceholder="Digite gramatura ou largura (ex: 300, 115, 1.50...)"
                             disabled={!selGroup || variationOptions.length === 0}
                             hideIcon
+                            inlineSearch
                             minMenuWidth={300}
                             ariaLabel="Gramatura / Espessura / Medida"
-                            triggerClassName="flex h-7 w-full items-center justify-between gap-1 bg-transparent px-1.5 text-left font-mono text-[11.5px] text-slate-900 outline-none hover:bg-amber-50/70 focus:bg-amber-50 disabled:opacity-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-slate-900 outline-none hover:bg-amber-50/70 focus-within:bg-amber-50 disabled:opacity-50"
                             triggerStyle={{}}
                           />
                         </td>
@@ -2578,7 +2618,27 @@ export function OrcamentoEditorView({
                   onCommit={(raw) => {
                     const n = parseInt(raw, 10);
                     if (Number.isFinite(n) && n >= 1 && n <= 365) {
-                      updateItem((it) => ({ ...it, prazoDiasUteis: n }));
+                      const nextItens = draft.itens.map((it, idx) =>
+                        idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
+                      );
+                      const prazos = Array.from(
+                        new Set(
+                          nextItens
+                            .filter((it) => it.incluirNaProposta !== false)
+                            .map((it) => Math.max(1, it.prazoDiasUteis ?? n)),
+                        ),
+                      ).sort((a, b) => a - b);
+                      const prazoTexto =
+                        prazos.length === 1
+                          ? `${prazos[0]} ${prazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
+                          : prazos.length > 1
+                            ? `Conforme cada item (${prazos[0]} a ${prazos[prazos.length - 1]} dias úteis, após aprovação da arte).`
+                            : `${n} ${n === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`;
+                      onChangeDraft({
+                        ...draft,
+                        itens: nextItens,
+                        prazoEntregaTexto: prazoTexto,
+                      });
                     }
                   }}
                 />

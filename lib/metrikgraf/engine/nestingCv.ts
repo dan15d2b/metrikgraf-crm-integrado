@@ -9,6 +9,8 @@ export interface BobinaNestingInput {
   margemLateralMm?: number;
   sobreposicaoEmendaMm?: number;
   perdaInicialMetros?: number;
+  /** "auto" escolhe a orientação de menor consumo; "0" fixa 0°; "90" força giro de 90°. */
+  rotacaoModo?: "auto" | "0" | "90";
 }
 
 export interface FaixaBobinaItem {
@@ -52,17 +54,20 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
   const pecaBrutaHCm = round(Math.max(1, input.alturaPecaCm) + sangriaCm * 2, 2);
   const bocaUtilCm = round(Math.max(10, input.bocaBobinaCm - margemCm * 2), 2);
 
+  const rotacaoModo = input.rotacaoModo ?? "auto";
   const cabeNormal = pecaBrutaWCm <= bocaUtilCm;
   const cabeGirado = pecaBrutaHCm <= bocaUtilCm;
+  const permiteNormalSemEmenda = cabeNormal && rotacaoModo !== "90";
+  const permiteGiradoSemEmenda = cabeGirado && rotacaoModo !== "0";
 
-  if (cabeNormal || cabeGirado) {
-    const cols0 = cabeNormal ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaWCm)) : 0;
+  if (permiteNormalSemEmenda || permiteGiradoSemEmenda) {
+    const cols0 = permiteNormalSemEmenda ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaWCm)) : 0;
     const linM0 = cols0 > 0 ? (Math.ceil(qty / cols0) * pecaBrutaHCm) / 100 : Number.POSITIVE_INFINITY;
 
-    const cols90 = cabeGirado ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaHCm)) : 0;
+    const cols90 = permiteGiradoSemEmenda ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaHCm)) : 0;
     const linM90 = cols90 > 0 ? (Math.ceil(qty / cols90) * pecaBrutaWCm) / 100 : Number.POSITIVE_INFINITY;
 
-    const usar90 = linM90 < linM0;
+    const usar90 = rotacaoModo === "90" ? true : rotacaoModo === "0" ? false : linM90 < linM0;
     const cols = usar90 ? cols90 : cols0;
     const wNaBoca = usar90 ? pecaBrutaHCm : pecaBrutaWCm;
     const compPecaCm = usar90 ? pecaBrutaWCm : pecaBrutaHCm;
@@ -107,7 +112,8 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
   const faixasSeHorizontal = Math.ceil(pecaBrutaHCm / maxFaixaUtil);
   const linPorHorizontal = (faixasSeHorizontal * pecaBrutaWCm) / 100;
 
-  const rotacionarParaEmenda = linPorHorizontal < linPorVertical;
+  const rotacionarParaEmenda =
+    rotacaoModo === "90" ? true : rotacaoModo === "0" ? false : linPorHorizontal < linPorVertical;
   const numFaixasPorPeca = rotacionarParaEmenda ? faixasSeHorizontal : faixasSeVertical;
   const dimFatiada = rotacionarParaEmenda ? pecaBrutaHCm : pecaBrutaWCm;
   const compFaixaCm = rotacionarParaEmenda ? pecaBrutaWCm : pecaBrutaHCm;

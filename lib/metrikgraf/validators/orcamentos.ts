@@ -132,6 +132,18 @@ export const EstruturaMetalonConfigSchema = z.object({
   recuoPerimetralCm: z.number().finite().min(0).max(100).optional().default(0),
 });
 
+export const SobraAcabamentoConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  modo: z.enum(["menor_2", "maior_2", "todos_4", "um_lado", "personalizado"]).default("menor_2"),
+  valorCm: z.number().finite().min(0).max(200).default(12),
+  ladoUnico: z.enum(["cima", "baixo", "esquerda", "direita"]).optional().default("cima"),
+  cimaCm: z.number().finite().min(0).max(200).default(0),
+  baixoCm: z.number().finite().min(0).max(200).default(0),
+  esquerdaCm: z.number().finite().min(0).max(200).default(0),
+  direitaCm: z.number().finite().min(0).max(200).default(0),
+});
+export type SobraAcabamentoConfig = z.infer<typeof SobraAcabamentoConfigSchema>;
+
 export const OrcamentoPlanoDraftSchema = z.object({
   id: z.string().min(1),
   nome: z.string().trim().min(1, "Nome do plano é obrigatório").max(160),
@@ -156,6 +168,10 @@ export const OrcamentoPlanoDraftSchema = z.object({
   manualCutWCm: z.number().finite().min(5).max(500).default(33),
   manualCutHCm: z.number().finite().min(5).max(500).default(48),
   rotatedManual: z.boolean().default(false),
+  /** Modo de rotação na bobina: auto (melhor aproveitamento), 0° ou 90°. */
+  bobinaRotacaoModo: z.enum(["auto", "0", "90"]).optional(),
+  /** Sobra unificada para acabamento / bolsa / revestimento em Comunicação Visual. */
+  sobraAcabamentoConfig: SobraAcabamentoConfigSchema.optional(),
   montagemManualOverride: z.number().int().min(1).max(500).nullable().default(null),
   /** Tiro e Retiro (TR — ex.: '9TR' = 9 frente + 9 verso = 18 pçs/fl). */
   tiroRetiro: z.boolean().optional(),

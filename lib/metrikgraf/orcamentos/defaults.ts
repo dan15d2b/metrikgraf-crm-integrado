@@ -661,7 +661,19 @@ export function createOrcamentoItemFromProduto(
     paginasPorCaderno: Boolean(produto?.exige_paginas || isEditorial)
       ? Math.max(4, produto?.paginas_por_caderno ?? 16)
       : undefined,
-    cores: planoTpl?.cores || "4x4",
+    cores: prefillMedidaEMaquina ? (planoTpl?.cores || "4x4") : "",
+    sobraAcabamentoConfig: isBanner
+      ? {
+          enabled: false,
+          modo: "menor_2",
+          valorCm: 12,
+          ladoUnico: "cima",
+          cimaCm: 12,
+          baixoCm: 12,
+          esquerdaCm: 0,
+          direitaCm: 0,
+        }
+      : undefined,
     bannerConfig: isBanner
       ? {
           enabled: true,

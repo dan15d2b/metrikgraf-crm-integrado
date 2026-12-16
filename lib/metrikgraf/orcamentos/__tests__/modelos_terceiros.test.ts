@@ -11,7 +11,13 @@ import {
 } from "@/lib/metrikgraf/cadastros/defaults";
 import { DEFAULT_CLIENTES_SEED, DEFAULT_PRODUTOS_SEED } from "@/lib/metrikgraf/comercial/defaults";
 import { calcularOrcamentoCompleto } from "@/lib/metrikgraf/orcamentos/calculator";
-import { MAQUINA_IMPRESSAO_TERCEIROS_CODIGO } from "@/lib/metrikgraf/orcamentos/cvRules";
+import {
+  calcularSobrasAcabamentoCm,
+  MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
+  normalizeCoresInput,
+} from "@/lib/metrikgraf/orcamentos/cvRules";
+import { calcularNestingBobina } from "@/lib/metrikgraf/engine/nestingCv";
+import { resolveResumoComercialPdf } from "@/lib/metrikgraf/integracao/whatsappOrcamento";
 import {
   createBlankOrcamento,
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
@@ -132,5 +138,75 @@ describe("Modelos (Opção A) e Impressão de Terceiros", () => {
     expect(resZerado.itens[0]!.planos[0]!.custoImpressaoInsumos).toBe(0);
     expect(resZerado.itens[0]!.planos[0]!.custoMaquinaRkw).toBe(0);
     expect(resZerado.itens[0]!.planos[0]!.custoSubstrato).toBe(planoComCusto.custoSubstrato);
+  });
+
+  it("calcula sobra unificada para bolsa/revestimento em todos os modos e respeita rotação 90° na bobina", () => {
+    // Banner 100x130 com bolsa 12cm nos 2 lados menores (cima/baixo) => 100x154
+    const banner = calcularSobrasAcabamentoCm(100, 130, {
+      enabled: true,
+      modo: "menor_2",
+      valorCm: 12,
+    });
+    expect(banner.larguraComSobraCm).toBe(100);
+    expect(banner.alturaComSobraCm).toBe(154);
+
+    // Revestimento nos 4 lados (+5cm) => 110x140
+    const revest = calcularSobrasAcabamentoCm(100, 130, {
+      enabled: true,
+      modo: "todos_4",
+      valorCm: 5,
+    });
+    expect(revest.larguraComSobraCm).toBe(110);
+    expect(revest.alturaComSobraCm).toBe(140);
+
+    // Personalizado
+    const custom = calcularSobrasAcabamentoCm(100, 130, {
+      enabled: true,
+      modo: "personalizado",
+      cimaCm: 10,
+      baixoCm: 12,
+      esquerdaCm: 3,
+      direitaCm: 5,
+    });
+    expect(custom.larguraComSobraCm).toBe(108);
+    expect(custom.alturaComSobraCm).toBe(152);
+
+    // Rotação na bobina 1.60m para 100x154: Auto escolhe 90° (154 cabe na boca 158) vs 0° forçado
+    const nestAuto = calcularNestingBobina({
+      larguraPecaCm: 100,
+      alturaPecaCm: 154,
+      sangriaMm: 0,
+      quantidade: 2,
+      bocaBobinaCm: 160,
+      margemLateralMm: 10,
+      rotacaoModo: "auto",
+    });
+    const nest0 = calcularNestingBobina({
+      larguraPecaCm: 100,
+      alturaPecaCm: 154,
+      sangriaMm: 0,
+      quantidade: 2,
+      bocaBobinaCm: 160,
+      margemLateralMm: 10,
+      rotacaoModo: "0",
+    });
+    expect(nestAuto.rotacionada90).toBe(true);
+    expect(nest0.rotacionada90).toBe(false);
+    expect(nestAuto.metrosQuadradosTotais).toBeLessThan(nest0.metrosQuadradosTotais);
+
+    expect(normalizeCoresInput("4/0")).toBe("4x0");
+    expect(normalizeCoresInput("sem")).toBe("sem_impressao");
+    expect(normalizeCoresInput("")).toBe("");
+  });
+
+  it("sincroniza prazo de entrega e pagamento do item no PDF enviado ao cliente", () => {
+    const resumo = resolveResumoComercialPdf(
+      [{ prazoDiasUteis: 1, condicaoPagamentoTexto: "PIX — À Vista (100%)" }],
+      { condicao_pagamento_texto: "50% Entrada" },
+      { prazoEntregaTexto: "4 dias úteis, após aprovação da arte." },
+    );
+
+    expect(resumo.prazoEntregaTexto).toBe("1 dia útil, após aprovação da arte.");
+    expect(resumo.condicaoPagamentoTexto).toBe("PIX — À Vista (100%)");
   });
 });

@@ -29,6 +29,8 @@ interface SearchableSelectProps {
   ariaLabel?: string;
   portal?: boolean;
   hideIcon?: boolean;
+  /** Permite digitar diretamente no próprio campo para filtrar e selecionar com Enter. */
+  inlineSearch?: boolean;
   minMenuWidth?: number;
   triggerClassName?: string;
   triggerStyle?: React.CSSProperties;
@@ -55,6 +57,7 @@ export function SearchableSelect({
   ariaLabel,
   portal = true,
   hideIcon = false,
+  inlineSearch = false,
   minMenuWidth = 260,
   triggerClassName,
   triggerStyle,
@@ -76,7 +79,7 @@ export function SearchableSelect({
   } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -144,9 +147,11 @@ export function SearchableSelect({
   useEffect(() => {
     if (!open) return;
 
-    const rafId = requestAnimationFrame(() => {
-      searchInputRef.current?.focus();
-    });
+    const rafId = !inlineSearch
+      ? requestAnimationFrame(() => {
+          searchInputRef.current?.focus();
+        })
+      : 0;
 
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -175,7 +180,7 @@ export function SearchableSelect({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [open, inlineSearch]);
 
   const handleSelect = (nextValue: string) => {
     onChange(nextValue);
@@ -227,43 +232,45 @@ export function SearchableSelect({
             } as React.CSSProperties)
       }
     >
-      <div
-        className="flex items-center gap-2 border-b px-3 py-2"
-        style={{
-          backgroundColor: "var(--crm-surface-muted, #f8fafc)",
-          borderColor: "var(--crm-border, #e2e8f0)",
-        }}
-      >
-        <Search className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-accent, #0284c7)" }} />
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActiveIdx(0);
+      {!inlineSearch && (
+        <div
+          className="flex items-center gap-2 border-b px-3 py-2"
+          style={{
+            backgroundColor: "var(--crm-surface-muted, #f8fafc)",
+            borderColor: "var(--crm-border, #e2e8f0)",
           }}
-          onKeyDown={handleInputKeyDown}
-          placeholder={searchPlaceholderText}
-          className="w-full bg-transparent text-xs outline-hidden"
-          style={{ color: "var(--crm-text, #0f172a)" }}
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => {
-              setQuery("");
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--crm-accent, #0284c7)" }} />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
               setActiveIdx(0);
-              searchInputRef.current?.focus();
             }}
-            aria-label={t("Limpar busca")}
-            className="rounded-sm p-0.5 transition hover:opacity-80"
-            style={{ color: "var(--crm-text-subtle, #64748b)" }}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+            onKeyDown={handleInputKeyDown}
+            placeholder={searchPlaceholderText}
+            className="w-full bg-transparent text-xs outline-hidden"
+            style={{ color: "var(--crm-text, #0f172a)" }}
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setActiveIdx(0);
+                searchInputRef.current?.focus();
+              }}
+              aria-label={t("Limpar busca")}
+              className="rounded-sm p-0.5 transition hover:opacity-80"
+              style={{ color: "var(--crm-text-subtle, #64748b)" }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="max-h-72 overflow-y-auto py-1">
         {allowClear && !query.trim() && (
@@ -359,56 +366,123 @@ export function SearchableSelect({
 
   return (
     <div ref={containerRef} className="relative min-w-0 flex-1">
-      <button
-        ref={triggerRef}
-        type="button"
-        disabled={disabled}
-        aria-expanded={open}
-        aria-label={ariaLabel ?? placeholderText}
-        onClick={() => {
-          if (disabled) return;
-          setOpen((prev) => {
-            if (prev) setQuery("");
-            setActiveIdx(0);
-            return !prev;
-          });
-        }}
-        className={
-          triggerClassName ??
-          `${INPUT_BASE} flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60`
-        }
-        style={
-          triggerStyle ?? {
-            backgroundColor: "var(--crm-surface-muted)",
-            borderColor: open ? "var(--crm-accent)" : "var(--crm-border-strong)",
-            color: selectedOption ? "var(--crm-text)" : "var(--crm-text-muted)",
+      {inlineSearch ? (
+        <div
+          ref={(el) => {
+            triggerRef.current = el;
+          }}
+          className={
+            triggerClassName ??
+            `${INPUT_BASE} flex items-center justify-between gap-1.5 text-left`
           }
-        }
-      >
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {!hideIcon && (
-            <Search
-              className="h-3.5 w-3.5 shrink-0"
-              style={{ color: open ? "var(--crm-accent)" : "var(--crm-text-subtle)" }}
-            />
-          )}
-          <span className="truncate font-medium">
-            {selectedOption ? selectedOption.label : placeholderText}
-          </span>
-        </span>
-        {selectedOption?.rightText && !triggerClassName && (
-          <span
-            className="hidden shrink-0 font-mono text-[11px] sm:inline"
+          style={
+            triggerStyle ?? {
+              backgroundColor: "var(--crm-surface-muted)",
+              borderColor: open ? "var(--crm-accent)" : "var(--crm-border-strong)",
+              color: selectedOption ? "var(--crm-text)" : "var(--crm-text-muted)",
+            }
+          }
+        >
+          <input
+            ref={searchInputRef}
+            type="text"
+            disabled={disabled}
+            aria-label={ariaLabel ?? placeholderText}
+            value={open ? query : selectedOption ? selectedOption.label : ""}
+            placeholder={open ? (selectedOption?.label ?? searchPlaceholderText) : placeholderText}
+            onFocus={() => {
+              if (disabled) return;
+              setQuery("");
+              setActiveIdx(0);
+              setOpen(true);
+            }}
+            onClick={() => {
+              if (disabled) return;
+              if (!open) {
+                setQuery("");
+                setActiveIdx(0);
+                setOpen(true);
+              }
+            }}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIdx(0);
+              if (!open) setOpen(true);
+            }}
+            onKeyDown={handleInputKeyDown}
+            className="min-w-0 flex-1 bg-transparent font-medium text-inherit outline-none placeholder:text-slate-400"
+          />
+          <ChevronDown
+            onClick={() => {
+              if (disabled) return;
+              if (open) {
+                setOpen(false);
+                setQuery("");
+              } else {
+                setQuery("");
+                setActiveIdx(0);
+                setOpen(true);
+                searchInputRef.current?.focus();
+              }
+            }}
+            className={`h-3.5 w-3.5 shrink-0 cursor-pointer transition-transform duration-150 [transition-timing-function:var(--crm-ease-out)] ${open ? "rotate-180" : ""}`}
             style={{ color: "var(--crm-text-subtle)" }}
-          >
-            {selectedOption.rightText}
+          />
+        </div>
+      ) : (
+        <button
+          ref={(el) => {
+            triggerRef.current = el;
+          }}
+          type="button"
+          disabled={disabled}
+          aria-expanded={open}
+          aria-label={ariaLabel ?? placeholderText}
+          onClick={() => {
+            if (disabled) return;
+            setOpen((prev) => {
+              if (prev) setQuery("");
+              setActiveIdx(0);
+              return !prev;
+            });
+          }}
+          className={
+            triggerClassName ??
+            `${INPUT_BASE} flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60`
+          }
+          style={
+            triggerStyle ?? {
+              backgroundColor: "var(--crm-surface-muted)",
+              borderColor: open ? "var(--crm-accent)" : "var(--crm-border-strong)",
+              color: selectedOption ? "var(--crm-text)" : "var(--crm-text-muted)",
+            }
+          }
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {!hideIcon && (
+              <Search
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: open ? "var(--crm-accent)" : "var(--crm-text-subtle)" }}
+              />
+            )}
+            <span className="truncate font-medium">
+              {selectedOption ? selectedOption.label : placeholderText}
+            </span>
           </span>
-        )}
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 [transition-timing-function:var(--crm-ease-out)] ${open ? "rotate-180" : ""}`}
-          style={{ color: "var(--crm-text-subtle)" }}
-        />
-      </button>
+          {selectedOption?.rightText && !triggerClassName && (
+            <span
+              className="hidden shrink-0 font-mono text-[11px] sm:inline"
+              style={{ color: "var(--crm-text-subtle)" }}
+            >
+              {selectedOption.rightText}
+            </span>
+          )}
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 [transition-timing-function:var(--crm-ease-out)] ${open ? "rotate-180" : ""}`}
+            style={{ color: "var(--crm-text-subtle)" }}
+          />
+        </button>
+      )}
 
       {open && (portal && typeof document !== "undefined" ? createPortal(dropdownContent, document.body) : dropdownContent)}
     </div>

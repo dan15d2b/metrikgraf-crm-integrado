@@ -41,6 +41,7 @@ import {
 } from "@/lib/metrikgraf/engine/papelEspessura";
 import {
   calcularCompensacaoAcmCmPorLado,
+  calcularSobrasAcabamentoCm,
   isImpressaoTerceiros,
   isSemImpressao,
   MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
@@ -1562,9 +1563,14 @@ function evaluateSingleMachineOnPlano(params: {
   const techRules = evaluatePlanoTechnicalRules(substrate, machine, plano);
 
   if (substrate.formato_tipo === "bobina") {
+    const sobraBob = calcularSobrasAcabamentoCm(
+      plano.larguraCm,
+      plano.alturaCm,
+      plano.sobraAcabamentoConfig,
+    );
     const bobRes = calcularNestingBobina({
-      larguraPecaCm: plano.larguraCm,
-      alturaPecaCm: plano.alturaCm,
+      larguraPecaCm: sobraBob.larguraComSobraCm,
+      alturaPecaCm: sobraBob.alturaComSobraCm,
       sangriaMm: item.sangriaMm,
       quantidade: qty * Math.max(1, plano.paginasOuVias),
       bocaBobinaCm: Math.min(
@@ -1574,6 +1580,7 @@ function evaluateSingleMachineOnPlano(params: {
       margemLateralMm: machine.margem_lateral_mm || 10,
       sobreposicaoEmendaMm: Math.max(10, Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) * 10),
       perdaInicialMetros: 0.5,
+      rotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
     });
 
     const m2Base = bobRes.metrosQuadradosTotais;
@@ -3163,10 +3170,18 @@ export function calcularItemOrcamento(
 
     let candidates: SubstrateVariationCandidate[] = [];
     if (plano.substratoFormatoModo !== "especifico" && targetGroup) {
-      const bySpec = targetSpec
-        ? targetGroup.candidates.filter((c) => c.especificacao === targetSpec)
-        : targetGroup.candidates;
-      candidates = bySpec.length > 0 ? bySpec : targetGroup.candidates;
+      const isBobinaGroup = targetGroup.candidates.some(
+        (c) => c.substrate.formato_tipo === "bobina",
+      );
+      if (isBobinaGroup) {
+        // Para bobinas em modo automático, testa TODAS as larguras reais cadastradas para encontrar o melhor aproveitamento/custo
+        candidates = targetGroup.candidates;
+      } else {
+        const bySpec = targetSpec
+          ? targetGroup.candidates.filter((c) => c.especificacao === targetSpec)
+          : targetGroup.candidates;
+        candidates = bySpec.length > 0 ? bySpec : targetGroup.candidates;
+      }
     } else if (codeMatch.candidate) {
       candidates = [codeMatch.candidate];
     }

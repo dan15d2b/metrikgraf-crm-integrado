@@ -131,7 +131,41 @@ function buildCustomerSafeWhatsAppMessage(
   return parts.join("\n");
 }
 
-async function buildOrcamentoPdfInput(
+export function resolveResumoComercialPdf(
+  itens: Array<{ prazoDiasUteis: number; condicaoPagamentoTexto?: string | null }>,
+  orcRow: Record<string, unknown>,
+  payloadJson: Record<string, unknown>,
+): { condicaoPagamentoTexto: string; prazoEntregaTexto: string | null } {
+  const uniquePrazos = Array.from(
+    new Set(itens.map((it) => Math.max(1, Math.trunc(it.prazoDiasUteis || 1)))),
+  ).sort((a, b) => a - b);
+  const prazoEntregaTexto =
+    uniquePrazos.length === 1
+      ? `${uniquePrazos[0]} ${uniquePrazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
+      : uniquePrazos.length > 1
+        ? `Conforme cada item (${uniquePrazos[0]} a ${uniquePrazos[uniquePrazos.length - 1]} dias úteis, após aprovação da arte).`
+        : payloadJson.prazoEntregaTexto
+          ? String(payloadJson.prazoEntregaTexto).trim()
+          : null;
+
+  const uniquePagtosItem = Array.from(
+    new Set(
+      itens
+        .map((it) => (it.condicaoPagamentoTexto ?? "").trim())
+        .filter((s) => s.length > 0),
+    ),
+  );
+  const condicaoPagamentoTexto =
+    uniquePagtosItem.length === 1
+      ? uniquePagtosItem[0]!
+      : uniquePagtosItem.length > 1
+        ? "Conforme especificado em cada item."
+        : String(orcRow.condicao_pagamento_texto ?? "À vista / PIX").trim();
+
+  return { condicaoPagamentoTexto, prazoEntregaTexto };
+}
+
+export async function buildOrcamentoPdfInput(
   admin: SupabaseClient,
   organizationId: string,
   orcRow: Record<string, unknown>,
@@ -295,15 +329,19 @@ async function buildOrcamentoPdfInput(
     };
   });
 
+  const { condicaoPagamentoTexto, prazoEntregaTexto } = resolveResumoComercialPdf(
+    itens,
+    orcRow,
+    payloadJson,
+  );
+
   return {
     codigoExibicao,
     dataEmissao,
     validadeDias,
     vendedorNome: orcRow.vendedor_nome ? String(orcRow.vendedor_nome).trim() || null : null,
-    condicaoPagamentoTexto: String(orcRow.condicao_pagamento_texto ?? "À vista / PIX").trim(),
-    prazoEntregaTexto: payloadJson.prazoEntregaTexto
-      ? String(payloadJson.prazoEntregaTexto).trim()
-      : null,
+    condicaoPagamentoTexto,
+    prazoEntregaTexto,
     observacoesComerciais: orcRow.observacoes_comerciais
       ? String(orcRow.observacoes_comerciais).trim()
       : null,
