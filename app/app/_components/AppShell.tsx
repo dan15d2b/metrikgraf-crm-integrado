@@ -87,7 +87,7 @@ function WorkspacePanes({
       )}
       {secondaryTabs.map((tab) => {
         const isActive = tab.id === activeTabId;
-        const iframeSrc = appendTabFrameParams(tab.href, tab.id);
+        const iframeSrc = appendTabFrameParams(tab.initialHref, tab.id);
         return (
           <iframe
             key={tab.id}

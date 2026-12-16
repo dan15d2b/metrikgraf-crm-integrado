@@ -169,7 +169,7 @@ export function OsWorkspaceView({
   onToggleChecklist: (os: OrdemServicoRecord, checkId: string) => void;
   onUpdateEntregaObs: (
     os: OrdemServicoRecord,
-    patch: { modalidadeEntrega?: string; instrucoesTecnicas?: string },
+    patch: { modalidadeEntrega?: string; instrucoesTecnicas?: string; prazoEntrega?: string },
   ) => void;
   onDismissAlertaPerdido?: (os: OrdemServicoRecord) => void;
   onOpenRegistrarPagamento: (os: OrdemServicoRecord) => void;
@@ -1425,6 +1425,32 @@ export function OsWorkspaceView({
 
               {effectiveTab === "entrega" && (
                 <div className="space-y-3.5 text-[13px]">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                      {t("Prazo de Entrega")}
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={(() => {
+                        const dt = new Date(activeOs.prazoEntrega);
+                        if (Number.isNaN(dt.getTime())) return "";
+                        const pad = (n: number) => String(n).padStart(2, "0");
+                        return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+                      })()}
+                      onChange={(e) => {
+                        if (!e.target.value) return;
+                        const dt = new Date(e.target.value);
+                        if (Number.isNaN(dt.getTime())) return;
+                        onUpdateEntregaObs(activeOs, { prazoEntrega: dt.toISOString() });
+                      }}
+                      className="h-10 w-full rounded-xl border px-3 text-[13px] font-semibold outline-hidden"
+                      style={{
+                        backgroundColor: "var(--crm-surface-muted)",
+                        borderColor: "var(--crm-border-strong)",
+                      }}
+                    />
+                  </div>
+
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                       {t("Modalidade de Entrega")}

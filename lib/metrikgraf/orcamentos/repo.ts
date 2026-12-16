@@ -1460,8 +1460,25 @@ export async function salvarOrcamentoOrg(
     ...d.cliente,
     clienteId: resolvedContactId,
   };
+  const includedItensPrazo = d.itens.filter((it) => it.incluirNaProposta !== false);
+  const prazoItensSource = includedItensPrazo.length > 0 ? includedItensPrazo : d.itens;
+  const uniquePrazos = Array.from(
+    new Set(
+      prazoItensSource
+        .map((it) => Math.trunc(Number(it.prazoDiasUteis)))
+        .filter((n) => Number.isFinite(n) && n >= 1),
+    ),
+  ).sort((a, b) => a - b);
+  const resolvedPrazoEntregaTexto =
+    uniquePrazos.length === 1
+      ? `${uniquePrazos[0]} ${uniquePrazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
+      : uniquePrazos.length > 1
+        ? `Conforme cada item (${uniquePrazos[0]} a ${uniquePrazos[uniquePrazos.length - 1]} dias úteis, após aprovação da arte).`
+        : d.prazoEntregaTexto ?? "Entrega a combinar";
+
   const payloadToPersist: OrcamentoPayload & { semaforoMargem: SemaforoMargem } = {
     ...d,
+    prazoEntregaTexto: resolvedPrazoEntregaTexto,
     contactId: resolvedContactId,
     leadId: resolvedLeadId,
     conversationId: resolvedConversationId,
@@ -1523,7 +1540,7 @@ export async function salvarOrcamentoOrg(
           margem_lucro_pct: calc.margemRealSobreVendaPct,
           taxa_pagamento_pct: calc.taxaPagamentoPct,
           quantidade_os: d.quantidadeOs ?? 1,
-          prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
+          prazo_entrega_texto: resolvedPrazoEntregaTexto,
           total_manual_override: d.totalManualOverride ?? null,
           custo_total: calc.custoTotal,
           valor_total: calc.valorFinalComTaxas,
@@ -1577,7 +1594,7 @@ export async function salvarOrcamentoOrg(
         margem_lucro_pct: calc.margemRealSobreVendaPct,
         taxa_pagamento_pct: calc.taxaPagamentoPct,
         quantidade_os: d.quantidadeOs ?? 1,
-        prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
+        prazo_entrega_texto: resolvedPrazoEntregaTexto,
         total_manual_override: d.totalManualOverride ?? null,
         custo_total: calc.custoTotal,
         valor_total: calc.valorFinalComTaxas,
@@ -1652,7 +1669,7 @@ export async function salvarOrcamentoOrg(
       margem_lucro_pct: calc.margemRealSobreVendaPct,
       taxa_pagamento_pct: calc.taxaPagamentoPct,
       quantidade_os: d.quantidadeOs ?? 1,
-      prazo_entrega_texto: d.prazoEntregaTexto ?? "Entrega a combinar",
+      prazo_entrega_texto: resolvedPrazoEntregaTexto,
       total_manual_override: d.totalManualOverride ?? null,
       custo_total: calc.custoTotal,
       valor_total: calc.valorFinalComTaxas,

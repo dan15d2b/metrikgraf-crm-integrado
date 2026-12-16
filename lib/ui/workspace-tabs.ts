@@ -27,8 +27,10 @@ export interface WorkspaceTabItem {
   key: string;
   kind: WorkspaceTabKind;
   title: string;
-  /** URL limpa (sem `__tab=1`). */
+  /** URL limpa atual exibida/ativa (sem `__tab=1`). */
   href: string;
+  /** URL inicial imutável do iframe: atualizações de título/href NUNCA recarregam o iframe montado. */
+  initialHref: string;
   /** Se true, esta aba renderiza os `{children}` originais do AppShell. */
   isPrimary?: boolean;
 }

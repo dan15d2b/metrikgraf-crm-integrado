@@ -59,10 +59,10 @@ const CONDICAO_PRESETS: Array<{
 ];
 
 function computeDefaultPrazoDateLocal(orc: OrcamentoRecord): string {
-  const maxDias = Math.max(
-    1,
-    orc.itens.reduce((mx, it) => Math.max(mx, it.prazoDiasUteis || 4), 4),
-  );
+  const included = orc.itens.filter((it) => it.incluirNaProposta !== false);
+  const source = included.length > 0 ? included : orc.itens;
+  const maxDias =
+    source.reduce((mx, it) => Math.max(mx, Math.trunc(Number(it.prazoDiasUteis) || 0)), 0) || 4;
   const dt = new Date();
   let added = 0;
   while (added < maxDias) {

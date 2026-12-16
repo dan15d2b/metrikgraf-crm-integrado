@@ -72,6 +72,7 @@ export function WorkspaceTabsProvider({
         kind: meta.kind,
         title: meta.title,
         href: initialHref,
+        initialHref,
         isPrimary: true,
       },
     ];
@@ -131,6 +132,7 @@ export function WorkspaceTabsProvider({
               kind: item.kind || meta.kind,
               title: item.title || meta.title,
               href: clean,
+              initialHref: clean,
               isPrimary: false,
             });
           }
@@ -261,6 +263,7 @@ export function WorkspaceTabsProvider({
         kind,
         title,
         href: cleanHref,
+        initialHref: cleanHref,
         isPrimary: false,
       };
 
@@ -311,6 +314,7 @@ export function WorkspaceTabsProvider({
         kind: "inbox",
         title: "Inbox",
         href: "/app/inbox",
+        initialHref: "/app/inbox",
         isPrimary: false,
       };
       setTabs([fallback]);

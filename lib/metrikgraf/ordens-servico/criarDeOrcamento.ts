@@ -425,17 +425,17 @@ export async function criarOsDeOrcamento(
     builtFromEngine?.unidadeComercial ??
     String(selectedRawItem?.unidade_comercial ?? selectedRawDados.unidadeComercial ?? "Un");
 
-  const prazoDias = Math.max(
-    1,
-    rawItems.reduce(
-      (maxDias, it) =>
-        Math.max(
-          maxDias,
-          Math.trunc(Number(it.prazo_dias_uteis ?? parseJsonObj(it.dados_json ?? it).prazoDiasUteis ?? 4)),
-        ),
-      4,
-    ),
+  const includedRawForPrazo = rawItems.filter(
+    (it) => parseJsonObj(it.dados_json ?? it).incluirNaProposta !== false,
   );
+  const prazoSource = includedRawForPrazo.length > 0 ? includedRawForPrazo : rawItems;
+  const prazoDias =
+    prazoSource.reduce((maxDias, it) => {
+      const val = Math.trunc(
+        Number(it.prazo_dias_uteis ?? parseJsonObj(it.dados_json ?? it).prazoDiasUteis ?? 0),
+      );
+      return Number.isFinite(val) && val > maxDias ? val : maxDias;
+    }, 0) || 4;
 
   const cliSnap = parseJsonObj(orcRow.cliente_snapshot_json);
   const clienteSnapshotJson = {

@@ -1299,9 +1299,9 @@ export function OrcamentoEditorView({
         color: "var(--crm-text)",
       }}
     >
-      {/* BARRA SUPERIOR FIXA EM UMA LINHA */}
+      {/* BARRA SUPERIOR FIXA NO TOPO DO DOCUMENTO (SOMENTE O RODAPÉ FLUTUA) */}
       <header
-        className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b px-3 py-2 shadow-xs xl:flex-nowrap"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b px-3 py-2 shadow-xs xl:flex-nowrap"
         style={{
           backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-border)",
@@ -2755,36 +2755,35 @@ export function OrcamentoEditorView({
                 Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
               </span>
               <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2">
-                <SafeTextInput
-                  value={String(activeItem.prazoDiasUteis ?? 4)}
-                  align="right"
-                  className="w-9 bg-transparent font-mono text-xs font-bold text-slate-900 outline-none"
-                  onCommit={(raw) => {
-                    const n = parseInt(raw, 10);
-                    if (Number.isFinite(n) && n >= 1 && n <= 365) {
-                      const nextItens = draft.itens.map((it, idx) =>
-                        idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
-                      );
-                      const prazos = Array.from(
-                        new Set(
-                          nextItens
-                            .filter((it) => it.incluirNaProposta !== false)
-                            .map((it) => Math.max(1, it.prazoDiasUteis ?? n)),
-                        ),
-                      ).sort((a, b) => a - b);
-                      const prazoTexto =
-                        prazos.length === 1
-                          ? `${prazos[0]} ${prazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
-                          : prazos.length > 1
-                            ? `Conforme cada item (${prazos[0]} a ${prazos[prazos.length - 1]} dias úteis, após aprovação da arte).`
-                            : `${n} ${n === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`;
-                      onChangeDraft({
-                        ...draft,
-                        itens: nextItens,
-                        prazoEntregaTexto: prazoTexto,
-                      });
-                    }
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={activeItem.prazoDiasUteis ?? 4}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value, 10);
+                    if (!Number.isFinite(n) || n < 1 || n > 365) return;
+                    const nextItens = draft.itens.map((it, idx) =>
+                      idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
+                    );
+                    const included = nextItens.filter((it) => it.incluirNaProposta !== false);
+                    const source = included.length > 0 ? included : nextItens;
+                    const prazos = Array.from(
+                      new Set(source.map((it) => Math.max(1, it.prazoDiasUteis ?? n))),
+                    ).sort((a, b) => a - b);
+                    const prazoTexto =
+                      prazos.length === 1
+                        ? `${prazos[0]} ${prazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
+                        : prazos.length > 1
+                          ? `Conforme cada item (${prazos[0]} a ${prazos[prazos.length - 1]} dias úteis, após aprovação da arte).`
+                          : `${n} ${n === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`;
+                    onChangeDraft({
+                      ...draft,
+                      itens: nextItens,
+                      prazoEntregaTexto: prazoTexto,
+                    });
                   }}
+                  className="w-11 bg-transparent text-right font-mono text-xs font-bold text-slate-900 outline-none"
                 />
                 <span className="ml-1 text-[11px] text-slate-500">dias úteis</span>
               </div>

@@ -217,7 +217,16 @@ export function OrcamentosWorkspaceView({
 
   useEffect(() => {
     if (!activeDraft) {
-      updateCurrentWorkspaceTabMeta({ title: "Orçamentos", href: "/app/orcamentos" });
+      // Enquanto ainda está carregando ou aguardando aplicar deep-link de conversa/lead,
+      // não sobrescreve o título da aba nem envia href que possa interferir na abertura.
+      const hasDeepLink = Boolean(
+        initialParams?.leadId ||
+          initialParams?.contactId ||
+          initialParams?.conversationId ||
+          initialParams?.orcamentoId,
+      );
+      if (loading || (hasDeepLink && !deepLinkAppliedRef.current)) return;
+      updateCurrentWorkspaceTabMeta({ title: "Orçamentos" });
       return;
     }
     const nome = activeDraft.cliente.nomeRazao?.trim();
@@ -227,7 +236,14 @@ export function OrcamentosWorkspaceView({
         ? `Orç. #${activeDraft.codigoExibicao}`
         : "Novo Orçamento";
     updateCurrentWorkspaceTabMeta({ title: label });
-  }, [activeDraft?.id, activeDraft?.codigoExibicao, activeDraft?.cliente.nomeRazao, activeDraft]);
+  }, [
+    activeDraft,
+    loading,
+    initialParams?.leadId,
+    initialParams?.contactId,
+    initialParams?.conversationId,
+    initialParams?.orcamentoId,
+  ]);
 
   const handleCreateNew = () => {
     const validSeqs = orcamentos

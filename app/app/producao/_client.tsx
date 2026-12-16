@@ -269,7 +269,7 @@ export function ProducaoOsClient({
 
   const handleUpdateEntregaObs = (
     os: OrdemServicoRecord,
-    patch: { modalidadeEntrega?: string; instrucoesTecnicas?: string },
+    patch: { modalidadeEntrega?: string; instrucoesTecnicas?: string; prazoEntrega?: string },
   ) => {
     void handlePatchOs(os, patch, `${os.codigoExibicao} ${t("atualizada.")}`);
   };
