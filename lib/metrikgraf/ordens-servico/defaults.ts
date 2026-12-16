@@ -413,8 +413,12 @@ export function buildOrdemServicoFromOrcamento(params: {
     const folhasInteiras = calcPlano?.folhasInteirasEstoque ?? tel?.fullStockSheets ?? 0;
     const folhasMaq = calcPlano?.folhasBrutasMaquina ?? tel?.grossMachineSheets ?? 0;
     const formatoCorteLabel = calcPlano?.formatoCorteLabel ?? tel?.cutLabel ?? "Automático";
-    const cutWCm = tel?.cutWCm ?? stockWCm;
-    const cutHCm = tel?.cutHCm ?? stockHCm;
+    const resolvedCutWCm = calcPlano?.corteMaqWCm ?? tel?.cutWCm ?? stockWCm;
+    const resolvedCutHCm = calcPlano?.corteMaqHCm ?? tel?.cutHCm ?? stockHCm;
+    const cutParts = Math.max(1, calcPlano?.formatoCorteN ?? tel?.cutParts ?? 1);
+    const cols = Math.max(1, calcPlano?.colunas ?? tel?.cols ?? 1);
+    const rows = Math.max(1, calcPlano?.linhas ?? tel?.rows ?? 1);
+    const effectiveUp = Math.max(1, calcPlano?.pecasPorFolha ?? tel?.effectiveUp ?? cols * rows);
     const bandejasQtd = tel?.chapaRes?.bandejas.length ?? itemDraft.quantidade;
     const metrosLin = calcPlano?.metrosLinearesBobina ?? 0;
     const metrosM2 = calcPlano?.metrosQuadradosTotais ?? 0;
@@ -471,14 +475,14 @@ export function buildOrdemServicoFromOrcamento(params: {
       formatoCorteLabel,
       folhasInteirasEstoque: folhasInteiras,
       folhasBrutasMaquina: folhasMaq,
-      cutParts: tel?.cutParts ?? 1,
-      cutWCm,
-      cutHCm,
-      feedWCm: tel?.feedWCm ?? cutWCm,
-      feedHCm: tel?.feedHCm ?? cutHCm,
-      cols: tel?.cols ?? 1,
-      rows: tel?.rows ?? 1,
-      effectiveUp: tel?.effectiveUp ?? 1,
+      cutParts,
+      cutWCm: resolvedCutWCm,
+      cutHCm: resolvedCutHCm,
+      feedWCm: resolvedCutWCm,
+      feedHCm: resolvedCutHCm,
+      cols,
+      rows,
+      effectiveUp,
       rotated: tel?.rotated ?? false,
       gripperMm: pInput?.gripperMm ?? 12,
       maquinaNome: calcPlano?.machine?.nome ?? "Equipamento padrão",
@@ -492,8 +496,8 @@ export function buildOrdemServicoFromOrcamento(params: {
         folhasInteirasEstoque: folhasInteiras,
         folhasBrutasMaquina: folhasMaq,
         formatoCorteLabel,
-        cutWCm,
-        cutHCm,
+        cutWCm: resolvedCutWCm,
+        cutHCm: resolvedCutHCm,
         stockWCm,
         stockHCm,
         bandejasQtd,

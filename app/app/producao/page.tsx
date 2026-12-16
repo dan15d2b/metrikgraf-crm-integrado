@@ -26,7 +26,7 @@ export default async function ProducaoPage({
   }
 
   const sp = await searchParams;
-  const rawOsId = sp.osId ?? sp.id;
+  const rawOsId = sp.os ?? sp.osId ?? sp.id;
   const initialOsId = typeof rawOsId === "string" && rawOsId.trim() ? rawOsId.trim() : undefined;
   const t = (texto: string) => traduzir(texto, user.idioma);
 

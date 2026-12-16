@@ -62,7 +62,7 @@ import type {
 } from "@/lib/metrikgraf/validators/ordensServico";
 
 type ViewMode = "quadro" | "lista";
-type FinFilter = "todos" | "sem_sinal" | "parcial" | "quitado";
+type FinFilter = "em_aberto" | "todos" | "sem_sinal" | "parcial" | "quitado" | "concluidas";
 type InspectorTab = "caixa" | "producao" | "entrega";
 
 const ETAPA_COL_LABELS: Record<OsEtapaKanban, string> = {
@@ -185,9 +185,9 @@ export function OsWorkspaceView({
 }) {
   const t = useT();
   const locale = useTagDeIdioma();
-  const [viewMode, setViewMode] = useState<ViewMode>("quadro");
+  const [viewMode, setViewMode] = useState<ViewMode>("lista");
   const [searchQ, setSearchQ] = useState("");
-  const [finFilter, setFinFilter] = useState<FinFilter>("todos");
+  const [finFilter, setFinFilter] = useState<FinFilter>("em_aberto");
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("caixa");
   const [draggedOsId, setDraggedOsId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<OsEtapaKanban | null>(null);
@@ -327,6 +327,8 @@ export function OsWorkspaceView({
     const q = searchQ.trim().toLowerCase();
     return ordens.filter((os) => {
       if (!os.ativo) return false;
+      if (finFilter === "em_aberto" && os.etapaKanban === "entregue") return false;
+      if (finFilter === "concluidas" && os.etapaKanban !== "entregue") return false;
       const fin = computeOsFinanceiro(os);
       if (finFilter === "sem_sinal" && fin.situacao !== "sem_sinal") return false;
       if (finFilter === "parcial" && fin.situacao !== "parcial" && fin.situacao !== "sinal_pago") {
@@ -502,14 +504,16 @@ export function OsWorkspaceView({
 
         <PillNav<FinFilter>
           size="sm"
-          ariaLabel={t("Filtrar O.S. por situação financeira")}
+          ariaLabel={t("Filtrar O.S. por status e situação financeira")}
           value={finFilter}
           onChange={setFinFilter}
           items={[
+            { id: "em_aberto", label: t("Em Aberto") },
             { id: "todos", label: t("Todos") },
             { id: "sem_sinal", label: t("Sem Sinal") },
             { id: "parcial", label: t("Sinal / Parcial") },
             { id: "quitado", label: t("Quitados") },
+            { id: "concluidas", label: t("Concluídas") },
           ]}
         />
       </div>
@@ -1435,6 +1439,20 @@ export function OsWorkspaceView({
                     {t("Registrar Pagamento / Baixa")}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => onOpenPrintA4(activeOs, "cliente")}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
+                  style={{
+                    borderColor: "var(--crm-accent)",
+                    backgroundColor: "var(--crm-accent-soft)",
+                    color: "var(--crm-accent)",
+                  }}
+                >
+                  <FileText className="h-4 w-4" />
+                  {t("Imprimir O.S. — Via do Cliente (Comprovante)")}
+                </button>
 
                 {canSeeOsFinance && (
                   <button

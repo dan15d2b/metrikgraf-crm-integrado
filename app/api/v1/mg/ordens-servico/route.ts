@@ -20,6 +20,8 @@ import {
   registrarPagamentoOsOrg,
 } from "@/lib/metrikgraf/ordens-servico/repo";
 import { OsEtapaKanbanEnum } from "@/lib/metrikgraf/validators/ordensServico";
+import { enviarOsClienteWhatsApp } from "@/lib/metrikgraf/integracao/whatsappOsCliente";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +32,16 @@ const fromOrcamentoBodySchema = z.object({
   marcarSinalPago: z.boolean().optional(),
   modalidadeEntrega: z.string().trim().min(2).optional(),
   localEntrega: z.string().nullable().optional(),
+  formaPagamentoPrevista: z.string().trim().max(40).optional(),
+  condicaoPagamento: z
+    .enum(["a_vista", "sinal_50_50", "faturado", "entrada_personalizada", "parcelado"])
+    .optional(),
+  condicaoPagamentoTexto: z.string().trim().max(160).optional(),
+  valorEntrada: z.number().finite().min(0).optional(),
+  artePronta: z.boolean().optional(),
+  prazoEntrega: z.string().trim().optional(),
+  bloquearProducaoSemSinal: z.boolean().optional(),
+  enviarWhatsappCliente: z.boolean().optional(),
 });
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -141,6 +153,14 @@ export async function POST(req: NextRequest): Promise<Response> {
           itemIndex: d.itemIndex,
           modalidadeEntrega: d.modalidadeEntrega,
           localEntrega: d.localEntrega,
+          etapaKanbanInicial: d.artePronta ? "pre_impressao" : "aguardando_arte",
+          statusArteInicial: d.artePronta ? "aprovada" : "pendente",
+          formaPagamentoPrevista: d.formaPagamentoPrevista,
+          condicaoPagamento: d.condicaoPagamento,
+          condicaoPagamentoTexto: d.condicaoPagamentoTexto,
+          valorEntradaPrevisto: d.valorEntrada,
+          prazoEntregaIso: d.prazoEntrega || undefined,
+          bloquearProducaoSemSinal: d.bloquearProducaoSemSinal,
         },
       );
 
@@ -151,10 +171,12 @@ export async function POST(req: NextRequest): Promise<Response> {
         });
       }
 
+      const entradaBruta =
+        d.valorEntrada !== undefined ? d.valorEntrada : record.valorEntradaPrevisto;
       if (
         osRes.created &&
         d.marcarSinalPago &&
-        record.valorEntradaPrevisto > 0 &&
+        entradaBruta > 0 &&
         record.pagamentos.every((p) => p.status !== "pago")
       ) {
         const payRes = await registrarPagamentoOsOrg(
@@ -166,7 +188,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             descricao: `Sinal — ${record.formaPagamentoPrevista}`,
             formaPagamento: record.formaPagamentoPrevista,
             parcelas: 1,
-            valorBruto: record.valorEntradaPrevisto,
+            valorBruto: entradaBruta,
             taxaPct: 0,
             taxaRepassada: false,
             status: "pago",
@@ -176,11 +198,30 @@ export async function POST(req: NextRequest): Promise<Response> {
         record = payRes.os;
       }
 
+      let whatsappSent = false;
+      let whatsappWarning: string | null = null;
+      if (d.enviarWhatsappCliente === true) {
+        const waRes = await enviarOsClienteWhatsApp(
+          createAdminClient(),
+          {
+            organizationId: authz.org.orgId,
+            userId: authz.user.id,
+            requestId,
+            idioma: authz.user.idioma,
+          },
+          record,
+        );
+        whatsappSent = waRes.sent;
+        whatsappWarning = waRes.warning ?? null;
+      }
+
       return ok(
         sanitizarOrcamentoPorPapel(
           {
             record,
             created: osRes.created,
+            whatsappSent,
+            whatsappWarning,
           },
           visRole,
         ),

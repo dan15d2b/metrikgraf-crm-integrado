@@ -2,11 +2,11 @@
 
 import React, { useEffect } from "react";
 import { AlertTriangle, CheckSquare, Printer, Square, X } from "lucide-react";
+import { OsMetalonSvgA4 } from "@/components/metrikgraf/ordens-servico/OsImpositionSvgA4";
 import {
-  OsImpositionSvgA4,
-  OsMetalonSvgA4,
-  OsStockCutSvgA4,
-} from "@/components/metrikgraf/ordens-servico/OsImpositionSvgA4";
+  buildSheetDiagramDataFromOsPlano,
+  SheetDiagram3Fases,
+} from "@/components/metrikgraf/shared/SheetDiagram3Fases";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
@@ -17,7 +17,7 @@ import {
   type OrdemServicoRecord,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
 
-export type OsPrintVia = "completa" | "fabrica";
+export type OsPrintVia = "cliente" | "completa" | "fabrica";
 
 export function OsPdfA4Modal({
   open,
@@ -51,6 +51,7 @@ export function OsPdfA4Modal({
   if (!open || !os) return null;
 
   const isFabrica = via === "fabrica";
+  const isCliente = via === "cliente";
   const fin = computeOsFinanceiro(os);
   const prazoFmt = os.prazoEntrega
     ? new Date(os.prazoEntrega).toLocaleString(locale, {
@@ -101,7 +102,7 @@ export function OsPdfA4Modal({
               {t("Ordem de Serviço A4")} — {os.codigoExibicao}
             </h3>
             <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Alterne com 1 clique entre Via Completa (Balcão) e Via Fábrica (Sem Valores)")}
+              {t("Alterne entre Via do Cliente (Comprovante), Via Completa e Via Fábrica")}
             </p>
           </div>
 
@@ -112,6 +113,7 @@ export function OsPdfA4Modal({
               value={via}
               onChange={onChangeVia}
               items={[
+                { id: "cliente", label: t("Via do Cliente") },
                 { id: "completa", label: t("Via Completa (Balcão)") },
                 { id: "fabrica", label: t("Via Fábrica (Sem Valores)") },
               ]}
@@ -174,9 +176,11 @@ export function OsPdfA4Modal({
 
               <div className="text-right">
                 <span className="inline-block rounded-sm border border-slate-900 bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-900">
-                  {isFabrica
-                    ? t("VIA FÁBRICA (SEM VALORES)")
-                    : t("VIA COMPLETA (BALCÃO & PRODUÇÃO)")}
+                  {isCliente
+                    ? t("VIA DO CLIENTE (COMPROVANTE DE PEDIDO)")
+                    : isFabrica
+                      ? t("VIA FÁBRICA (SEM VALORES)")
+                      : t("VIA COMPLETA (BALCÃO & PRODUÇÃO)")}
                 </span>
                 <div className="mt-1.5 text-[10px] font-bold uppercase text-slate-500">
                   {t("Prazo Entrega")}
@@ -280,7 +284,50 @@ export function OsPdfA4Modal({
               </div>
             </div>
 
-            {/* Seção 1 — ALMOXARIFADO & CORTE */}
+              {isCliente ? (
+                <div className="mt-4 space-y-4">
+                  <div className="rounded-md border border-slate-300 bg-white p-4">
+                    <div className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                      {t("RESUMO DO PEDIDO PARA RETIRADA / ENTREGA")}
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+                        <div className="text-[10.5px] font-semibold text-slate-500">{t("Serviço / Produto")}</div>
+                        <div className="mt-0.5 text-sm font-bold text-slate-900">{os.tituloServico}</div>
+                        <div className="mt-1 text-xs font-semibold text-slate-700">
+                          {t("Quantidade:")} {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial}
+                        </div>
+                      </div>
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+                        <div className="text-[10.5px] font-semibold text-slate-500">{t("Prazo & Modalidade")}</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">{prazoFmt}</div>
+                        <div className="mt-1 text-xs text-slate-700">
+                          {os.modalidadeEntrega}
+                          {os.localEntrega ? ` — ${os.localEntrega}` : ""}
+                        </div>
+                      </div>
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+                        <div className="text-[10.5px] font-semibold text-slate-500">{t("Pagamento / Condições")}</div>
+                        <div className="mt-0.5 text-xs font-bold text-slate-900">{os.condicaoPagamentoTexto}</div>
+                        <div className="mt-1 text-xs text-slate-700">
+                          {t("Situação:")} <strong>{fin.badgeLabel}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    {empresa.enderecoCompleto && (
+                      <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                        <strong>{t("Local para Retirada:")}</strong> {empresa.enderecoCompleto}
+                      </div>
+                    )}
+                    <div className="mt-3 rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+                      {t("Apresente o número")} <strong className="font-mono text-slate-900">{os.codigoExibicao}</strong>{" "}
+                      {t("ou seu nome no balcão ao retirar o pedido.")}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Seção 1 — ALMOXARIFADO & CORTE */}
             <div className="mt-4">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -450,45 +497,14 @@ export function OsPdfA4Modal({
                         </div>
                       </div>
 
-                      {pl.substratoTipo === "folha" ? (
-                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <div className="rounded-sm border border-slate-200 bg-slate-50 p-1.5">
-                            <div className="mb-1 px-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
-                              {t("Corte Estoque / Guilhotina (Folha Inteira)")}
-                            </div>
-                            <OsStockCutSvgA4 plano={pl} />
-                          </div>
-                          <div className="rounded-sm border border-slate-200 bg-slate-50 p-1.5">
-                            <div className="mb-1 px-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
-                              {t("Imposição em Máquina (Pinça & Peças)")}
-                            </div>
-                            <OsImpositionSvgA4 plano={pl} />
-                          </div>
-                        </div>
-                      ) : met ? (
-                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <div className="rounded-sm border border-slate-200 bg-slate-50 p-1.5">
-                            <div className="mb-1 px-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
-                              {pl.substratoTipo === "chapa"
-                                ? t("Plano de Corte / Chapa Inteira")
-                                : t("Imposição na Bobina / Mídia")}
-                            </div>
-                            <OsImpositionSvgA4 plano={pl} />
-                          </div>
-                          <div className="rounded-sm border border-slate-200 bg-slate-50 p-1.5">
-                            <div className="mb-1 px-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
-                              {t("Estrutura Metálica Soldada")} ({met.perfilLabel})
-                            </div>
-                            <OsMetalonSvgA4 metalon={met} />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-2 rounded-sm border border-slate-200 bg-slate-50 p-1.5">
-                          <OsImpositionSvgA4 plano={pl} />
-                        </div>
-                      )}
+                      <div className="mt-2.5">
+                        <SheetDiagram3Fases
+                          data={buildSheetDiagramDataFromOsPlano(pl)}
+                          printMode
+                        />
+                      </div>
 
-                      {pl.substratoTipo === "folha" && met && (
+                      {met && (
                         <div className="mt-2 rounded-sm border border-slate-200 bg-slate-50 p-1.5">
                           <div className="mb-1 px-1 text-[9px] font-extrabold uppercase tracking-wider text-slate-600">
                             {t("Estrutura Metálica Soldada")} ({met.perfilLabel})
@@ -605,8 +621,11 @@ export function OsPdfA4Modal({
               </div>
             </div>
 
+                </>
+              )}
+
             {/* Rodapé — Canhoto de Entrega / Conferência (Via Completa) */}
-            {!isFabrica && (
+            {!isFabrica && !isCliente && (
               <div className="mt-5 rounded-sm border-2 border-dashed border-slate-400 bg-slate-50 p-3 text-[10.5px]">
                 <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-slate-800">
                   <span>{t("CANHOTO DE ENTREGA / CONFERÊNCIA (VIA BALCÃO)")}</span>

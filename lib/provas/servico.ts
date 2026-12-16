@@ -442,7 +442,7 @@ export async function decidirProvaDigital(
 
   const osLabel = prova.os_number ? ` (O.S. #${prova.os_number})` : "";
 
-  // Se aprovada: mover lead para produção
+  // Se aprovada: mover lead para produção e avançar O.S. para Pré-Impressão
   if (input.action === "aprovar") {
     await moverLeadParaProducao(admin, {
       organizationId: prova.organization_id,
@@ -451,6 +451,29 @@ export async function decidirProvaDigital(
       osNumber: prova.os_number,
       decidedVia,
     });
+
+    // Avança O.S. vinculada de Aguard. Arte / Aprovação Cliente → Pré-Impressão
+    if (prova.os_number || prova.lead_id) {
+      try {
+        const osFilter = admin
+          .from("mg_ordens_servico")
+          .update({
+            status_arte: "aprovada",
+            etapa_kanban: "pre_impressao",
+            updated_at: now,
+          })
+          .eq("organization_id", prova.organization_id)
+          .eq("ativo", true)
+          .in("etapa_kanban", ["aguardando_arte", "aprovacao_cliente"]);
+        if (prova.os_number) {
+          await osFilter.eq("codigo_exibicao", prova.os_number);
+        } else if (prova.lead_id) {
+          await osFilter.eq("lead_id", prova.lead_id);
+        }
+      } catch {
+        // Sincronização best-effort para não bloquear aprovação pública
+      }
+    }
 
     // Notificar conversa no WhatsApp
     if (prova.conversation_id) {

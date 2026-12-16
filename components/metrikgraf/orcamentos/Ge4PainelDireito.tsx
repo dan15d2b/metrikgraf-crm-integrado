@@ -12,6 +12,10 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import {
+  buildSheetDiagramDataFromPlano,
+  SheetDiagram3Fases,
+} from "@/components/metrikgraf/shared/SheetDiagram3Fases";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { FinishRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { Ge4AcChecklistItem, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
@@ -109,222 +113,6 @@ function SafeParamInput({
       }}
       className="h-6 w-full bg-transparent px-1.5 font-mono text-[12.5px] text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-slate-500"
     />
-  );
-}
-
-/** Desenho SVG da Folha Mãe + Folha de Corte + Grade + Pinça Verde + TR (1:1 GE4). */
-function Ge4SheetDiagramSvg({
-  plano,
-  planoCalc,
-  onExpand,
-}: {
-  plano: OrcamentoPlanoDraft | undefined;
-  planoCalc: CalculatedPlanoResult | undefined;
-  onExpand: () => void;
-}) {
-  const isBobina = planoCalc?.substratoTipo === "bobina";
-  const fmW = Math.max(10, planoCalc?.folhaMaeWCm ?? 66);
-  const fmH = Math.max(10, planoCalc?.folhaMaeHCm ?? 96);
-  const fcW = Math.max(5, planoCalc?.corteMaqWCm ?? 33);
-  const fcH = Math.max(5, planoCalc?.corteMaqHCm ?? 32);
-  const n = Math.max(1, planoCalc?.formatoCorteN ?? 6);
-  const cols = Math.max(1, planoCalc?.colunas ?? 3);
-  const rows = Math.max(1, planoCalc?.linhas ?? 6);
-  const mont = Math.max(1, planoCalc?.pecasPorFolha ?? cols * rows);
-  const isTr = Boolean(plano?.tiroRetiro || planoCalc?.tiroRetiro);
-
-  // Orienta visualmente como no GE4: maior lado na horizontal (ex.: 96cm topo, 66cm direita)
-  const outerLong = Math.max(fmW, fmH);
-  const outerShort = Math.min(fmW, fmH);
-
-  // Calcula quantos cortes cabem em X e Y da folha mãe
-  let cutCols = 1;
-  let cutRows = 1;
-  if (!isBobina) {
-    const aCols = Math.max(1, Math.floor((outerLong + 0.01) / fcH));
-    const aRows = Math.max(1, Math.floor((outerShort + 0.01) / fcW));
-    const bCols = Math.max(1, Math.floor((outerLong + 0.01) / fcW));
-    const bRows = Math.max(1, Math.floor((outerShort + 0.01) / fcH));
-    if (aCols * aRows === n) {
-      cutCols = aCols;
-      cutRows = aRows;
-    } else if (bCols * bRows === n) {
-      cutCols = bCols;
-      cutRows = bRows;
-    } else if (aCols * aRows >= bCols * bRows) {
-      cutCols = aCols;
-      cutRows = aRows;
-    } else {
-      cutCols = bCols;
-      cutRows = bRows;
-    }
-  }
-
-  const sheetX = 8;
-  const sheetY = 8;
-  const sheetW = 216;
-  const sheetH = 138;
-  const activeW = sheetW / Math.max(1, cutCols);
-  const activeH = sheetH / Math.max(1, cutRows);
-
-  const cellW = Math.max(3, activeW / cols);
-  const cellH = Math.max(3, activeH / rows);
-
-  const cells: Array<{ x: number; y: number; w: number; h: number }> = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (cells.length >= mont) break;
-      cells.push({
-        x: sheetX + c * cellW,
-        y: sheetY + r * cellH,
-        w: cellW,
-        h: cellH,
-      });
-    }
-  }
-
-  const gripperX = sheetX + activeW + 6;
-  const gripperYTop = sheetY;
-  const gripperYBot = sheetY + activeH;
-  const arrowMidY = sheetY + activeH * 0.5;
-
-  return (
-    <div className="relative flex h-full flex-col justify-between rounded border border-slate-300 bg-white p-1.5">
-      <button
-        type="button"
-        onClick={onExpand}
-        title="Expandir esquema de corte interativo"
-        className="absolute right-1.5 top-1.5 z-10 rounded border border-slate-200 bg-white/90 p-1 text-slate-600 shadow-2xs hover:bg-slate-100 hover:text-slate-900"
-      >
-        <Maximize2 className="h-3 w-3" />
-      </button>
-
-      <svg viewBox="0 0 246 156" className="block h-[152px] w-full">
-        {/* Folha mãe inteira */}
-        <rect
-          x={sheetX}
-          y={sheetY}
-          width={sheetW}
-          height={sheetH}
-          fill="#ffffff"
-          stroke="#cbd5e1"
-          strokeWidth="1"
-        />
-
-        {/* Linhas tracejadas de corte (FC na Folha Mãe) */}
-        {Array.from({ length: Math.max(0, cutCols - 1) }).map((_, i) => (
-          <line
-            key={`vc-${i}`}
-            x1={sheetX + activeW * (i + 1)}
-            y1={sheetY}
-            x2={sheetX + activeW * (i + 1)}
-            y2={sheetY + sheetH}
-            stroke="#94a3b8"
-            strokeWidth="1"
-            strokeDasharray="6,4"
-          />
-        ))}
-        {Array.from({ length: Math.max(0, cutRows - 1) }).map((_, i) => (
-          <line
-            key={`hr-${i}`}
-            x1={sheetX}
-            y1={sheetY + activeH * (i + 1)}
-            x2={sheetX + sheetW}
-            y2={sheetY + activeH * (i + 1)}
-            stroke="#94a3b8"
-            strokeWidth="1"
-            strokeDasharray="6,4"
-          />
-        ))}
-
-        {/* Folha de corte ativa com grade exata */}
-        <rect
-          x={sheetX}
-          y={sheetY}
-          width={activeW}
-          height={activeH}
-          fill="#ffffff"
-          stroke="#0f172a"
-          strokeWidth="1.2"
-        />
-        <g stroke="#0f172a" strokeWidth="0.7" fill="#ffffff">
-          {cells.map((rc, i) => (
-            <rect
-              key={i}
-              x={rc.x}
-              y={rc.y}
-              width={rc.w}
-              height={rc.h}
-              fill={i === 0 && isTr ? "#e0f2fe" : "#ffffff"}
-            />
-          ))}
-        </g>
-
-        {/* Badge TR quando Tiro-Retiro */}
-        {isTr && cells[0] && (
-          <text
-            x={cells[0].x + Math.min(cells[0].w / 2, 11)}
-            y={cells[0].y + Math.min(cells[0].h * 0.72, 10)}
-            fontSize="8.5"
-            fontWeight="700"
-            fontFamily="Consolas, monospace"
-            fill="#0f172a"
-            textAnchor="middle"
-          >
-            TR
-          </text>
-        )}
-
-        {/* Linha verde de pinça + seta de alimentação (igual GE4) */}
-        {!isBobina && (
-          <g>
-            <line
-              x1={gripperX}
-              y1={gripperYTop}
-              x2={gripperX}
-              y2={gripperYBot}
-              stroke="#22c55e"
-              strokeWidth="2.5"
-            />
-            <polygon
-              points={`${gripperX + 4},${arrowMidY - 2.5} ${gripperX + 9},${arrowMidY - 2.5} ${gripperX + 9},${arrowMidY - 5} ${gripperX + 14},${arrowMidY} ${gripperX + 9},${arrowMidY + 5} ${gripperX + 9},${arrowMidY + 2.5} ${gripperX + 4},${arrowMidY + 2.5}`}
-              fill="#ffffff"
-              stroke="#334155"
-              strokeWidth="0.9"
-            />
-          </g>
-        )}
-
-        {/* Cota horizontal (ex.: 96cm) — posicionada à direita da pinça verde sem sobrepor */}
-        <text
-          x={
-            isBobina
-              ? sheetX + sheetW * 0.5
-              : Math.min(sheetX + sheetW - 26, Math.max(gripperX + 34, sheetX + sheetW * 0.72))
-          }
-          y={sheetY + 14}
-          fontSize="11"
-          fontFamily="Segoe UI, sans-serif"
-          fill="#1e293b"
-          textAnchor="middle"
-        >
-          {isBobina ? `Bobina ${formatNumberBR(fmW, 0)}cm` : `${formatNumberBR(outerLong, 0)}cm`}
-        </text>
-
-        {/* Cota vertical direita (ex.: 66cm) */}
-        <text
-          x={sheetX + sheetW + 13}
-          y={sheetY + sheetH * 0.55}
-          fontSize="11"
-          fontFamily="Segoe UI, sans-serif"
-          fill="#1e293b"
-          textAnchor="middle"
-          transform={`rotate(-90 ${sheetX + sheetW + 13} ${sheetY + sheetH * 0.55})`}
-        >
-          {isBobina ? `${formatNumberBR(fmH / 100, 1)}m` : `${formatNumberBR(outerShort, 0)}cm`}
-        </text>
-      </svg>
-    </div>
   );
 }
 
@@ -1712,25 +1500,24 @@ export function Ge4PainelDireito({
         </div>
       )}
 
-      {/* BLOCO INFERIOR DIREITO: Folha Mãe / Nesting Visual (limpo, sem comparador de máquinas) */}
+      {/* BLOCO INFERIOR DIREITO: Visualização em 3 Fases (Folha Mãe -> Máquina -> Peça Final) */}
       {rightTab !== "mem" && activePlano && (
-        <div className="rounded-xl border border-slate-300 bg-white p-2 shadow-2xs">
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-700">
+        <div className="rounded-xl border border-slate-300 bg-white p-2.5 shadow-2xs">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-xs font-bold text-slate-800">
               Aproveitamento da Folha / Substrato
             </span>
             <button
               type="button"
               onClick={onExpandNesting}
-              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-800"
             >
-              <Maximize2 className="h-3 w-3" />
+              <Maximize2 className="h-3.5 w-3.5" />
               Ampliar esquema
             </button>
           </div>
-          <Ge4SheetDiagramSvg
-            plano={activePlano}
-            planoCalc={activePlanoCalc}
+          <SheetDiagram3Fases
+            data={buildSheetDiagramDataFromPlano(activePlano, activePlanoCalc)}
             onExpand={onExpandNesting}
           />
         </div>

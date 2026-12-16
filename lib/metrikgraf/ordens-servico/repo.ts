@@ -605,6 +605,7 @@ async function resolverEtapaFunilDestino(
   orgId: string,
   pipelineId: string,
   novoStatus: OsEtapaKanban,
+  modalidadeEntrega?: string | null,
 ): Promise<string | null> {
   const adminSupabase = createAdminClient();
   const [integRes, stagesRes] = await Promise.all([
@@ -675,16 +676,22 @@ async function resolverEtapaFunilDestino(
   }
 
   if (novoStatus === "pronto") {
-    const pronta = stages.find((s) => {
-      if (s.is_won === true || s.is_lost === true) return false;
-      const comb = `${normalizeText(String(s.name ?? ""))} ${normalizeText(String(s.slug ?? ""))}`;
-      return (
-        comb.includes("retirada") ||
-        comb.includes("pronto") ||
-        comb.includes("balcao") ||
-        comb.includes("instalacao")
-      );
-    });
+    const modNorm = normalizeText(String(modalidadeEntrega ?? ""));
+    const prefEntrega =
+      (modNorm.includes("entrega") || modNorm.includes("instalacao")) &&
+      !modNorm.includes("retirada");
+
+    const openStages = stages.filter((s) => s.is_won !== true && s.is_lost !== true);
+    const findByTerms = (terms: string[]) =>
+      openStages.find((s) => {
+        const comb = `${normalizeText(String(s.name ?? ""))} ${normalizeText(String(s.slug ?? ""))}`;
+        return terms.some((t) => comb.includes(t));
+      });
+
+    const pronta = prefEntrega
+      ? findByTerms(["instalacao", "entrega"]) ?? findByTerms(["pronto", "retirada", "balcao"])
+      : findByTerms(["retirada", "balcao"]) ?? findByTerms(["pronto", "instalacao"]);
+
     if (pronta) return String(pronta.id);
     return encontrarEtapaDoFunilPorTipo(supabase, orgId, pipelineId, "producao");
   }
@@ -833,6 +840,7 @@ export async function moverColunaOs(
         orgId,
         typedLead.pipeline_id,
         novoStatus,
+        prev.modalidadeEntrega,
       );
 
       if (targetStageId && targetStageId !== typedLead.stage_id) {

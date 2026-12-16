@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { GerarOsModal, type GerarOsFormValues } from "@/components/metrikgraf/orcamentos/GerarOsModal";
 import { NovoClienteModal } from "@/components/metrikgraf/orcamentos/NovoClienteModal";
 import { OrcamentoEditorView } from "@/components/metrikgraf/orcamentos/OrcamentoEditorView";
 import {
@@ -107,6 +108,10 @@ export function OrcamentosWorkspaceView({
   const [memoriaOpen, setMemoriaOpen] = useState(false);
   const [multiQtdItemIdx, setMultiQtdItemIdx] = useState<number | null>(null);
   const [newClientModalOpen, setNewClientModalOpen] = useState(false);
+  const [gerarOsTarget, setGerarOsTarget] = useState<{
+    orcamento: OrcamentoRecord;
+    fromEditor: boolean;
+  } | null>(null);
 
   const deepLinkAppliedRef = useRef(false);
 
@@ -421,79 +426,81 @@ export function OrcamentosWorkspaceView({
       toast.error(t("Informe o nome do cliente antes de gerar a Ordem de Serviço."));
       return;
     }
+    setGerarOsTarget({ orcamento: activeDraft, fromEditor: true });
+  };
 
-    setGeneratingOs(true);
+  const handleGenerateOsFromList = async (orc: OrcamentoRecord) => {
+    if (orc.status === "convertido_os") {
+      router.push("/app/producao");
+      return;
+    }
+    setGerarOsTarget({ orcamento: orc, fromEditor: false });
+  };
+
+  const handleConfirmGerarOs = async (values: GerarOsFormValues) => {
+    if (!gerarOsTarget) return;
+    const { orcamento, fromEditor } = gerarOsTarget;
+
+    if (fromEditor) {
+      setGeneratingOs(true);
+    } else {
+      setGeneratingOsId(orcamento.id);
+    }
+
     try {
-      const savedRes = await persistOrcamento(activeDraft, false);
-      if (!savedRes) return;
-      const saved = savedRes.record;
+      let targetId = orcamento.id;
+      let latestOrc = orcamento;
+      if (fromEditor) {
+        const savedRes = await persistOrcamento(orcamento, false);
+        if (!savedRes) return;
+        targetId = savedRes.record.id;
+        latestOrc = savedRes.record;
+      }
 
       const { data: osRes } = await apiClient.post<{
         data: {
           record: { id: string; codigoExibicao?: string; numeroSequencial?: number };
           created: boolean;
+          whatsappSent?: boolean;
+          whatsappWarning?: string | null;
         };
-      }>("/api/v1/mg/ordens-servico", { orcamentoId: saved.id });
+      }>("/api/v1/mg/ordens-servico", {
+        orcamentoId: targetId,
+        ...values,
+      });
 
-      const updated: OrcamentoRecord = { ...saved, status: "convertido_os" };
-      setActiveDraft(updated);
+      const updated: OrcamentoRecord = { ...latestOrc, status: "convertido_os" };
+      if (fromEditor) {
+        setActiveDraft(updated);
+      }
       setOrcamentos((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
 
       const codigoOs =
         osRes.record?.codigoExibicao ||
         (osRes.record?.numeroSequencial ? `OS-${osRes.record.numeroSequencial}` : "O.S.");
 
-      toast.success(
-        osRes.created
-          ? `${codigoOs} gerada na Produção com sucesso!`
-          : `${codigoOs} já existente vinculada a este orçamento.`,
-        {
-          action: {
-            label: t("Abrir Produção"),
-            onClick: () => router.push("/app/producao"),
-          },
-        },
-      );
+      if (osRes.whatsappWarning) {
+        toast.warning(osRes.whatsappWarning);
+      } else if (osRes.whatsappSent) {
+        toast.success(`${codigoOs} gerada e enviada para o WhatsApp do cliente!`);
+      } else {
+        toast.success(
+          osRes.created
+            ? `${codigoOs} gerada na Produção com sucesso!`
+            : `${codigoOs} já existente vinculada a este orçamento.`,
+        );
+      }
+
+      setGerarOsTarget(null);
+      router.push(`/app/producao?os=${encodeURIComponent(osRes.record.id)}`);
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao gerar Ordem de Serviço.")));
     } finally {
-      setGeneratingOs(false);
-    }
-  };
-
-  const handleGenerateOsFromList = async (orc: OrcamentoRecord) => {
-    setGeneratingOsId(orc.id);
-    try {
-      const { data: osRes } = await apiClient.post<{
-        data: {
-          record: { id: string; codigoExibicao?: string; numeroSequencial?: number };
-          created: boolean;
-        };
-      }>("/api/v1/mg/ordens-servico", { orcamentoId: orc.id });
-
-      setOrcamentos((prev) =>
-        prev.map((o) => (o.id === orc.id ? { ...o, status: "convertido_os" } : o)),
-      );
-
-      const codigoOs =
-        osRes.record?.codigoExibicao ||
-        (osRes.record?.numeroSequencial ? `OS-${osRes.record.numeroSequencial}` : "O.S.");
-
-      toast.success(
-        osRes.created
-          ? `${codigoOs} gerada na Produção com sucesso!`
-          : `${codigoOs} já existente vinculada a este orçamento.`,
-        {
-          action: {
-            label: t("Abrir Produção"),
-            onClick: () => router.push("/app/producao"),
-          },
-        },
-      );
-    } catch (err) {
-      toast.error(extractMgApiError(err, t("Erro ao gerar Ordem de Serviço.")));
-    } finally {
-      setGeneratingOsId(null);
+      if (fromEditor) {
+        setGeneratingOs(false);
+      } else {
+        setGeneratingOsId(null);
+      }
     }
   };
 
@@ -829,6 +836,20 @@ export function OrcamentosWorkspaceView({
               ),
             });
           }}
+        />
+      )}
+
+      {gerarOsTarget && (
+        <GerarOsModal
+          key={`${gerarOsTarget.orcamento.id}-${gerarOsTarget.fromEditor ? "ed" : "ls"}`}
+          open={Boolean(gerarOsTarget)}
+          orcamento={gerarOsTarget.orcamento}
+          valorTotalOverride={
+            gerarOsTarget.fromEditor ? activeCalculatedForModals?.valorFinalComTaxas : undefined
+          }
+          submitting={gerarOsTarget.fromEditor ? generatingOs : generatingOsId === gerarOsTarget.orcamento.id}
+          onClose={() => setGerarOsTarget(null)}
+          onConfirm={(values) => void handleConfirmGerarOs(values)}
         />
       )}
 

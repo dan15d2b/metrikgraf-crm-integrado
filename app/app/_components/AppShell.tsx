@@ -52,6 +52,8 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
   const ocupacaoDoRodape = useOcupacaoDoRodape();
   const pathname = usePathname();
   const noInbox = pathname === "/app/inbox" || (pathname?.startsWith("/app/inbox/") ?? false);
+  const noOrcamentos =
+    pathname === "/app/orcamentos" || (pathname?.startsWith("/app/orcamentos/") ?? false);
   return (
     /*
       `min-h-dvh`, e não `min-h-screen`: `100vh` no celular é a janela com a
@@ -92,7 +94,7 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
         cima da lista.
       */}
       <div className="flex min-h-[calc(100dvh-var(--faixas-de-cima,0px))] min-w-0 flex-1 flex-col">
-        {noInbox ? <BarraFlutuanteDoShell /> : <TopBar />}
+        {noInbox ? <BarraFlutuanteDoShell /> : noOrcamentos ? null : <TopBar />}
         {/*
           O RODAPÉ DESCONTA O QUE AS PEÇAS FIXAS OCUPAM (issue #1305).
 

@@ -143,6 +143,30 @@ export const tenantSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("").transform(() => null)),
+  endereco: z
+    .string()
+    .max(300)
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
+  localizacao_url: z
+    .string()
+    .max(500)
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
+  horario_funcionamento: z
+    .string()
+    .max(200)
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
+  telefone_comercial: z
+    .string()
+    .max(80)
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
 });
 export type TenantInput = z.infer<typeof tenantSchema>;
 

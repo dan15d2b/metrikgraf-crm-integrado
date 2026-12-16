@@ -256,6 +256,52 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
               onChange={(e) => set("privacy_policy_url", e.target.value || null)}
             />
           </div>
+          <div className="col-span-2 mt-2 border-t pt-4">
+            <h3 className="text-sm font-semibold">
+              {t("Endereço, Localização & Retirada (IA e Follow-ups)")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Usado pela IA quando o cliente pergunta o endereço/horário e nos comprovantes e avisos de retirada.",
+              )}
+            </p>
+          </div>
+          <div className="col-span-2 space-y-2">
+            <Label htmlFor="endereco">{t("Endereço completo para retirada")}</Label>
+            <Input
+              id="endereco"
+              value={form.endereco ?? ""}
+              onChange={(e) => set("endereco", e.target.value || null)}
+              placeholder="Ex.: Rua das Flores, 123 — Centro, Cidade/UF — CEP 00000-000"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="localizacao_url">{t("Link de localização (Google Maps)")}</Label>
+            <Input
+              id="localizacao_url"
+              value={form.localizacao_url ?? ""}
+              onChange={(e) => set("localizacao_url", e.target.value || null)}
+              placeholder="https://maps.google.com/..."
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="horario_funcionamento">{t("Horário de atendimento / retirada")}</Label>
+            <Input
+              id="horario_funcionamento"
+              value={form.horario_funcionamento ?? ""}
+              onChange={(e) => set("horario_funcionamento", e.target.value || null)}
+              placeholder="Ex.: Seg a Sex 08h às 18h"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="telefone_comercial">{t("Telefone / WhatsApp do balcão")}</Label>
+            <Input
+              id="telefone_comercial"
+              value={form.telefone_comercial ?? ""}
+              onChange={(e) => set("telefone_comercial", e.target.value || null)}
+              placeholder="(61) 99999-9999"
+            />
+          </div>
         </div>
 
         <div className="flex sm:justify-end">

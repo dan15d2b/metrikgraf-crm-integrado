@@ -20,6 +20,8 @@ export interface EmpresaGraficaConfig {
   cfop_padrao: string;
   serie_nfe: string;
   cnae: string;
+  localizacao_url?: string;
+  horario_funcionamento?: string;
 }
 
 export interface PropostaModeloConfig {
@@ -86,6 +88,8 @@ export const EmpresaGraficaConfigSchema = z.object({
   cfop_padrao: z.string().trim().max(10).default("5101"),
   serie_nfe: z.string().trim().max(10).default("1"),
   cnae: z.string().trim().max(30).default(""),
+  localizacao_url: z.string().trim().max(500).default(""),
+  horario_funcionamento: z.string().trim().max(200).default(""),
 });
 
 export const PropostaModeloConfigSchema = z.object({
@@ -152,6 +156,8 @@ export const DEFAULT_EMPRESA_GRAFICA_CONFIG: EmpresaGraficaConfig = {
   cfop_padrao: "5101",
   serie_nfe: "1",
   cnae: "",
+  localizacao_url: "",
+  horario_funcionamento: "08:00 às 18:00 (Seg a Sex)",
 };
 
 export const DEFAULT_ORCAMENTO_GERAL_CONFIG: OrcamentoGeralConfig = {

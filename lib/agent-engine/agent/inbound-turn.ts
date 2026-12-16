@@ -205,7 +205,13 @@ import {
   capacidadesEntreguesAoOperador,
   catalogoEntregueAoOperador,
 } from './entrega-de-capacidade';
-import { composeSystemPrompt, loadOrgMemory, memoriaEscritaPorPessoas, renderOrgMemory } from './org-memory';
+import {
+  composeSystemPrompt,
+  loadCompanyProfileBlock,
+  loadOrgMemory,
+  memoriaEscritaPorPessoas,
+  renderOrgMemory,
+} from './org-memory';
 import {
   loadConversationAgentConfig,
   matchesHandoffKeyword,
@@ -3086,7 +3092,7 @@ async function executarTurnoDoAgente(
   // abertura anuncia ao modelo que o cliente mandou `[audio]`.
   await esperarMidiaDoTurno();
 
-  const [playbook, [skills, inboundDoJob], orgMemory, [previous, leadState]] =
+  const [playbook, [skills, inboundDoJob], orgMemory, companyProfileBlock, [previous, leadState]] =
     await Promise.all([
       (async () => {
         const prospectingContext =
@@ -3118,6 +3124,7 @@ async function executarTurnoDoAgente(
       // turno como o playbook (publicar ⇒ próximo turno vale). composeSystemPrompt já
       // encaixa playbook + memória + índice de skills no prefixo cacheável.
       loadOrgMemory(pool, tenantId),
+      loadCompanyProfileBlock(pool, tenantId),
       (async () =>
         [
           preview ? (preview.previous ?? null) : await latestCheckpoint(pool, tenantId, leadId),
@@ -3134,9 +3141,13 @@ async function executarTurnoDoAgente(
   // skill no roteiro é configuração explícita e vale mesmo fora da lista.
   const skillsDesteAgente = skillsDoAgente(skills, agentConfig?.skillNames ?? null);
   const skillIndex = renderSkillIndex(skillsDesteAgente);
+  const orgMemoryRendered = renderOrgMemory(orgMemory);
+  const orgMemoryBlock = [orgMemoryRendered, companyProfileBlock]
+    .filter((b) => b !== '')
+    .join('\n\n');
   const systemWithMemory = composeSystemPrompt({
     playbookPrompt: playbook.prompt,
-    orgMemoryBlock: renderOrgMemory(orgMemory),
+    orgMemoryBlock,
     skillIndex,
   });
   // Spec 15 §5.2: bloco das tools de caso SEMPRE residente (não invalida o prefixo

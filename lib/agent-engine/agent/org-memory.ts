@@ -96,6 +96,92 @@ export function memoriaEscritaPorPessoas(mem: LoadedOrgMemory): LoadedOrgMemory 
   return { ...mem, entries: mem.entries.filter((e) => e.source === 'manual' || e.source === 'flywheel') };
 }
 
+export async function loadCompanyProfileBlock(
+  db: pg.Pool,
+  tenantId: string,
+): Promise<string> {
+  try {
+    const { rows } = await db.query<{
+      display_name: string | null;
+      legal_name: string | null;
+      cnpj: string | null;
+      company_profile: Record<string, unknown> | null;
+      emp_graf: Record<string, unknown> | null;
+    }>(
+      `select o.display_name,
+              o.legal_name,
+              o.cnpj,
+              o.settings->'company_profile' as company_profile,
+              (select c.empresa_grafica_json from mg_config_financeira c where c.organization_id = o.id limit 1) as emp_graf
+         from organizations o
+        where o.id = $1
+        limit 1`,
+      [tenantId],
+    );
+    const row = rows[0];
+    if (!row) return '';
+    const cp =
+      row.company_profile && typeof row.company_profile === 'object'
+        ? row.company_profile
+        : {};
+    const eg =
+      row.emp_graf && typeof row.emp_graf === 'object'
+        ? row.emp_graf
+        : {};
+
+    const nome =
+      (typeof eg.nome_fantasia === 'string' && eg.nome_fantasia.trim()) ||
+      (row.display_name ? row.display_name.trim() : '');
+    const cnpj =
+      (row.cnpj ? row.cnpj.trim() : '') ||
+      (typeof eg.cnpj === 'string' && eg.cnpj.trim()) ||
+      '';
+    const enderecoEg = [
+      typeof eg.logradouro === 'string' ? eg.logradouro.trim() : '',
+      typeof eg.bairro === 'string' ? eg.bairro.trim() : '',
+      [
+        typeof eg.cidade === 'string' ? eg.cidade.trim() : '',
+        typeof eg.uf === 'string' ? eg.uf.trim() : '',
+      ]
+        .filter(Boolean)
+        .join('/'),
+      typeof eg.cep === 'string' && eg.cep.trim() ? `CEP ${eg.cep.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' — ');
+    const endereco =
+      (typeof cp.endereco === 'string' && cp.endereco.trim()) || enderecoEg;
+    const localizacao =
+      (typeof cp.localizacao_url === 'string' && cp.localizacao_url.trim()) ||
+      (typeof eg.localizacao_url === 'string' && eg.localizacao_url.trim()) ||
+      '';
+    const horario =
+      (typeof cp.horario_funcionamento === 'string' && cp.horario_funcionamento.trim()) ||
+      (typeof eg.horario_funcionamento === 'string' && eg.horario_funcionamento.trim()) ||
+      '';
+    const telefone =
+      (typeof cp.telefone_comercial === 'string' && cp.telefone_comercial.trim()) ||
+      [
+        typeof eg.whatsapp === 'string' ? eg.whatsapp.trim() : '',
+        typeof eg.telefone === 'string' ? eg.telefone.trim() : '',
+      ]
+        .filter(Boolean)
+        .join(' / ');
+
+    const lines: string[] = [];
+    if (nome) lines.push(`- Nome: ${nome}`);
+    if (cnpj) lines.push(`- CNPJ: ${cnpj}`);
+    if (endereco) lines.push(`- Endereço para retirada/atendimento: ${endereco}`);
+    if (localizacao) lines.push(`- Link de localização (Mapa): ${localizacao}`);
+    if (horario) lines.push(`- Horário de funcionamento/retirada: ${horario}`);
+    if (telefone) lines.push(`- Telefone / WhatsApp da loja: ${telefone}`);
+    if (lines.length === 0) return '';
+    return `=== dados oficiais da empresa (use ao informar endereço, retirada ou localização) ===\n${lines.join('\n')}`;
+  } catch {
+    return '';
+  }
+}
+
 /** Bloco do prefixo estável — '' quando a org não tem memória (zero custo). */
 export function renderOrgMemory(mem: LoadedOrgMemory): string {
   if (mem.content === null && mem.entries.length === 0) return '';

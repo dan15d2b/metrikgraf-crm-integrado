@@ -28,6 +28,48 @@ export async function gravarDadosCadastrais(
     return { ok: false, erro: `País sem perfil revisado: ${pais}` };
   }
 
+  const hasCompanyProfilePatch =
+    dados.endereco !== undefined ||
+    dados.localizacao_url !== undefined ||
+    dados.horario_funcionamento !== undefined ||
+    dados.telefone_comercial !== undefined;
+
+  let mergedSettings: Record<string, unknown> | undefined;
+  if (hasCompanyProfilePatch) {
+    const { data: currentOrg } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", orgId)
+      .maybeSingle();
+    const prevSettings =
+      currentOrg &&
+      typeof (currentOrg as { settings?: unknown }).settings === "object" &&
+      (currentOrg as { settings?: unknown }).settings !== null &&
+      !Array.isArray((currentOrg as { settings?: unknown }).settings)
+        ? ((currentOrg as { settings: Record<string, unknown> }).settings)
+        : {};
+    const prevCompanyProfile =
+      typeof prevSettings.company_profile === "object" &&
+      prevSettings.company_profile !== null &&
+      !Array.isArray(prevSettings.company_profile)
+        ? (prevSettings.company_profile as Record<string, unknown>)
+        : {};
+    mergedSettings = {
+      ...prevSettings,
+      company_profile: {
+        ...prevCompanyProfile,
+        ...(dados.endereco !== undefined ? { endereco: dados.endereco } : {}),
+        ...(dados.localizacao_url !== undefined ? { localizacao_url: dados.localizacao_url } : {}),
+        ...(dados.horario_funcionamento !== undefined
+          ? { horario_funcionamento: dados.horario_funcionamento }
+          : {}),
+        ...(dados.telefone_comercial !== undefined
+          ? { telefone_comercial: dados.telefone_comercial }
+          : {}),
+      },
+    };
+  }
+
   const { error } = await admin
     .from("organizations")
     .update({
@@ -42,6 +84,7 @@ export async function gravarDadosCadastrais(
       media_retention_enforced: dados.media_retention_enforced,
       dpo_email: dados.dpo_email ?? null,
       privacy_policy_url: dados.privacy_policy_url ?? null,
+      ...(mergedSettings !== undefined ? { settings: mergedSettings } : {}),
     })
     .eq("id", orgId);
   // #3696: nome, idioma, fuso, moeda e país viajam no snapshot de cada membro.

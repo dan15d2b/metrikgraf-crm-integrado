@@ -1180,20 +1180,20 @@ export function OrcamentoEditorView({
         color: "var(--crm-text)",
       }}
     >
-      {/* BARRA SUPERIOR FIXA */}
+      {/* BARRA SUPERIOR FIXA EM UMA LINHA */}
       <header
-        className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b px-4 py-2.5 shadow-xs"
+        className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b px-3 py-2 shadow-xs xl:flex-nowrap"
         style={{
           backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-border)",
           color: "var(--crm-text)",
         }}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onBackToList}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -1203,11 +1203,11 @@ export function OrcamentoEditorView({
             <ArrowLeft className="h-3.5 w-3.5" />
             Orçamentos
           </button>
-          <span className="text-[15px] font-bold tracking-tight" style={{ color: "var(--crm-text)" }}>
-            {empresaLabel} — Orçamento
+          <span className="text-[14px] font-bold tracking-tight whitespace-nowrap" style={{ color: "var(--crm-text)" }}>
+            Orçamento
           </span>
           <span
-            className="rounded-lg border px-2.5 py-0.5 text-xs font-bold tabular-nums"
+            className="rounded-lg border px-2.5 py-0.5 text-xs font-bold tabular-nums whitespace-nowrap"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface-muted)",
@@ -1220,7 +1220,7 @@ export function OrcamentoEditorView({
           <select
             value={draft.status}
             onChange={(e) => onChangeDraft({ ...draft, status: e.target.value as OrcamentoStatus })}
-            className="h-8 rounded-lg border px-2.5 text-xs font-semibold outline-none"
+            className="h-8 rounded-lg border px-2 text-xs font-semibold outline-hidden"
             style={{
               borderColor: "var(--crm-border-strong)",
               backgroundColor: "var(--crm-surface)",
@@ -1235,7 +1235,7 @@ export function OrcamentoEditorView({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenPdf}
@@ -1444,8 +1444,8 @@ export function OrcamentoEditorView({
               )}
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Contato</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Contato</label>
               <input
                 type="text"
                 value={draft.cliente.solicitanteNome ?? ""}
@@ -1455,12 +1455,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, solicitanteNome: e.target.value },
                   })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Fone</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Fone</label>
               <input
                 type="text"
                 value={draft.cliente.telefoneEmpresa ?? ""}
@@ -1470,12 +1470,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, telefoneEmpresa: e.target.value },
                   })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[11px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Celular/Whats</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Celular/Whats</label>
               <input
                 type="text"
                 value={draft.cliente.telefoneSolicitante ?? ""}
@@ -1485,12 +1485,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, telefoneSolicitante: e.target.value },
                   })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[11px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">e-Mail</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">e-Mail</label>
               <input
                 type="email"
                 value={draft.cliente.email ?? ""}
@@ -1500,38 +1500,38 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, email: e.target.value },
                   })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11.5px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
           </div>
 
             {/* Linha 2: Vendedor | Agência | Dt.resposta | Validade | Empresa | Orçamento para | Inclusão | Últ.movimento */}
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-[1.5fr_1.2fr_1.1fr_84px_120px_125px_125px_125px]">
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Vendedor</label>
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-[1.4fr_1.1fr_1fr_92px_130px_135px_135px_135px]">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Vendedor</label>
               <input
                 type="text"
                 value={draft.vendedorNome ?? ""}
                 onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
                 placeholder="Sem vendedor (0% com.)"
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Agência</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Agência</label>
               <input
                 type="text"
                 value={draft.agenciaNome ?? ""}
                 onChange={(e) =>
                   onChangeDraft({ ...draft, agenciaNome: e.target.value || null })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 text-[11px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Dt. resposta</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Dt. resposta</label>
               <input
                 type="text"
                 value={draft.dataRespostaPrevista ?? ""}
@@ -1539,17 +1539,17 @@ export function OrcamentoEditorView({
                   onChangeDraft({ ...draft, dataRespostaPrevista: e.target.value || null })
                 }
                 placeholder="DD/MM/AAAA"
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1.5 font-mono text-[10.5px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Validade</label>
-              <div className="flex h-6 items-center rounded-sm border border-slate-300 bg-white px-1">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Validade</label>
+              <div className="flex h-8 items-center rounded-md border border-slate-300 bg-white px-2">
                 <SafeTextInput
                   value={String(draft.validadeDias ?? 30)}
                   align="right"
-                  className="w-8 bg-transparent font-mono text-[11px] outline-none"
+                  className="w-9 bg-transparent font-mono text-[13px] font-semibold outline-hidden"
                   onCommit={(raw) => {
                     const n = parseInt(raw, 10);
                     if (Number.isFinite(n) && n >= 1 && n <= 365) {
@@ -1557,22 +1557,22 @@ export function OrcamentoEditorView({
                     }
                   }}
                 />
-                <span className="ml-0.5 text-[10px] text-slate-500">dias</span>
+                <span className="ml-1 text-xs font-medium text-slate-600">dias</span>
               </div>
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Empresa</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Empresa</label>
               <div
-                className="flex h-6 items-center truncate rounded-sm border border-slate-200 bg-slate-100 px-1.5 text-[11px] font-medium text-slate-700"
+                className="flex h-8 items-center truncate rounded-md border border-slate-200 bg-slate-100 px-2 text-[13px] font-medium text-slate-700"
                 title={empresaLabel}
               >
                 0 {empresaLabel}
               </div>
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Orçamento para</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Orçamento para</label>
               <select
                 value={draft.orcamentoPara ?? "Cliente"}
                 onChange={(e) =>
@@ -1581,7 +1581,7 @@ export function OrcamentoEditorView({
                     orcamentoPara: e.target.value as "Cliente" | "Agencia" | "Revenda",
                   })
                 }
-                className="h-6 rounded-sm border border-slate-300 bg-white px-1 text-[11px] outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
               >
                 <option value="Cliente">C Cliente</option>
                 <option value="Agencia">A Agência</option>
@@ -1589,16 +1589,16 @@ export function OrcamentoEditorView({
               </select>
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Inclusão</label>
-              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 font-mono text-[10px] text-slate-600">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Inclusão</label>
+              <div className="flex h-8 items-center rounded-md border border-slate-200 bg-slate-100 px-2 font-mono text-[12.5px] font-medium text-slate-700">
                 {formatDateBrShort(draft.criadoEm)}
               </div>
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-[10px] font-semibold text-slate-600">Últ. movimento</label>
-              <div className="flex h-6 items-center rounded-sm border border-slate-200 bg-slate-100 px-1.5 font-mono text-[10px] text-slate-600">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-slate-700">Últ. movimento</label>
+              <div className="flex h-8 items-center rounded-md border border-slate-200 bg-slate-100 px-2 font-mono text-[12.5px] font-medium text-slate-700">
                 {formatDateBrShort(draft.atualizadoEm)}
               </div>
             </div>
@@ -1666,10 +1666,11 @@ export function OrcamentoEditorView({
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="text-slate-400 hover:text-rose-600"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-rose-50 text-rose-600 transition hover:bg-rose-100 hover:text-rose-700"
                         title="Remover item"
+                        aria-label="Remover item"
                       >
-                        ×
+                        <X className="h-3.5 w-3.5 stroke-[2.5]" />
                       </button>
                     )}
                   </div>
@@ -2082,7 +2083,7 @@ export function OrcamentoEditorView({
                             triggerStyle={{}}
                           />
                         </td>
-                        <td className="px-0.5 text-center">
+                        <td className="px-1 text-center">
                           {activeItem.planos.length > 1 && (
                             <button
                               type="button"
@@ -2090,10 +2091,11 @@ export function OrcamentoEditorView({
                                 e.stopPropagation();
                                 handleRemovePlano(pIdx);
                               }}
-                              className="text-slate-400 hover:text-rose-600"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-rose-50 text-rose-600 transition hover:bg-rose-100 hover:text-rose-700"
                               title="Remover plano"
+                              aria-label="Remover plano"
                             >
-                              ×
+                              <X className="h-4 w-4 stroke-[2.5]" />
                             </button>
                           )}
                         </td>

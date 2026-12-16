@@ -339,6 +339,20 @@ export function TabConfiguracoesGerais() {
                 onChange={(uf) => setEmp({ uf: uf.toUpperCase().slice(0, 2) })}
               />
               <TextField
+                label="Link de Localização (Google Maps)"
+                value={emp.localizacao_url ?? ""}
+                onChange={(localizacao_url) => setEmp({ localizacao_url })}
+                colSpan={2}
+                placeholder="https://maps.google.com/..."
+              />
+              <TextField
+                label="Horário de Retirada / Atendimento"
+                value={emp.horario_funcionamento ?? ""}
+                onChange={(horario_funcionamento) => setEmp({ horario_funcionamento })}
+                colSpan={2}
+                placeholder="Ex.: Seg a Sex 08h às 18h"
+              />
+              <TextField
                 label="CNAE Principal"
                 value={emp.cnae}
                 onChange={(cnae) => setEmp({ cnae })}

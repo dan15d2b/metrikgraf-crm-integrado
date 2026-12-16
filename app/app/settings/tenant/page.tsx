@@ -63,6 +63,16 @@ export default async function TenantSettingsPage() {
   const camposDeCompra = camposDoNegocioDosFunis(funis ?? []);
 
   const row = (data ?? null) as OrgRow | null;
+  const orgSettings =
+    row?.settings && typeof row.settings === "object" && !Array.isArray(row.settings)
+      ? (row.settings as Record<string, unknown>)
+      : {};
+  const companyProfile =
+    orgSettings.company_profile &&
+    typeof orgSettings.company_profile === "object" &&
+    !Array.isArray(orgSettings.company_profile)
+      ? (orgSettings.company_profile as Record<string, unknown>)
+      : {};
   const idioma = user.idioma;
   // O bloco lido pela MESMA função que o relatório lê (`art15DoControlador`):
   // o que a tela mostra é o que o PDF vai imprimir, inclusive o `null` de quem
@@ -98,6 +108,19 @@ export default async function TenantSettingsPage() {
             media_retention_enforced: row.media_retention_enforced,
             dpo_email: row.dpo_email,
             privacy_policy_url: row.privacy_policy_url,
+            endereco: typeof companyProfile.endereco === "string" ? companyProfile.endereco : null,
+            localizacao_url:
+              typeof companyProfile.localizacao_url === "string"
+                ? companyProfile.localizacao_url
+                : null,
+            horario_funcionamento:
+              typeof companyProfile.horario_funcionamento === "string"
+                ? companyProfile.horario_funcionamento
+                : null,
+            telefone_comercial:
+              typeof companyProfile.telefone_comercial === "string"
+                ? companyProfile.telefone_comercial
+                : null,
           }}
         />
       )}

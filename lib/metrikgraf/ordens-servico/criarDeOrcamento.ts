@@ -10,7 +10,7 @@ import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import { buildOrdemServicoFromOrcamento } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
-import type { OsEtapaKanban } from "@/lib/metrikgraf/validators/ordensServico";
+import type { OsEtapaKanban, OsStatusArte } from "@/lib/metrikgraf/validators/ordensServico";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 
 export interface CriarOsDeOrcamentoOpcoes {
@@ -20,9 +20,15 @@ export interface CriarOsDeOrcamentoOpcoes {
   naoMoverLead?: boolean;
   itemIndex?: number;
   etapaKanbanInicial?: OsEtapaKanban;
+  statusArteInicial?: OsStatusArte;
   modalidadeEntrega?: string;
   localEntrega?: string | null;
   bloquearProducaoSemSinal?: boolean;
+  formaPagamentoPrevista?: string;
+  condicaoPagamento?: "a_vista" | "sinal_50_50" | "faturado" | "entrada_personalizada" | "parcelado";
+  condicaoPagamentoTexto?: string;
+  valorEntradaPrevisto?: number;
+  prazoEntregaIso?: string;
 }
 
 export interface CriarOsDeOrcamentoResult {
@@ -448,9 +454,15 @@ export async function criarOsDeOrcamento(
     enderecoCompleto: cliSnap.enderecoCompleto ?? null,
   };
 
-  const formaPagamento = String(orcRow.forma_pagamento ?? payloadJson.formaPagamento ?? "Pix");
+  const formaPagamento =
+    opcoes.formaPagamentoPrevista ?? String(orcRow.forma_pagamento ?? payloadJson.formaPagamento ?? "Pix");
   const condicaoPagamento =
-    builtFromEngine?.condicaoPagamento ?? inferCondicaoPagamento(payloadJson, formaPagamento);
+    opcoes.condicaoPagamento ??
+    builtFromEngine?.condicaoPagamento ??
+    inferCondicaoPagamento(payloadJson, formaPagamento);
+  const condicaoPagamentoTexto =
+    opcoes.condicaoPagamentoTexto?.trim() ||
+    String(orcRow.condicao_pagamento_texto ?? "PIX — 50% entrada + 50% na entrega");
   const rawOrcValorTotal = Math.max(0, Number(orcRow.valor_total ?? 0));
   const valorTotal =
     mappedOrc.itens.length === 1 && rawOrcValorTotal > 0
@@ -460,15 +472,17 @@ export async function criarOsDeOrcamento(
         : rawOrcValorTotal;
   const entradaPct = Math.max(0, Math.min(100, Number(payloadJson.entradaPct ?? 50)));
   const valorEntradaPrevisto =
-    mappedOrc.itens.length > 1 && builtFromEngine
-      ? builtFromEngine.valorEntradaPrevisto
-      : condicaoPagamento === "sinal_50_50"
-        ? Math.round(valorTotal * 50) / 100
-        : condicaoPagamento === "entrada_personalizada"
-          ? Math.round(valorTotal * entradaPct) / 100
-          : condicaoPagamento === "a_vista"
-            ? valorTotal
-            : 0;
+    opcoes.valorEntradaPrevisto !== undefined
+      ? Math.max(0, Math.min(valorTotal, Math.round(opcoes.valorEntradaPrevisto * 100) / 100))
+      : mappedOrc.itens.length > 1 && builtFromEngine
+        ? builtFromEngine.valorEntradaPrevisto
+        : condicaoPagamento === "sinal_50_50"
+          ? Math.round(valorTotal * 50) / 100
+          : condicaoPagamento === "entrada_personalizada"
+            ? Math.round(valorTotal * entradaPct) / 100
+            : condicaoPagamento === "a_vista"
+              ? valorTotal
+              : 0;
 
   const snapshotProducaoJson =
     builtFromEngine?.snapshotProducao ?? buildSnapshotProducao(rawItems, rawPlanosDb);
@@ -479,7 +493,7 @@ export async function criarOsDeOrcamento(
       { id: "chk-acabamento", texto: "Validar acabamentos e conferência final", concluido: false },
     ];
   const prazoEntregaIso =
-    builtFromEngine?.prazoEntrega ?? addBusinessDaysIso(new Date(), prazoDias);
+    opcoes.prazoEntregaIso ?? builtFromEngine?.prazoEntrega ?? addBusinessDaysIso(new Date(), prazoDias);
   const resolvedOrcItemId =
     selectedRawItem && typeof selectedRawItem.id === "string"
       ? selectedRawItem.id
@@ -544,13 +558,11 @@ export async function criarOsDeOrcamento(
         modalidade_entrega: resolvedModalidadeEntrega,
         local_entrega: resolvedLocalEntrega,
         etapa_kanban: opcoes.etapaKanbanInicial ?? "aguardando_arte",
-        status_arte: "pendente",
+        status_arte: opcoes.statusArteInicial ?? "pendente",
         bloquear_producao_sem_sinal: resolvedBloquearSemSinal,
         alerta_negocio_perdido: false,
         condicao_pagamento: condicaoPagamento,
-        condicao_pagamento_texto: String(
-          orcRow.condicao_pagamento_texto ?? "PIX — 50% entrada + 50% na entrega",
-        ),
+        condicao_pagamento_texto: condicaoPagamentoTexto,
         forma_pagamento_prevista: formaPagamento,
         valor_total: valorTotal,
         valor_entrada_previsto: valorEntradaPrevisto,

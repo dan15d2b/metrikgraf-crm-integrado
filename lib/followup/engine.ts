@@ -1427,22 +1427,54 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
      * (`updated_at desc`), senão dois caminhos dariam dados diferentes.
      */
     async loadRenderContext(orgId, contactId) {
-      const [{ data: lead, error: leadErr }, { data: contact, error: contactErr }] = await Promise.all([
-        admin
-          .from("crm_leads")
-          .select("*")
-          .eq("organization_id", orgId)
-          .eq("contact_id", contactId)
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        admin.from("contacts").select("*").eq("organization_id", orgId).eq("id", contactId).maybeSingle(),
-      ]);
+      const [{ data: lead, error: leadErr }, { data: contact, error: contactErr }, { data: orgRow }] =
+        await Promise.all([
+          admin
+            .from("crm_leads")
+            .select("*")
+            .eq("organization_id", orgId)
+            .eq("contact_id", contactId)
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          admin
+            .from("contacts")
+            .select("*")
+            .eq("organization_id", orgId)
+            .eq("id", contactId)
+            .maybeSingle(),
+          admin
+            .from("organizations")
+            .select("display_name, legal_name, cnpj, settings")
+            .eq("id", orgId)
+            .maybeSingle(),
+        ]);
       if (leadErr) throw new Error(leadErr.message);
       if (contactErr) throw new Error(contactErr.message);
       const contexto: Record<string, unknown> = {};
       if (contact) contexto.contact = contact;
       if (lead) contexto.lead = lead;
+      if (orgRow && typeof orgRow === "object") {
+        const o = orgRow as Record<string, unknown>;
+        const settings =
+          o.settings && typeof o.settings === "object" && !Array.isArray(o.settings)
+            ? (o.settings as Record<string, unknown>)
+            : {};
+        const cp =
+          settings.company_profile &&
+          typeof settings.company_profile === "object" &&
+          !Array.isArray(settings.company_profile)
+            ? (settings.company_profile as Record<string, unknown>)
+            : {};
+        contexto.empresa = {
+          nome: o.display_name ?? o.legal_name ?? "",
+          cnpj: o.cnpj ?? "",
+          endereco: cp.endereco ?? "",
+          localizacao: cp.localizacao_url ?? "",
+          horario: cp.horario_funcionamento ?? "",
+          telefone: cp.telefone_comercial ?? "",
+        };
+      }
       return contexto;
     },
     async loadLastInboundBody(orgId, contactId, conversationId, naoAntesDe) {
