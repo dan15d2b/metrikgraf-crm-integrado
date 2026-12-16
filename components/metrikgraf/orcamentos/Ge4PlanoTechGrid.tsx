@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import { parseGe4MontagemInput } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
@@ -115,6 +116,7 @@ export interface Ge4PlanoTechGridProps {
   onChangeMachine: (machineCodeOrId: string) => void;
   onChangeDensity: (densId: string) => void;
   onToggleMatriz?: () => void;
+  onOpenNewMachine?: (initialName?: string) => void;
 }
 
 import {
@@ -143,6 +145,7 @@ export function Ge4PlanoTechGrid({
   onChangeMachine,
   onChangeDensity,
   onToggleMatriz,
+  onOpenNewMachine,
 }: Ge4PlanoTechGridProps) {
   const isBobina = planoCalc?.substratoTipo === "bobina";
   const isChapa = planoCalc?.substratoTipo === "chapa";
@@ -507,11 +510,24 @@ export function Ge4PlanoTechGrid({
             <span className="text-xs font-semibold text-slate-800">
               {isSemImpressao(plano.cores) ? "Máquina / Equipamento" : "Máquina de Impressão"}
             </span>
-            {!maqCode && planoCalc?.machine?.nome && (
-              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                Auto: menor custo
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {!maqCode && planoCalc?.machine?.nome && (
+                <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Auto: menor custo
+                </span>
+              )}
+              {onOpenNewMachine && (
+                <button
+                  type="button"
+                  onClick={() => onOpenNewMachine("")}
+                  title="Cadastrar nova máquina / impressora"
+                  className="inline-flex h-5 items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 text-[10.5px] font-semibold text-slate-700 transition hover:border-slate-500 hover:bg-slate-100 hover:text-slate-950"
+                >
+                  <Plus className="h-3 w-3" />
+                  Nova
+                </button>
+              )}
+            </div>
           </div>
           <SearchableSelect
             value={maqCode || "__auto__"}
@@ -522,6 +538,14 @@ export function Ge4PlanoTechGrid({
             hideIcon
             minMenuWidth={320}
             ariaLabel="Máquina de Impressão"
+            footerAction={
+              onOpenNewMachine
+                ? {
+                    label: "Nova máquina",
+                    onClick: (typed) => onOpenNewMachine(typed),
+                  }
+                : undefined
+            }
             triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13.5px] font-semibold text-slate-900 outline-none transition hover:border-slate-500 focus:border-slate-700"
             triggerStyle={{}}
           />

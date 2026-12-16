@@ -133,6 +133,7 @@ export interface Ge4PainelDireitoProps {
   onUpdatePlano: (updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft) => void;
   onUpdateDraft: (next: OrcamentoRecord) => void;
   onOpenAcabPanel: () => void;
+  onOpenNewFinish?: (initialName?: string) => void;
   onExpandNesting: () => void;
   onOpenMemoria: () => void;
 }
@@ -154,6 +155,7 @@ export function Ge4PainelDireito({
   onUpdatePlano: _onUpdatePlano,
   onUpdateDraft,
   onOpenAcabPanel,
+  onOpenNewFinish,
   onExpandNesting,
   onOpenMemoria,
 }: Ge4PainelDireitoProps) {
@@ -726,18 +728,39 @@ export function Ge4PainelDireito({
                       }));
                       setSelectedAcabId(draft.id);
                     }}
+                    footerAction={
+                      onOpenNewFinish
+                        ? {
+                            label: "Novo acabamento",
+                            onClick: (typed) => onOpenNewFinish(typed),
+                          }
+                        : undefined
+                    }
                     triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2 text-left text-[11.5px] font-medium text-slate-700 outline-none hover:border-sky-400"
                     triggerStyle={{}}
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenAcabPanel}
-                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-sky-300 bg-white px-2 text-[11.5px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span>Lista ({catalog.finishes.length})</span>
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  {onOpenNewFinish && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenNewFinish("")}
+                      title="Cadastrar novo acabamento"
+                      className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-[11.5px] font-semibold text-white transition-colors hover:bg-slate-900"
+                    >
+                      <Plus className="h-3.5 w-3.5 shrink-0" />
+                      <span>Novo</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onOpenAcabPanel}
+                    className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-sky-300 bg-white px-2 text-[11.5px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
+                  >
+                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                    <span>Lista ({catalog.finishes.length})</span>
+                  </button>
+                </div>
               </div>
             </div>
 

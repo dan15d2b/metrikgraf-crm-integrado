@@ -789,6 +789,15 @@ export function OrcamentosWorkspaceView({
           onOpenMemoria={() => setMemoriaOpen(true)}
           onOpenMultiQtd={(itemIdx) => setMultiQtdItemIdx(itemIdx)}
           onCalculatedChange={setLatestServerCalc}
+          onCatalogAddSubstrato={(saved) =>
+            setSubstrates((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)])
+          }
+          onCatalogAddAcabamento={(saved) =>
+            setFinishes((prev) => [saved, ...prev.filter((f) => f.id !== saved.id)])
+          }
+          onCatalogAddMaquina={(saved) =>
+            setMachines((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)])
+          }
         />
       )}
 

@@ -27,15 +27,24 @@ import {
 } from "@/components/metrikgraf/orcamentos/Ge4PainelDireito";
 import { Ge4PlanoTechGrid } from "@/components/metrikgraf/orcamentos/Ge4PlanoTechGrid";
 import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
+import {
+  QuickCadastroModal,
+  type QuickCadastroKind,
+} from "@/components/metrikgraf/orcamentos/QuickCadastroModal";
 import { PainelCvEstruturaAcm } from "@/components/metrikgraf/orcamentos/PainelCvEstruturaAcm";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { isMachineCompatibleWithPlano } from "@/lib/metrikgraf/orcamentos/machineRules";
 import { apiClient } from "@/lib/api/client";
-import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import type {
+  FinishRecord,
+  MachineRecord,
+  SubstrateRecord,
+} from "@/lib/metrikgraf/cadastros/defaults";
 import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
+  inferSubstrateSpec,
   type SubstrateVariationCandidate,
 } from "@/lib/metrikgraf/catalog/substrateVariations";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
@@ -56,7 +65,6 @@ import {
   avaliarElegibilidadeCv,
   formatCoresLabel,
   isImpressaoTerceiros,
-  isSemImpressao,
   isTipoTerceirizacao,
   MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
   normalizeCoresInput,
@@ -66,6 +74,7 @@ import {
   TIPO_TERCEIRIZACAO_FALLBACK_ID,
   clientRecordToSnapshot,
   createBlankPlanoOrcamento,
+  createFinishDraftFromCadastro,
   createOrcamentoItemFromProduto,
   inferDefaultPlanoForAcabamento,
   type CondicaoPagamentoConfig,
@@ -110,6 +119,9 @@ export interface OrcamentoEditorViewProps {
   onOpenMemoria: () => void;
   onOpenMultiQtd: (itemIndex: number) => void;
   onCalculatedChange?: (calc: CalculatedOrcamentoResult) => void;
+  onCatalogAddSubstrato?: (saved: SubstrateRecord) => void;
+  onCatalogAddAcabamento?: (saved: FinishRecord) => void;
+  onCatalogAddMaquina?: (saved: MachineRecord) => void;
 }
 
 function parseLocaleNumber(raw: string): number | null {
@@ -367,11 +379,19 @@ export function OrcamentoEditorView({
   onOpenMemoria,
   onOpenMultiQtd,
   onCalculatedChange,
+  onCatalogAddSubstrato,
+  onCatalogAddAcabamento,
+  onCatalogAddMaquina,
 }: OrcamentoEditorViewProps) {
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [activePlanoIdx, setActivePlanoIdx] = useState(0);
   const [rightTab, setRightTab] = useState<Ge4RightTabId>("acab");
   const [acabPanelOpen, setAcabPanelOpen] = useState(false);
+  const [quickCadastro, setQuickCadastro] = useState<{
+    kind: QuickCadastroKind;
+    initialName?: string;
+    targetPlanoIdx?: number;
+  } | null>(null);
   const [nestingExpanded, setNestingExpanded] = useState(false);
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
@@ -2028,7 +2048,24 @@ export function OrcamentoEditorView({
                     </th>
                     <th className="w-[82px] border-r border-slate-300 px-1 py-1.5 text-center">Cores</th>
                     <th className="min-w-[150px] border-r border-slate-300 px-2 py-1.5 text-left">
-                      Material (Substrato)
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Material (Substrato)</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuickCadastro({
+                              kind: "substrato",
+                              initialName: "",
+                              targetPlanoIdx: safePlanoIdx,
+                            })
+                          }
+                          title="Cadastrar novo substrato / material"
+                          className="inline-flex h-5 items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 text-[10.5px] font-semibold text-slate-700 transition hover:border-slate-500 hover:bg-slate-200 hover:text-slate-950"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Novo
+                        </button>
+                      </div>
                     </th>
                     <th className="w-40 border-r border-slate-300 px-2 py-1.5 text-left">
                       Gram. / Esp.
@@ -2182,6 +2219,15 @@ export function OrcamentoEditorView({
                             inlineSearch
                             minMenuWidth={310}
                             ariaLabel="Material (Substrato)"
+                            footerAction={{
+                              label: "Novo substrato",
+                              onClick: (typed) =>
+                                setQuickCadastro({
+                                  kind: "substrato",
+                                  initialName: typed,
+                                  targetPlanoIdx: pIdx,
+                                }),
+                            }}
                             triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-slate-900 outline-none hover:bg-amber-50/70 focus-within:bg-amber-50"
                             triggerStyle={{}}
                           />
@@ -2274,6 +2320,13 @@ export function OrcamentoEditorView({
               }
               onChangeMachine={handleChangeMachine}
               onChangeDensity={handleChangeDensity}
+              onOpenNewMachine={(typed) =>
+                setQuickCadastro({
+                  kind: "maquina",
+                  initialName: typed ?? "",
+                  targetPlanoIdx: safePlanoIdx,
+                })
+              }
               onToggleMatriz={() =>
                 updateItem((it) => ({
                   ...it,
@@ -2302,6 +2355,12 @@ export function OrcamentoEditorView({
             onUpdatePlano={(updater) => updatePlano(safePlanoIdx, updater)}
             onUpdateDraft={onChangeDraft}
             onOpenAcabPanel={() => setAcabPanelOpen(true)}
+            onOpenNewFinish={(typed) =>
+              setQuickCadastro({
+                kind: "acabamento",
+                initialName: typed ?? "",
+              })
+            }
             onExpandNesting={() => setNestingExpanded(true)}
             onOpenMemoria={onOpenMemoria}
           />
@@ -2880,6 +2939,12 @@ export function OrcamentoEditorView({
         planos={activeItem.planos}
         initialSearch=""
         activePlanoId={activePlano.id}
+        onOpenNewFinish={(typed) =>
+          setQuickCadastro({
+            kind: "acabamento",
+            initialName: typed ?? "",
+          })
+        }
         onInclude={(novoAcab) => {
           updateItem((it) => {
             const hasExplicit = Boolean(
@@ -2896,6 +2961,58 @@ export function OrcamentoEditorView({
           });
         }}
       />
+
+      {/* MODAL: CADASTRO RÁPIDO DE SUBSTRATO / ACABAMENTO / MÁQUINA */}
+      {quickCadastro && (
+        <QuickCadastroModal
+          key={`${quickCadastro.kind}-${quickCadastro.initialName ?? ""}`}
+          open={Boolean(quickCadastro)}
+          kind={quickCadastro.kind}
+          initialName={quickCadastro.initialName}
+          catalog={catalog}
+          onClose={() => setQuickCadastro(null)}
+          onCreatedSubstrato={(saved) => {
+            onCatalogAddSubstrato?.(saved);
+            const pIdx = quickCadastro.targetPlanoIdx ?? safePlanoIdx;
+            const profileKey = buildSubstrateProfileGroups([saved])[0]?.profileKey ?? saved.id;
+            const spec = inferSubstrateSpec(saved);
+            updatePlano(pIdx, (p) => ({
+              ...p,
+              substratoCodigo: saved.preset_origem_codigo || saved.id,
+              substratoNome: saved.nome,
+              substratoPerfilKey: profileKey,
+              substratoEspecificacao: spec,
+              substratoVariacaoId: null,
+              substratoFormatoModo: saved.formato_tipo === "bobina" ? "auto_melhor" : "especifico",
+              custoSubstratoOverride: null,
+              folhaMaeLarguraCmOverride: null,
+              folhaMaeAlturaCmOverride: null,
+            }));
+          }}
+          onCreatedMaquina={(saved) => {
+            onCatalogAddMaquina?.(saved);
+            const pIdx = quickCadastro.targetPlanoIdx ?? safePlanoIdx;
+            updatePlano(pIdx, (p) => ({
+              ...p,
+              maquinaCodigo: saved.preset_origem_codigo || saved.id,
+              maquinaNome: saved.nome,
+              densidadeModoId: null,
+              custoHoraRkwOverride: null,
+              custoImpressaoTerceiros: null,
+            }));
+          }}
+          onCreatedAcabamento={(saved) => {
+            onCatalogAddAcabamento?.(saved);
+            const draftBase = createFinishDraftFromCadastro(saved, catalog.machines);
+            const inferred = inferDefaultPlanoForAcabamento(draftBase, activeItem.planos);
+            const finalAcab = inferred.planoId ? { ...draftBase, ...inferred } : draftBase;
+            updateItem((it) => ({
+              ...it,
+              acabamentos: [...it.acabamentos, finalAcab],
+            }));
+          }}
+        />
+      )}
 
       {/* MODAL: VISUALIZADOR AMPLIADO DO NESTING 2D */}
       {nestingExpanded && activePlanoCalc && (

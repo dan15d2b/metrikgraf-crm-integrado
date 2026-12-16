@@ -29,6 +29,7 @@ interface PainelAcabamentosModalProps {
   initialSearch?: string;
   activePlanoId?: string | null;
   onInclude: (acabamento: OrcamentoAcabamentoDraft) => void;
+  onOpenNewFinish?: (initialName?: string) => void;
 }
 
 function getFinishParamMeta(finish: FinishRecord): {
@@ -71,6 +72,7 @@ export function PainelAcabamentosModal({
   initialSearch = "",
   activePlanoId = null,
   onInclude,
+  onOpenNewFinish,
 }: PainelAcabamentosModalProps) {
   const [search, setSearch] = useState(initialSearch);
   const [categoria, setCategoria] = useState("todos");
@@ -221,6 +223,21 @@ export function PainelAcabamentosModal({
                 ))}
               </select>
             </div>
+
+            {onOpenNewFinish && (
+              <button
+                type="button"
+                onClick={() => {
+                  const q = search.trim();
+                  onClose();
+                  onOpenNewFinish(q);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded border border-slate-800 bg-slate-900 px-3 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Novo acabamento
+              </button>
+            )}
           </div>
 
           <div className="mt-2 flex flex-wrap gap-1">

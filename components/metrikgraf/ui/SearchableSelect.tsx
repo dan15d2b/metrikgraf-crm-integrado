@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Plus, Search, X } from "lucide-react";
 import { INPUT_BASE } from "@/components/metrikgraf/cadastros/CadastrosShared";
 import { useT } from "@/hooks/i18n/useT";
 
@@ -34,6 +34,11 @@ interface SearchableSelectProps {
   minMenuWidth?: number;
   triggerClassName?: string;
   triggerStyle?: React.CSSProperties;
+  /** Botão fixo no rodapé do menu (ex.: "+ Novo substrato") que recebe o texto digitado. */
+  footerAction?: {
+    label: string;
+    onClick: (typedQuery: string) => void;
+  };
 }
 
 function normalizeText(value: string): string {
@@ -61,6 +66,7 @@ export function SearchableSelect({
   minMenuWidth = 260,
   triggerClassName,
   triggerStyle,
+  footerAction,
 }: SearchableSelectProps) {
   const t = useT();
   const placeholderText = placeholder ?? t("Selecionar...");
@@ -361,6 +367,41 @@ export function SearchableSelect({
           })()
         )}
       </div>
+
+      {footerAction && (
+        <div
+          className="border-t p-1.5"
+          style={{
+            backgroundColor: "var(--crm-surface-muted, #f8fafc)",
+            borderColor: "var(--crm-border, #e2e8f0)",
+          }}
+        >
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const typed = query.trim();
+              setOpen(false);
+              setQuery("");
+              setActiveIdx(0);
+              footerAction.onClick(typed);
+            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition hover:brightness-95"
+            style={{
+              backgroundColor: "var(--crm-accent, #0f172a)",
+              borderColor: "var(--crm-accent, #0f172a)",
+              color: "var(--crm-accent-fg, #ffffff)",
+            }}
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {query.trim()
+                ? `${footerAction.label} "${query.trim()}"`
+                : footerAction.label}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 
