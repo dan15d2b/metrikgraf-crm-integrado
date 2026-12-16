@@ -422,7 +422,13 @@ export function NovaOsModal({
   onCreateOs: (
     payload: OrdemServicoCreatePayload,
     sourceOrcamentoId?: string,
-    opts?: { itemIndex?: number; marcarSinalPago?: boolean; modalidadeEntrega?: string },
+    opts?: {
+      itemIndex?: number;
+      marcarSinalPago?: boolean;
+      modalidadeEntrega?: string;
+      valorEntrada?: number;
+      enviarWhatsappCliente?: boolean;
+    },
   ) => Promise<boolean | void> | boolean | void;
 }) {
   const t = useT();
@@ -443,6 +449,8 @@ export function NovaOsModal({
   const [selectedOrcId, setSelectedOrcId] = useState<string>(convertibles[0]?.id ?? "");
   const [selectedItemIdx, setSelectedItemIdx] = useState(0);
   const [marcarSinalPago, setMarcarSinalPago] = useState(true);
+  const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(true);
+  const [entradaOverrideStr, setEntradaOverrideStr] = useState<string>("");
   const [modalidadeEntrega, setModalidadeEntrega] = useState<string>(
     MODALIDADES_ENTREGA_OPTIONS[0],
   );
@@ -453,6 +461,7 @@ export function NovaOsModal({
   const [manualQty, setManualQty] = useState(100);
   const [manualUnidade, setManualUnidade] = useState("Un");
   const [manualValorTotal, setManualValorTotal] = useState(350);
+  const [manualEntradaStr, setManualEntradaStr] = useState("175,00");
   const [manualPrazoDias, setManualPrazoDias] = useState(3);
   const [manualObs, setManualObs] = useState("");
 
@@ -469,6 +478,26 @@ export function NovaOsModal({
 
   const activeOrc =
     convertibles.find((o) => o.id === selectedOrcId) ?? convertibles[0] ?? null;
+
+  const parseBrlStr = (raw: string, maxVal: number): number | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const num = Number(trimmed.replace(/\./g, "").replace(",", "."));
+    if (!Number.isFinite(num) || num < 0) return undefined;
+    return Math.min(maxVal, Math.round(num * 100) / 100);
+  };
+
+  const defaultEntradaOrc = activeOrc
+    ? activeOrc.condicaoPagamento === "entrada_personalizada" &&
+      activeOrc.entradaValorOverride != null &&
+      Number.isFinite(activeOrc.entradaValorOverride)
+      ? Math.min(activeOrc.valorTotalCalculado, Math.max(0, activeOrc.entradaValorOverride))
+      : activeOrc.condicaoPagamento === "sinal_50_50"
+        ? Math.round(activeOrc.valorTotalCalculado * 50) / 100
+        : activeOrc.condicaoPagamento === "faturado"
+          ? 0
+          : Math.round(activeOrc.valorTotalCalculado * 50) / 100
+    : 0;
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -508,10 +537,13 @@ export function NovaOsModal({
         snapshotProducao: { planos: [], roteiro: [], insumosExtras: [] },
         pagamentos: [],
       };
+      const entradaPersonalizada = parseBrlStr(entradaOverrideStr, activeOrc.valorTotalCalculado);
       const okRes = await onCreateOs(payload, activeOrc.id, {
         itemIndex: selectedItemIdx,
         marcarSinalPago,
         modalidadeEntrega,
+        valorEntrada: entradaPersonalizada,
+        enviarWhatsappCliente,
       });
       if (okRes !== false) onClose();
       return;
@@ -523,6 +555,8 @@ export function NovaOsModal({
       return;
     }
 
+    const manualEntradaVal = parseBrlStr(manualEntradaStr, manualValorTotal) ?? 0;
+    const manualSaldoVal = Math.max(0, Math.round((manualValorTotal - manualEntradaVal) * 100) / 100);
     const manualPayload: OrdemServicoCreatePayload = {
       orcamentoId: null,
       orcamentoCodigo: null,
@@ -554,11 +588,23 @@ export function NovaOsModal({
       etapaKanban: "aguardando_arte",
       statusArte: "pendente",
       bloquearProducaoSemSinal: false,
-      condicaoPagamento: "a_vista",
-      condicaoPagamentoTexto: "À Vista (100% na aprovação / entrega)",
+      condicaoPagamento:
+        manualEntradaVal <= 0
+          ? "faturado"
+          : Math.abs(manualEntradaVal - manualValorTotal) < 0.01
+            ? "a_vista"
+            : Math.abs(manualEntradaVal - Math.round(manualValorTotal * 50) / 100) < 0.01
+              ? "sinal_50_50"
+              : "entrada_personalizada",
+      condicaoPagamentoTexto:
+        manualEntradaVal <= 0
+          ? "Faturado / Sem entrada"
+          : Math.abs(manualEntradaVal - manualValorTotal) < 0.01
+            ? "À Vista (100%)"
+            : `Entrada ${formatBRL(manualEntradaVal)} + Saldo ${formatBRL(manualSaldoVal)}`,
       formaPagamentoPrevista: "Pix",
       valorTotal: manualValorTotal,
-      valorEntradaPrevisto: 0,
+      valorEntradaPrevisto: manualEntradaVal,
       instrucoesTecnicas: manualObs.trim(),
       checklist: DEFAULT_OS_CHECKLIST.map((c) => ({ ...c })),
       snapshotProducao: {
@@ -619,7 +665,10 @@ export function NovaOsModal({
       },
       pagamentos: [],
     };
-    const okRes = await onCreateOs(manualPayload);
+    const okRes = await onCreateOs(manualPayload, undefined, {
+      enviarWhatsappCliente,
+      valorEntrada: manualEntradaVal,
+    });
     if (okRes !== false) onClose();
   };
 
@@ -775,6 +824,59 @@ export function NovaOsModal({
                       </select>
                     </div>
 
+                    <div>
+                      <label className="mb-1 flex items-center justify-between text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                        <span>{t("Entrada / Sinal (R$)")}</span>
+                        <span className="inline-flex gap-1 font-normal">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEntradaOverrideStr(
+                                (Math.round(activeOrc.valorTotalCalculado * 50) / 100)
+                                  .toFixed(2)
+                                  .replace(".", ","),
+                              )
+                            }
+                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            style={{ borderColor: "var(--crm-border-strong)" }}
+                          >
+                            50%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEntradaOverrideStr(
+                                activeOrc.valorTotalCalculado.toFixed(2).replace(".", ","),
+                              )
+                            }
+                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            style={{ borderColor: "var(--crm-border-strong)" }}
+                          >
+                            100%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEntradaOverrideStr("0,00")}
+                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            style={{ borderColor: "var(--crm-border-strong)" }}
+                          >
+                            0%
+                          </button>
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={entradaOverrideStr}
+                        onChange={(e) => setEntradaOverrideStr(e.target.value)}
+                        placeholder={defaultEntradaOrc.toFixed(2).replace(".", ",")}
+                        className="h-9 w-full rounded-lg border px-2.5 font-mono text-xs font-bold outline-hidden"
+                        style={{
+                          backgroundColor: "var(--crm-surface-muted)",
+                          borderColor: "var(--crm-border-strong)",
+                        }}
+                      />
+                    </div>
+
                     <div className="flex items-end">
                       <label
                         className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border px-3 text-[11px] font-semibold"
@@ -903,7 +1005,7 @@ export function NovaOsModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Valor Total (R$)")}
@@ -915,6 +1017,34 @@ export function NovaOsModal({
                     value={manualValorTotal}
                     onValueChange={setManualValorTotal}
                     className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold tabular-nums outline-hidden"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border-strong)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                    <span>{t("Entrada (R$)")}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManualEntradaStr(
+                          (Math.round(manualValorTotal * 50) / 100).toFixed(2).replace(".", ","),
+                        )
+                      }
+                      className="rounded border px-1 text-[9.5px] font-semibold"
+                      style={{ borderColor: "var(--crm-border-strong)" }}
+                    >
+                      50%
+                    </button>
+                  </label>
+                  <input
+                    type="text"
+                    value={manualEntradaStr}
+                    onChange={(e) => setManualEntradaStr(e.target.value)}
+                    placeholder="0,00"
+                    className="h-9 w-full rounded-lg border px-2.5 font-mono text-xs font-bold outline-hidden"
                     style={{
                       backgroundColor: "var(--crm-surface-muted)",
                       borderColor: "var(--crm-border-strong)",
@@ -956,6 +1086,23 @@ export function NovaOsModal({
               </div>
             </div>
           )}
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3">
+            <input
+              type="checkbox"
+              checked={enviarWhatsappCliente}
+              onChange={(e) => setEnviarWhatsappCliente(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+            />
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                {t("Enviar O.S. para o WhatsApp do cliente")}
+              </div>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                {t("Marcado por padrão — desmarque para serviços de contrato / empenho.")}
+              </p>
+            </div>
+          </label>
 
           <div className="flex justify-end gap-2 border-t pt-3" style={{ borderColor: "var(--crm-border)" }}>
             <button

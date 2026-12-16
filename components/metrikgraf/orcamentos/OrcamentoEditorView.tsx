@@ -457,6 +457,7 @@ export function OrcamentoEditorView({
         totalManualOverride: draft.totalManualOverride,
         condicaoPagamento: draft.condicaoPagamento,
         entradaPct: draft.entradaPct,
+        entradaValorOverride: draft.entradaValorOverride ?? null,
         tjPct: draft.tjPct ?? null,
         cvPct: draft.cvPct ?? null,
         caPct: draft.caPct ?? null,
@@ -682,6 +683,7 @@ export function OrcamentoEditorView({
         condicaoPagamentoIdItem: it.condicaoPagamentoIdItem,
         condicaoPagamentoTextoItem: it.condicaoPagamentoTextoItem,
         entradaPctItem: it.entradaPctItem,
+        entradaValorItemOverride: it.entradaValorItemOverride,
         taxaFinItemPct: it.taxaFinItemPct,
       }));
       setActivePlanoIdx(0);
@@ -720,6 +722,7 @@ export function OrcamentoEditorView({
         condicaoPagamentoIdItem: it.condicaoPagamentoIdItem,
         condicaoPagamentoTextoItem: it.condicaoPagamentoTextoItem,
         entradaPctItem: it.entradaPctItem,
+        entradaValorItemOverride: it.entradaValorItemOverride,
         taxaFinItemPct: it.taxaFinItemPct,
       }));
       setActivePlanoIdx(0);
@@ -873,12 +876,29 @@ export function OrcamentoEditorView({
 
   const effCondicaoItem = activeItem?.condicaoPagamentoItem ?? draft.condicaoPagamento;
   const effEntradaPctItem = activeItem?.entradaPctItem ?? draft.entradaPct;
-  const activeEntradaModo: "sinal_50_50" | "a_vista" | "faturado" =
-    effCondicaoItem === "sinal_50_50" || effEntradaPctItem === 50
-      ? "sinal_50_50"
-      : effCondicaoItem === "faturado"
-        ? "faturado"
-        : "a_vista";
+  const effEntradaValorOverride =
+    activeItem?.entradaValorItemOverride ?? draft.entradaValorOverride ?? null;
+  const activeEntradaModo: "sinal_50_50" | "a_vista" | "faturado" | "entrada_personalizada" =
+    effCondicaoItem === "entrada_personalizada"
+      ? "entrada_personalizada"
+      : effCondicaoItem === "sinal_50_50" || effEntradaPctItem === 50
+        ? "sinal_50_50"
+        : effCondicaoItem === "faturado"
+          ? "faturado"
+          : "a_vista";
+
+  const activeItemVendaBase =
+    calc.itens[safeItemIdx]?.valorVendaItemComTaxas ?? calc.valorFinalComTaxas;
+  const activeEntradaValorAtual =
+    activeEntradaModo === "entrada_personalizada"
+      ? effEntradaValorOverride != null && Number.isFinite(effEntradaValorOverride)
+        ? round(Math.min(activeItemVendaBase, Math.max(0, effEntradaValorOverride)), 2)
+        : round(activeItemVendaBase * (Math.max(0, Math.min(100, effEntradaPctItem ?? 0)) / 100), 2)
+      : activeEntradaModo === "sinal_50_50"
+        ? round(activeItemVendaBase * 0.5, 2)
+        : activeEntradaModo === "faturado"
+          ? 0
+          : round(activeItemVendaBase, 2);
 
   const handleChangeEntradaModo = (modo: "sinal_50_50" | "a_vista" | "faturado") => {
     const cond = condicoesPagamento.find((c) => c.id === activeCondicaoId);
@@ -892,6 +912,7 @@ export function OrcamentoEditorView({
             ...it,
             condicaoPagamentoItem: modo,
             entradaPctItem: nextEntPct,
+            entradaValorItemOverride: null,
             condicaoPagamentoTextoItem: nextTexto,
           }
         : it,
@@ -903,6 +924,60 @@ export function OrcamentoEditorView({
         ? {
             condicaoPagamento: modo,
             entradaPct: nextEntPct,
+            entradaValorOverride: null,
+            condicaoPagamentoTexto: nextTexto,
+          }
+        : {}),
+    });
+  };
+
+  const handleChangeEntradaValorCustom = (valorDigitado: number) => {
+    const clamped = round(Math.min(activeItemValorVenda, Math.max(0, valorDigitado)), 2);
+    const saldo = round(Math.max(0, activeItemValorVenda - clamped), 2);
+    const cond = condicoesPagamento.find((c) => c.id === activeCondicaoId);
+    const baseNome = (
+      cond?.nome ||
+      activeItem?.condicaoPagamentoTextoItem ||
+      draft.condicaoPagamentoTexto ||
+      "À vista / PIX"
+    )
+      .replace(/\s*—.*$/g, "")
+      .trim();
+
+    if (clamped <= 0) {
+      handleChangeEntradaModo("faturado");
+      return;
+    }
+    if (activeItemValorVenda > 0 && Math.abs(clamped - activeItemValorVenda) < 0.01) {
+      handleChangeEntradaModo("a_vista");
+      return;
+    }
+
+    const nextPct =
+      activeItemValorVenda > 0
+        ? round(Math.min(100, Math.max(0, (clamped / activeItemValorVenda) * 100)), 2)
+        : 0;
+    const nextTexto = `${baseNome} — Entrada R$ ${formatNumberBR(clamped, 2)} + Saldo R$ ${formatNumberBR(saldo, 2)}`;
+
+    const nextItens = draft.itens.map((it, idx) =>
+      idx === safeItemIdx
+        ? {
+            ...it,
+            condicaoPagamentoItem: "entrada_personalizada" as const,
+            entradaPctItem: nextPct,
+            entradaValorItemOverride: clamped,
+            condicaoPagamentoTextoItem: nextTexto,
+          }
+        : it,
+    );
+    onChangeDraft({
+      ...draft,
+      itens: nextItens,
+      ...(safeItemIdx === 0 || draft.itens.length === 1
+        ? {
+            condicaoPagamento: "entrada_personalizada" as const,
+            entradaPct: nextPct,
+            entradaValorOverride: clamped,
             condicaoPagamentoTexto: nextTexto,
           }
         : {}),
@@ -915,13 +990,23 @@ export function OrcamentoEditorView({
     const forma = mapCondicaoToForma(cond.forma_pagamento);
     const isBoletoFaturado =
       forma === "BoletoPJ" || /boleto|faturad/i.test(cond.nome);
-    const nextModo: "sinal_50_50" | "a_vista" | "faturado" = isBoletoFaturado
+    const nextModo: "sinal_50_50" | "a_vista" | "faturado" | "entrada_personalizada" = isBoletoFaturado
       ? "faturado"
       : activeEntradaModo === "faturado"
         ? "a_vista"
         : activeEntradaModo;
-    const nextEntPct = nextModo === "sinal_50_50" ? 50 : nextModo === "faturado" ? 0 : 100;
-    const nextTexto = buildPagtoTexto(cond.nome, nextModo);
+    const nextEntPct =
+      nextModo === "entrada_personalizada"
+        ? effEntradaPctItem ?? 0
+        : nextModo === "sinal_50_50"
+          ? 50
+          : nextModo === "faturado"
+            ? 0
+            : 100;
+    const nextTexto =
+      nextModo === "entrada_personalizada"
+        ? `${cond.nome.replace(/\s*—.*$/g, "").trim()} — Entrada R$ ${formatNumberBR(activeEntradaValorAtual, 2)} + Saldo R$ ${formatNumberBR(round(Math.max(0, activeItemValorVenda - activeEntradaValorAtual), 2), 2)}`
+        : buildPagtoTexto(cond.nome, nextModo);
     const nextParc = Math.max(1, cond.parcelas || 1);
     const nextItens = draft.itens.map((it, idx) =>
       idx === safeItemIdx
@@ -2670,11 +2755,13 @@ export function OrcamentoEditorView({
               <span className="text-[11px] font-bold text-slate-700">
                 Entrada{" "}
                 <span className="font-mono font-normal text-slate-500">
-                  {activeEntradaModo === "sinal_50_50"
-                    ? `(R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)} + R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)})`
-                    : activeEntradaModo === "faturado"
-                      ? "(Sem entrada)"
-                      : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
+                  {activeEntradaModo === "entrada_personalizada"
+                    ? `(R$ ${formatNumberBR(activeEntradaValorAtual, 2)} + Saldo R$ ${formatNumberBR(round(Math.max(0, activeItemValorVenda - activeEntradaValorAtual), 2), 2)})`
+                    : activeEntradaModo === "sinal_50_50"
+                      ? `(R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)} + R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)})`
+                      : activeEntradaModo === "faturado"
+                        ? "(Sem entrada)"
+                        : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
                 </span>
               </span>
               <div className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
@@ -2687,7 +2774,7 @@ export function OrcamentoEditorView({
                       : "bg-white text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  50% Entrada
+                  50%
                 </button>
                 <button
                   type="button"
@@ -2712,6 +2799,34 @@ export function OrcamentoEditorView({
                 >
                   0%
                 </button>
+                <div
+                  className={`flex h-7 items-center rounded-md border px-1.5 ${
+                    activeEntradaModo === "entrada_personalizada"
+                      ? "border-[var(--crm-accent)] bg-white ring-1 ring-[var(--crm-accent)]/30"
+                      : "border-slate-300 bg-white"
+                  }`}
+                  title="Digite outro valor de entrada em R$"
+                >
+                  <span className="mr-1 text-[10px] font-bold text-slate-500">R$</span>
+                  <SafeTextInput
+                    value={
+                      activeEntradaModo === "entrada_personalizada"
+                        ? formatNumberBR(activeEntradaValorAtual, 2)
+                        : ""
+                    }
+                    placeholder="Outro valor"
+                    align="right"
+                    className="w-[74px] bg-transparent font-mono text-xs font-bold text-slate-900 outline-none placeholder:font-sans placeholder:text-[10.5px] placeholder:font-normal placeholder:text-slate-400"
+                    onCommit={(raw) => {
+                      const trimmed = raw.trim();
+                      if (!trimmed) return;
+                      const parsed = parseLocaleNumber(trimmed);
+                      if (parsed !== null && parsed >= 0) {
+                        handleChangeEntradaValorCustom(parsed);
+                      }
+                    }}
+                  />
+                </div>
               </div>
             </div>
 

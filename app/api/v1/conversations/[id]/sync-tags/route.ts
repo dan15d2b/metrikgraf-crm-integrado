@@ -12,6 +12,7 @@ import {
 } from "@/lib/channels/session-ref";
 import { getWahaClient } from "@/lib/waha/client";
 import { obterEtiquetasDoChatWaha, listarEtiquetasWaha } from "@/lib/waha/labels";
+import { salvarMapaEtiquetasWahaOrg } from "@/lib/waha/sync-labels-passivo";
 import { sincronizarEtapaDoFunilPorTags } from "@/lib/leads/sincronia-tags-funil";
 import { logger } from "@/lib/logger";
 
@@ -79,31 +80,7 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       try {
         const todasLabels = await listarEtiquetasWaha(sessionRef, wahaClient);
         if (Array.isArray(todasLabels) && todasLabels.length > 0) {
-          const validas = todasLabels
-            .filter((l) => l.name && !["não lidas", "favoritos", "grupos"].includes(l.name.trim().toLowerCase()))
-            .map((l) => ({
-              tag: l.name.trim().toLowerCase(),
-              cor: (l as { colorHex?: string }).colorHex || null,
-            }));
-          const nomes = validas.map((l) => l.tag);
-          const { data: orgData } = await admin
-            .from("organizations")
-            .select("settings")
-            .eq("id", orgId)
-            .maybeSingle();
-          if (orgData) {
-            const currentSettings = (orgData.settings as Record<string, unknown>) || {};
-            await admin
-              .from("organizations")
-              .update({
-                settings: {
-                  ...currentSettings,
-                  tags: validas,
-                  canonical_conversation_tags: nomes,
-                },
-              })
-              .eq("id", orgId);
-          }
+          await salvarMapaEtiquetasWahaOrg(admin, orgId, todasLabels);
         }
       } catch (labelErr) {
         logger.warn("[sync-tags] falha ao atualizar vocabulário geral de tags", {

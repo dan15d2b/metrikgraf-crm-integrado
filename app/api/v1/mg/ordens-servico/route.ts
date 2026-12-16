@@ -233,11 +233,33 @@ export async function POST(req: NextRequest): Promise<Response> {
       return fail("validation_failed", "ID de orçamento inválido.", 422, { requestId });
     }
 
+    const enviarWhatsappManual = raw.enviarWhatsappCliente === true;
     const created = await criarOsManualOrg(supabase, authz.org.orgId, authz.user.id, raw, {
       requestId,
     });
+
+    let whatsappSent = false;
+    let whatsappWarning: string | null = null;
+    if (enviarWhatsappManual) {
+      const waRes = await enviarOsClienteWhatsApp(
+        createAdminClient(),
+        {
+          organizationId: authz.org.orgId,
+          userId: authz.user.id,
+          requestId,
+          idioma: authz.user.idioma,
+        },
+        created,
+      );
+      whatsappSent = waRes.sent;
+      whatsappWarning = waRes.warning ?? null;
+    }
+
     return ok(
-      sanitizarOrcamentoPorPapel({ record: created, created: true }, visRole),
+      sanitizarOrcamentoPorPapel(
+        { record: created, created: true, whatsappSent, whatsappWarning },
+        visRole,
+      ),
       { requestId, status: 201 },
     );
   } catch (err) {

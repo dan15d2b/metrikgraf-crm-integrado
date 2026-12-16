@@ -693,15 +693,41 @@ export function OrcamentosWorkspaceView({
         pdfPreviewTarget.condicaoPagamento === "sinal_50_50"
           ? Math.round((pdfPreviewTarget.valorTotalCalculado ?? 0) * 50) / 100
           : pdfPreviewTarget.condicaoPagamento === "entrada_personalizada"
-            ? Math.round(
-                (pdfPreviewTarget.valorTotalCalculado ?? 0) *
-                  Math.max(0, Math.min(100, pdfPreviewTarget.entradaPct ?? 0)),
-              ) / 100
+            ? pdfPreviewTarget.entradaValorOverride != null &&
+              Number.isFinite(pdfPreviewTarget.entradaValorOverride)
+              ? Math.round(
+                  Math.min(
+                    pdfPreviewTarget.valorTotalCalculado ?? 0,
+                    Math.max(0, pdfPreviewTarget.entradaValorOverride),
+                  ) * 100,
+                ) / 100
+              : Math.round(
+                  (pdfPreviewTarget.valorTotalCalculado ?? 0) *
+                    Math.max(0, Math.min(100, pdfPreviewTarget.entradaPct ?? 0)),
+                ) / 100
             : 0,
       valorSaldo:
         pdfPreviewTarget.condicaoPagamento === "sinal_50_50"
           ? Math.round((pdfPreviewTarget.valorTotalCalculado ?? 0) * 50) / 100
-          : (pdfPreviewTarget.valorTotalCalculado ?? 0),
+          : pdfPreviewTarget.condicaoPagamento === "entrada_personalizada"
+            ? Math.max(
+                0,
+                Math.round(
+                  ((pdfPreviewTarget.valorTotalCalculado ?? 0) -
+                    (pdfPreviewTarget.entradaValorOverride != null &&
+                    Number.isFinite(pdfPreviewTarget.entradaValorOverride)
+                      ? Math.min(
+                          pdfPreviewTarget.valorTotalCalculado ?? 0,
+                          Math.max(0, pdfPreviewTarget.entradaValorOverride),
+                        )
+                      : Math.round(
+                          (pdfPreviewTarget.valorTotalCalculado ?? 0) *
+                            Math.max(0, Math.min(100, pdfPreviewTarget.entradaPct ?? 0)),
+                        ) / 100)) *
+                    100,
+                ) / 100,
+              )
+            : (pdfPreviewTarget.valorTotalCalculado ?? 0),
       lucroLiquidoReal: 0,
       margemRealSobreVendaPct: 0,
       semaforoMargem: pdfPreviewTarget.semaforoMargem ?? "indigo_saudavel",

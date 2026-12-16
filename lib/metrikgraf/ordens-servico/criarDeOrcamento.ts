@@ -471,6 +471,10 @@ export async function criarOsDeOrcamento(
         ? builtFromEngine.valorTotal
         : rawOrcValorTotal;
   const entradaPct = Math.max(0, Math.min(100, Number(payloadJson.entradaPct ?? 50)));
+  const entradaValorOverrideRaw =
+    payloadJson.entradaValorOverride !== undefined && payloadJson.entradaValorOverride !== null
+      ? Number(payloadJson.entradaValorOverride)
+      : null;
   const valorEntradaPrevisto =
     opcoes.valorEntradaPrevisto !== undefined
       ? Math.max(0, Math.min(valorTotal, Math.round(opcoes.valorEntradaPrevisto * 100) / 100))
@@ -479,7 +483,9 @@ export async function criarOsDeOrcamento(
         : condicaoPagamento === "sinal_50_50"
           ? Math.round(valorTotal * 50) / 100
           : condicaoPagamento === "entrada_personalizada"
-            ? Math.round(valorTotal * entradaPct) / 100
+            ? entradaValorOverrideRaw !== null && Number.isFinite(entradaValorOverrideRaw)
+              ? Math.max(0, Math.min(valorTotal, Math.round(entradaValorOverrideRaw * 100) / 100))
+              : Math.round(valorTotal * entradaPct) / 100
             : condicaoPagamento === "a_vista"
               ? valorTotal
               : 0;

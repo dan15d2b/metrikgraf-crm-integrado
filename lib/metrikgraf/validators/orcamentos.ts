@@ -299,6 +299,7 @@ export const OrcamentoItemDraftSchema = z.object({
   condicaoPagamentoIdItem: z.string().trim().max(80).nullable().optional(),
   condicaoPagamentoTextoItem: z.string().trim().max(180).optional(),
   entradaPctItem: z.number().finite().min(0).max(100).optional(),
+  entradaValorItemOverride: z.number().finite().min(0).nullable().optional(),
   taxaFinItemPct: z.number().finite().min(0).max(50).nullable().optional(),
   planos: z.array(OrcamentoPlanoDraftSchema).min(1, "Inclua ao menos 1 plano no item"),
   acabamentos: z.array(OrcamentoAcabamentoDraftSchema).default([]),
@@ -384,6 +385,7 @@ export const OrcamentoPayloadSchema = z.object({
   formaPagamento: FormaPagamentoOrcamentoEnum.default("Pix"),
   condicaoPagamento: CondicaoPagamentoEnum.optional().default("a_vista"),
   entradaPct: z.number().finite().min(0).max(100).optional().default(0),
+  entradaValorOverride: z.number().finite().min(0).nullable().optional(),
   prazoFaturamentoDias: z.number().int().min(1).max(180).optional().default(30),
   parcelasCredito: z.number().int().min(1).max(12).default(1),
   condicaoPagamentoTexto: z

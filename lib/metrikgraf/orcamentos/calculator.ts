@@ -3956,6 +3956,7 @@ export function calcularOrcamentoCompleto(
   > & {
     condicaoPagamento?: OrcamentoPayload["condicaoPagamento"];
     entradaPct?: number;
+    entradaValorOverride?: number | null;
     comissaoOverridePct?: number | null;
     taxaFinOverridePct?: number | null;
     tjPct?: number | null;
@@ -4176,14 +4177,24 @@ export function calcularOrcamentoCompleto(
   const valorParcela = round(valorFinalComTaxas / numParcelas, 2);
 
   const cond = orcamento.condicaoPagamento ?? "a_vista";
+  const hasFixedEntrada =
+    cond === "entrada_personalizada" &&
+    orcamento.entradaValorOverride !== null &&
+    orcamento.entradaValorOverride !== undefined &&
+    Number.isFinite(orcamento.entradaValorOverride) &&
+    orcamento.entradaValorOverride >= 0;
   const pctEntrada =
     cond === "sinal_50_50"
       ? 50
       : cond === "entrada_personalizada"
         ? Math.max(0, Math.min(100, orcamento.entradaPct ?? 0))
         : 0;
-  const exigeEntrada = pctEntrada > 0;
-  const valorEntrada = exigeEntrada ? round(valorFinalComTaxas * (pctEntrada / 100), 2) : 0;
+  const valorEntrada = hasFixedEntrada
+    ? round(Math.min(valorFinalComTaxas, Math.max(0, orcamento.entradaValorOverride!)), 2)
+    : pctEntrada > 0
+      ? round(valorFinalComTaxas * (pctEntrada / 100), 2)
+      : 0;
+  const exigeEntrada = valorEntrada > 0;
   const valorSaldo = round(Math.max(0, valorFinalComTaxas - valorEntrada), 2);
 
   const sumIncludedRaw = includedCalcIndices.reduce(
@@ -4212,6 +4223,12 @@ export function calcularOrcamentoCompleto(
     // Condição de pagamento individual do item (com fallback para a do orçamento)
     const formaItem = rawItem?.formaPagamentoItem ?? orcamento.formaPagamento;
     const condItem = rawItem?.condicaoPagamentoItem ?? cond;
+    const hasFixedEntItem =
+      condItem === "entrada_personalizada" &&
+      rawItem?.entradaValorItemOverride !== null &&
+      rawItem?.entradaValorItemOverride !== undefined &&
+      Number.isFinite(rawItem.entradaValorItemOverride) &&
+      rawItem.entradaValorItemOverride >= 0;
     const pctEntItem =
       condItem === "sinal_50_50"
         ? 50
@@ -4222,7 +4239,11 @@ export function calcularOrcamentoCompleto(
       formaItem === "CartaoCredito"
         ? Math.max(1, Math.min(12, rawItem?.parcelasCreditoItem ?? orcamento.parcelasCredito))
         : 1;
-    const valorEntradaItem = pctEntItem > 0 ? round(val * (pctEntItem / 100), 2) : 0;
+    const valorEntradaItem = hasFixedEntItem
+      ? round(Math.min(val, Math.max(0, rawItem!.entradaValorItemOverride!)), 2)
+      : pctEntItem > 0
+        ? round(val * (pctEntItem / 100), 2)
+        : 0;
     const valorSaldoItem = round(Math.max(0, val - valorEntradaItem), 2);
     const valorParcelaItem = round(val / parcItem, 2);
 

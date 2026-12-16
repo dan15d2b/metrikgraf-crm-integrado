@@ -101,7 +101,9 @@ export function GerarOsModal({
     CONDICAO_PRESETS.find((c) => c.id === initialCond) ?? CONDICAO_PRESETS[0]!;
   const initialEntrada =
     initialCond === "entrada_personalizada"
-      ? Math.round((total * (orcamento?.entradaPct || 50)) / 100 * 100) / 100
+      ? orcamento?.entradaValorOverride != null && Number.isFinite(orcamento.entradaValorOverride)
+        ? Math.min(total, Math.max(0, Math.round(orcamento.entradaValorOverride * 100) / 100))
+        : Math.round((total * (orcamento?.entradaPct || 50)) / 100 * 100) / 100
       : initialPreset.pct(total);
 
   const [forma, setForma] = useState<string>(initialForma);
@@ -121,7 +123,7 @@ export function GerarOsModal({
   const [prazoLocal, setPrazoLocal] = useState(() =>
     orcamento ? computeDefaultPrazoDateLocal(orcamento) : "",
   );
-  const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(false);
+  const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -150,8 +152,38 @@ export function GerarOsModal({
     }
   };
 
+  const handleChangeEntradaStr = (nextRaw: string) => {
+    setValorEntradaStr(nextRaw);
+    const clean = nextRaw.trim().replace(/\./g, "").replace(",", ".");
+    const num = Number(clean);
+    if (!Number.isFinite(num) || num < 0) return;
+    const clamped = Math.min(total, Math.round(num * 100) / 100);
+    const saldo = Math.max(0, Math.round((total - clamped) * 100) / 100);
+    const metade = Math.round(total * 50) / 100;
+
+    if (clamped <= 0) {
+      setCondicao("faturado");
+      setCondicaoTexto(`${forma} — Pagamento faturado / na retirada`);
+    } else if (total > 0 && Math.abs(clamped - total) < 0.01) {
+      setCondicao("a_vista");
+      setCondicaoTexto(`${forma} — 100% à vista`);
+    } else if (total > 0 && Math.abs(clamped - metade) < 0.01) {
+      setCondicao("sinal_50_50");
+      setCondicaoTexto(`${forma} — 50% entrada + 50% na retirada`);
+    } else {
+      setCondicao("entrada_personalizada");
+      setCondicaoTexto(`${forma} — Entrada ${formatBRL(clamped)} + Saldo ${formatBRL(saldo)}`);
+    }
+  };
+
   const handleSelectForma = (nextForma: string) => {
     setForma(nextForma);
+    if (condicao === "entrada_personalizada") {
+      const ent = parseEntrada();
+      const sld = Math.max(0, Math.round((total - ent) * 100) / 100);
+      setCondicaoTexto(`${nextForma} — Entrada ${formatBRL(ent)} + Saldo ${formatBRL(sld)}`);
+      return;
+    }
     const preset = CONDICAO_PRESETS.find((p) => p.id === condicao);
     if (preset) {
       setCondicaoTexto(preset.defaultText(nextForma));
@@ -315,11 +347,40 @@ export function GerarOsModal({
               </label>
 
               <label className="block text-xs font-semibold">
-                {t("Valor da Entrada / Sinal (R$)")}
+                <span className="flex items-center justify-between gap-2">
+                  <span>{t("Valor da Entrada / Sinal (R$)")}</span>
+                  <span className="inline-flex items-center gap-1 font-normal">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCondicao("sinal_50_50")}
+                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
+                    >
+                      50%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCondicao("a_vista")}
+                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
+                    >
+                      100%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCondicao("faturado")}
+                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
+                    >
+                      0%
+                    </button>
+                  </span>
+                </span>
                 <input
                   type="text"
                   value={valorEntradaStr}
-                  onChange={(e) => setValorEntradaStr(e.target.value)}
+                  onChange={(e) => handleChangeEntradaStr(e.target.value)}
+                  placeholder="0,00"
                   className="mt-1 h-9 w-full rounded-lg border px-2.5 font-mono text-sm font-bold outline-hidden"
                   style={{
                     borderColor: "var(--crm-border-strong)",
@@ -328,6 +389,7 @@ export function GerarOsModal({
                   }}
                 />
                 <span className="mt-1 block text-[11px] font-normal" style={{ color: "var(--crm-text-muted)" }}>
+                  {t("Digite outro valor se o cliente der a mais ou a menos.")}{" "}
                   {t("Saldo restante:")} <strong className="font-mono">{formatBRL(saldoNum)}</strong>
                 </span>
               </label>
@@ -448,11 +510,11 @@ export function GerarOsModal({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <MessageCircle className="h-4 w-4" />
-                {t("Enviar O.S. direto para o WhatsApp do cliente")}
+                {t("Enviar O.S. para o WhatsApp do cliente")}
               </div>
               <p className="mt-0.5 text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
                 {t(
-                  "Envia apenas o comprovante da O.S. (serviço, prazo, entrega e valores pagos/a pagar) com o número do pedido para retirada — sem diagrama técnico nem dados de produção.",
+                  "Marcado por padrão — desmarque para serviços de contrato / empenho em que o cliente não precisa receber a O.S. Envia apenas o comprovante (serviço, prazo, entrega e valores), sem dados internos de produção.",
                 )}
               </p>
             </div>

@@ -96,6 +96,8 @@ import { crmEdgeConfigFromEnv } from "@/lib/agent-engine/edge/crm/mcp-client";
 import { enforceHolds } from "@/lib/agent-engine/edge/crm/session-watchdog";
 import { runVoiceCallsBridgeLoop } from "@/lib/wacalls/events-bridge";
 import { runSessionWatchdogLoop } from "@/lib/agent-engine/edge/crm/session-reconciler";
+import { runWahaLabelsSyncLoop } from "@/lib/waha/sync-labels-passivo";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { runHealthLoop } from "@/lib/agent-engine/health/circuit";
 import { runFlywheelLoop } from "@/lib/agent-engine/flywheel/live";
 import { llmEdgeConfigFromEnv } from "@/lib/agent-engine/edge/llm/run-model-call";
@@ -357,6 +359,18 @@ export async function startWorker(
       : (log.warn("watchdog de sessão OFF — WAHA_API_BASE_URL/WAHA_API_KEY ausentes no env", {}),
         Promise.resolve());
 
+  // Sincronização passiva (somente leitura WhatsApp → CRM) de etiquetas a cada 30s.
+  // Complementa os webhooks em tempo real sem nunca empurrar tags para o WhatsApp.
+  const wahaLabelsSyncLoop =
+    env.WAHA_API_BASE_URL !== undefined && env.WAHA_API_KEY !== undefined
+      ? runWahaLabelsSyncLoop({
+          admin: createAdminClient(),
+          signal: loopsAbort.signal,
+          intervalMs: Number(process.env.WAHA_LABEL_SYNC_INTERVAL_MS || 30_000),
+          log,
+        })
+      : Promise.resolve();
+
   // Ponte de eventos WaCalls (spec 18, §4.2) — chamada de voz, opt-in por
   // org. Sem a env, fica OFF: instalação que não usa a feature não paga o
   // custo de uma conexão SSE tentando alcançar um serviço que não existe.
@@ -598,6 +612,7 @@ export async function startWorker(
           healthLoop,
           cronLoop,
           sessionWatchdogLoop,
+          wahaLabelsSyncLoop,
           flywheelLoop,
           voiceCallsBridgeLoop,
         ]);

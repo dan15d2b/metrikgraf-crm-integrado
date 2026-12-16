@@ -99,16 +99,24 @@ export function OrcamentoPdfA4Modal({
       : 1;
   const valorParcelaSelecionado =
     Math.round((totalSelecionado / numParcelasEfetivo) * 100) / 100;
+  const hasFixedEntradaPdf =
+    orcamento.condicaoPagamento === "entrada_personalizada" &&
+    orcamento.entradaValorOverride !== null &&
+    orcamento.entradaValorOverride !== undefined &&
+    Number.isFinite(orcamento.entradaValorOverride) &&
+    orcamento.entradaValorOverride >= 0;
   const pctEntradaEfetivo =
     orcamento.condicaoPagamento === "sinal_50_50"
       ? 50
       : orcamento.condicaoPagamento === "entrada_personalizada"
         ? Math.max(0, Math.min(100, orcamento.entradaPct ?? 0))
         : 0;
-  const exigeEntradaSelecionado = pctEntradaEfetivo > 0;
-  const valorEntradaSelecionado = exigeEntradaSelecionado
-    ? Math.round(totalSelecionado * pctEntradaEfetivo) / 100
-    : 0;
+  const valorEntradaSelecionado = hasFixedEntradaPdf
+    ? Math.round(Math.min(totalSelecionado, Math.max(0, orcamento.entradaValorOverride!)) * 100) / 100
+    : pctEntradaEfetivo > 0
+      ? Math.round(totalSelecionado * pctEntradaEfetivo) / 100
+      : 0;
+  const exigeEntradaSelecionado = valorEntradaSelecionado > 0;
   const valorSaldoSelecionado =
     Math.round(Math.max(0, totalSelecionado - valorEntradaSelecionado) * 100) / 100;
 

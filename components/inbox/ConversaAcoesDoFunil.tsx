@@ -17,10 +17,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Calculator, CaretDown, CheckCircle, ArrowRight, Clock, Warning } from "@/lib/ui/icons";
-import { FileText, Sparkles, XCircle } from "lucide-react";
+import { FileText, XCircle } from "lucide-react";
 import { useProvasDaConversa } from "@/hooks/inbox/useProvas";
 import { ModalEnviarProva } from "@/components/inbox/ModalEnviarProva";
-import { ModalImportarOrcamento } from "@/components/inbox/ModalImportarOrcamento";
 import { LoseLeadDialog } from "@/components/kanban/LoseLeadDialog";
 import { ModalAgendarInstalacao } from "@/components/inbox/ModalAgendarInstalacao";
 
@@ -57,7 +56,6 @@ function ConversaAcoesDoFunilInner({ contactId, conversationId }: Props) {
   const t = useT();
   const qc = useQueryClient();
   const [modalProvaAberta, setModalProvaAberta] = useState(false);
-  const [modalOrcamentoAberta, setModalOrcamentoAberta] = useState(false);
 
   // Modais de Perda (Não Fechou) e Agendamento
   const [modalPerdaAberta, setModalPerdaAberta] = useState(false);
@@ -291,19 +289,6 @@ function ConversaAcoesDoFunilInner({ contactId, conversationId }: Props) {
           </Button>
         )}
 
-        {/* Botão de Leitura de Orçamento (PDF / Clipboard) */}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setModalOrcamentoAberta(true)}
-          className="h-7 cursor-pointer rounded-md px-2 text-xs font-medium text-slate-700 bg-surface-elevated/70 hover:bg-muted border-border transition-colors"
-          title={t("Importar orçamento em PDF ou texto, calcular prazo em dias úteis e atualizar proposta")}
-        >
-          <Sparkles className="mr-1 size-3 text-amber-500" aria-hidden />
-          <span>{t("Ler Orçamento")}</span>
-        </Button>
-
         {/* Atalho direto para Novo Orçamento Técnico MetrikGraf */}
         <Button
           asChild
@@ -384,13 +369,6 @@ function ConversaAcoesDoFunilInner({ contactId, conversationId }: Props) {
       <ModalEnviarProva
         open={modalProvaAberta}
         onOpenChange={setModalProvaAberta}
-        conversationId={conversationId}
-        contactId={contactId}
-      />
-
-      <ModalImportarOrcamento
-        open={modalOrcamentoAberta}
-        onOpenChange={setModalOrcamentoAberta}
         conversationId={conversationId}
         contactId={contactId}
       />

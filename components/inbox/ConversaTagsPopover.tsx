@@ -98,6 +98,9 @@ export function ConversaTagsPopover({ conversationId, orgId, tags }: Props) {
               <span>{syncing ? t("Sincronizando...") : t("Sincronizar WhatsApp")}</span>
             </Button>
           </div>
+          <p className="text-[11px] leading-snug text-text-subtle">
+            {t("Etiquetas sincronizadas automaticamente do WhatsApp (somente leitura — o CRM não altera tags no celular).")}
+          </p>
           <ConversationTagsEditor
             conversationId={conversationId}
             orgId={orgId}

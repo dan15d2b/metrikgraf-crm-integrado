@@ -125,6 +125,10 @@ export function mapOrcamentoRow(
       snap.condicaoPagamento ??
       (String(r.forma_pagamento ?? "") === "BoletoPJ" ? "faturado" : "a_vista"),
     entradaPct: snap.entradaPct !== undefined ? Number(snap.entradaPct) : 0,
+    entradaValorOverride:
+      snap.entradaValorOverride !== undefined && snap.entradaValorOverride !== null
+        ? Number(snap.entradaValorOverride)
+        : null,
     prazoFaturamentoDias:
       snap.prazoFaturamentoDias !== undefined ? Number(snap.prazoFaturamentoDias) : 30,
     parcelasCredito: Number(r.parcelas_credito ?? snap.parcelasCredito ?? 1),

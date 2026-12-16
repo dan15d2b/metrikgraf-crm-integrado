@@ -291,7 +291,13 @@ export function ProducaoOsClient({
   const handleCreateOs = async (
     payload: OrdemServicoCreatePayload,
     sourceOrcamentoId?: string,
-    opts?: { itemIndex?: number; marcarSinalPago?: boolean; modalidadeEntrega?: string },
+    opts?: {
+      itemIndex?: number;
+      marcarSinalPago?: boolean;
+      modalidadeEntrega?: string;
+      valorEntrada?: number;
+      enviarWhatsappCliente?: boolean;
+    },
   ): Promise<boolean> => {
     setSaving(true);
     try {
@@ -302,20 +308,36 @@ export function ProducaoOsClient({
             marcarSinalPago: opts?.marcarSinalPago ?? false,
             modalidadeEntrega: opts?.modalidadeEntrega ?? payload.modalidadeEntrega,
             localEntrega: payload.localEntrega,
+            ...(opts?.valorEntrada !== undefined ? { valorEntrada: opts.valorEntrada } : {}),
+            enviarWhatsappCliente: opts?.enviarWhatsappCliente ?? true,
           }
-        : payload;
+        : {
+            ...payload,
+            enviarWhatsappCliente: opts?.enviarWhatsappCliente ?? true,
+          };
 
       const { data: res } = await apiClient.post<{
-        data: { record: OrdemServicoRecord; created: boolean };
+        data: {
+          record: OrdemServicoRecord;
+          created: boolean;
+          whatsappSent?: boolean;
+          whatsappWarning?: string | null;
+        };
       }>("/api/v1/mg/ordens-servico", body);
 
       upsertOsLocal(res.record);
       setSelectedOsId(res.record.id);
-      toast.success(
-        res.created
-          ? `${t("Ordem de Serviço criada:")} ${res.record.codigoExibicao}`
-          : `${t("O.S. existente selecionada:")} ${res.record.codigoExibicao}`,
-      );
+      if (res.whatsappWarning) {
+        toast.warning(res.whatsappWarning);
+      } else if (res.whatsappSent) {
+        toast.success(`${res.record.codigoExibicao} criada e enviada no WhatsApp do cliente!`);
+      } else {
+        toast.success(
+          res.created
+            ? `${t("Ordem de Serviço criada:")} ${res.record.codigoExibicao}`
+            : `${t("O.S. existente selecionada:")} ${res.record.codigoExibicao}`,
+        );
+      }
       return true;
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao criar Ordem de Serviço.")));

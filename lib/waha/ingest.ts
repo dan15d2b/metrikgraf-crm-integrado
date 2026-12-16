@@ -47,7 +47,12 @@ import { fraseDaFalhaDeCanal } from "@/lib/channels/frases-de-falha";
 import { emitirFalhaDeEntrega, telefoneDoEmbed, type EmbedDoContato } from "@/lib/messaging/falha-de-entrega";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
-import { listarEtiquetasWaha } from "@/lib/waha/labels";
+import {
+  mesclarTagsParaContato,
+  removerEtiquetaDoMapaWahaOrg,
+  resolverNomeEtiquetaWahaPorId,
+  salvarMapaEtiquetasWahaOrg,
+} from "@/lib/waha/sync-labels-passivo";
 import { sincronizarEtapaDoFunilPorTags } from "@/lib/leads/sincronia-tags-funil";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
@@ -2401,6 +2406,42 @@ async function handleReaction(admin: Admin, session: Session, p: WahaPayload): P
 }
 
 /**
+ * Ingestão de webhooks de definição de etiquetas (`label.upsert`, `label.deleted`).
+ * Mantém o cache `organizations.settings.waha_label_map` sempre atualizado para
+ * que `label.chat.added`/`label.chat.deleted` (que no NOWEB podem chegar com
+ * `payload.label = null`) resolvam instantaneamente o nome da etiqueta em < 1s.
+ */
+async function handleLabelDefinition(
+  admin: Admin,
+  session: SessionStatusRow,
+  envelope: WahaEnvelope,
+): Promise<void> {
+  const p = envelope.payload as Record<string, unknown> | undefined;
+  if (!p) return;
+  const labelId = typeof p.id === "string" ? p.id.trim() : typeof p.labelId === "string" ? p.labelId.trim() : "";
+  if (!labelId) return;
+
+  if (envelope.event === "label.deleted") {
+    await removerEtiquetaDoMapaWahaOrg(
+      admin as unknown as SupabaseClient,
+      session.organization_id,
+      labelId,
+    );
+    return;
+  }
+
+  const labelName = typeof p.name === "string" ? p.name.trim() : "";
+  if (!labelName) return;
+  const colorHex = typeof p.colorHex === "string" ? p.colorHex : undefined;
+
+  await salvarMapaEtiquetasWahaOrg(
+    admin as unknown as SupabaseClient,
+    session.organization_id,
+    [{ id: labelId, name: labelName, colorHex }],
+  );
+}
+
+/**
  * Ingestão de webhooks de etiquetas do WhatsApp (`label.chat.added`, `label.chat.deleted`).
  */
 export async function handleLabelChatAssociation(
@@ -2414,21 +2455,40 @@ export async function handleLabelChatAssociation(
   const labelId = p?.labelId?.trim();
   if (!chatId || !labelId) return;
 
-  // 1. Descobrir o nome da etiqueta
+  // 1. Descobrir o nome da etiqueta (payload direto → WAHA GET /labels → cache waha_label_map)
   let labelName: string | null = null;
   if (p?.label && typeof (p.label as Record<string, unknown>).name === "string") {
-    labelName = (p.label as { name: string }).name;
-  } else if (session.waha_session_name) {
-    try {
-      const labels = await listarEtiquetasWaha(session.waha_session_name);
-      const found = labels.find((l) => l.id === labelId);
-      if (found) labelName = found.name;
-    } catch {
-      // Ignora falha de busca remota
+    const rawName = (p.label as { name: string }).name.trim();
+    if (rawName) {
+      labelName = rawName;
+      const colorHex =
+        typeof (p.label as Record<string, unknown>).colorHex === "string"
+          ? ((p.label as Record<string, unknown>).colorHex as string)
+          : undefined;
+      void salvarMapaEtiquetasWahaOrg(
+        admin as unknown as SupabaseClient,
+        session.organization_id,
+        [{ id: labelId, name: rawName, colorHex }],
+      );
     }
+  } else {
+    labelName = await resolverNomeEtiquetaWahaPorId(
+      admin as unknown as SupabaseClient,
+      session.organization_id,
+      labelId,
+      session.waha_session_name,
+    );
   }
 
-  if (!labelName) return;
+  if (!labelName) {
+    logger.warn("[waha.label] etiqueta não encontrada no WAHA nem no cache waha_label_map", {
+      organization_id: session.organization_id,
+      event: envelope.event,
+      label_id: labelId,
+      chat_id: chatId,
+    });
+    return;
+  }
   const tagNormalizada = labelName.trim().toLowerCase();
   if (!tagNormalizada) return;
 
@@ -2504,68 +2564,89 @@ export async function handleLabelChatAssociation(
 
   if (!contatoId) return;
 
-  // 3. Localizar a conversa correspondente
-  const { data: conv } = await (admin as unknown as SupabaseClient)
+  // 3. Localizar conversas do contato (prioriza a sessão atual; fallback para a mais recente)
+  let { data: convs } = await (admin as unknown as SupabaseClient)
     .from("conversations")
     .select("id, tags")
     .eq("organization_id", session.organization_id)
     .eq("contact_id", contatoId)
+    .eq("channel_session_id", session.id)
     .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(3);
 
-  if (!conv) return;
-
-  const currentTags: string[] = Array.isArray(conv.tags) ? conv.tags : [];
-  const event = envelope.event;
-  let nextTags: string[] | null = null;
-
-  if (event === "label.chat.added") {
-    if (!currentTags.includes(tagNormalizada)) {
-      nextTags = [...currentTags, tagNormalizada];
-    }
-  } else if (event === "label.chat.deleted") {
-    if (currentTags.includes(tagNormalizada)) {
-      nextTags = currentTags.filter((t) => t !== tagNormalizada);
-    }
-  }
-
-  if (nextTags !== null) {
-    await (admin as unknown as SupabaseClient)
+  if (!convs || convs.length === 0) {
+    const fallback = await (admin as unknown as SupabaseClient)
       .from("conversations")
-      .update({ tags: nextTags, updated_at: new Date().toISOString() })
-      .eq("id", conv.id);
+      .select("id, tags")
+      .eq("organization_id", session.organization_id)
+      .eq("contact_id", contatoId)
+      .order("updated_at", { ascending: false })
+      .limit(2);
+    convs = fallback.data;
+  }
 
-    if (contatoId) {
-      const { data: contactRow } = await (admin as unknown as SupabaseClient)
-        .from("contacts")
-        .select("tags")
-        .eq("id", contatoId)
-        .eq("organization_id", session.organization_id)
-        .maybeSingle();
-      const existingContactTags: string[] = Array.isArray(contactRow?.tags)
-        ? (contactRow.tags as string[])
-        : [];
-      const nextContactTags =
-        event === "label.chat.added"
-          ? existingContactTags.some((t) => t.trim().toLowerCase() === tagNormalizada)
-            ? existingContactTags
-            : [...existingContactTags, tagNormalizada]
-          : existingContactTags.filter((t) => t.trim().toLowerCase() !== tagNormalizada);
-      await (admin as unknown as SupabaseClient)
-        .from("contacts")
-        .update({ tags: nextContactTags })
-        .eq("id", contatoId)
-        .eq("organization_id", session.organization_id);
+  const event = envelope.event;
+  let updatedAnyConv = false;
+  let lastPrevTags: string[] = [];
+  let lastNextTags: string[] = [];
+
+  for (const conv of convs ?? []) {
+    const currentTags: string[] = Array.isArray(conv.tags) ? (conv.tags as string[]) : [];
+    const currentNorm = currentTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
+    let nextTags: string[] | null = null;
+
+    if (event === "label.chat.added") {
+      if (!currentNorm.includes(tagNormalizada)) {
+        nextTags = [...currentNorm, tagNormalizada];
+      }
+    } else if (event === "label.chat.deleted") {
+      if (currentNorm.includes(tagNormalizada)) {
+        nextTags = currentNorm.filter((t) => t !== tagNormalizada);
+      }
     }
 
-    // Sincroniza etapa do funil do CRM com as tags do WhatsApp em tempo real
-    void sincronizarEtapaDoFunilPorTags(admin as unknown as SupabaseClient, {
-      organizationId: session.organization_id,
-      conversationId: conv.id,
-      tags: nextTags,
-    });
+    if (nextTags !== null) {
+      await (admin as unknown as SupabaseClient)
+        .from("conversations")
+        .update({ tags: nextTags, updated_at: new Date().toISOString() })
+        .eq("id", conv.id)
+        .eq("organization_id", session.organization_id);
+
+      void sincronizarEtapaDoFunilPorTags(admin as unknown as SupabaseClient, {
+        organizationId: session.organization_id,
+        conversationId: conv.id,
+        tags: nextTags,
+      });
+
+      updatedAnyConv = true;
+      lastPrevTags = currentNorm;
+      lastNextTags = nextTags;
+    }
   }
+
+  // 4. Espelha sempre em `contacts.tags` (preservando tags exclusivas de ficha, ex.: importado_ge)
+  const { data: contactRow } = await (admin as unknown as SupabaseClient)
+    .from("contacts")
+    .select("tags")
+    .eq("id", contatoId)
+    .eq("organization_id", session.organization_id)
+    .maybeSingle();
+  const existingContactTags: string[] = Array.isArray(contactRow?.tags)
+    ? (contactRow.tags as string[])
+    : [];
+  const nextContactTags = updatedAnyConv
+    ? mesclarTagsParaContato(existingContactTags, lastPrevTags, lastNextTags)
+    : event === "label.chat.added"
+      ? existingContactTags.some((t) => t.trim().toLowerCase() === tagNormalizada)
+        ? existingContactTags
+        : [...existingContactTags, tagNormalizada]
+      : existingContactTags.filter((t) => t.trim().toLowerCase() !== tagNormalizada);
+
+  await (admin as unknown as SupabaseClient)
+    .from("contacts")
+    .update({ tags: nextContactTags })
+    .eq("id", contatoId)
+    .eq("organization_id", session.organization_id);
 }
 
 /**
@@ -2597,6 +2678,8 @@ export async function dispatchWahaEvent(
     await handleReaction(admin, session, payload);
   } else if (eventType === "session.status" || eventType === "state.change") {
     await handleSessionStatus(admin, session, payload);
+  } else if (eventType === "label.upsert" || eventType === "label.deleted") {
+    await handleLabelDefinition(admin, session, envelope);
   } else if (eventType === "label.chat.added" || eventType === "label.chat.deleted") {
     await handleLabelChatAssociation(admin, session, envelope, requestId);
   }

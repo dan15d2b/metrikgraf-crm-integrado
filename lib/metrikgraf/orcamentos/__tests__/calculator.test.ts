@@ -413,4 +413,40 @@ describe("Orcamentos Calculator Engine (Passo 5)", () => {
       compatOffsetA5.some((m) => finishingNames.some((n) => m.nome.includes(n)))
     ).toBe(false);
   });
+
+  it("respeita entradaValorOverride customizada em R$ com precisão de centavos", () => {
+    const base = createBlankOrcamento({
+      nextNumeroSeq: 1099,
+      cliente: DEFAULT_CLIENTES_SEED[0]!,
+      produto: DEFAULT_PRODUTOS_SEED[0]!,
+      catalog: testCatalog,
+    });
+    const comEntradaCustom = {
+      ...base,
+      totalManualOverride: 350,
+      condicaoPagamento: "entrada_personalizada" as const,
+      entradaPct: 40,
+      entradaValorOverride: 137.5,
+      itens: [
+        {
+          ...base.itens[0]!,
+          condicaoPagamentoItem: "entrada_personalizada" as const,
+          entradaPctItem: 40,
+          entradaValorItemOverride: 137.5,
+        },
+      ],
+    };
+
+    const res = calcularOrcamentoCompleto(
+      comEntradaCustom,
+      testCatalog,
+      DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+    );
+
+    expect(res.exigeEntrada).toBe(true);
+    expect(res.valorEntrada).toBe(137.5);
+    expect(res.valorSaldo).toBe(212.5);
+    expect(res.itens[0]!.valorEntradaItem).toBe(137.5);
+    expect(res.itens[0]!.valorSaldoItem).toBe(212.5);
+  });
 });
