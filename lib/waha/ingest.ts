@@ -2537,10 +2537,26 @@ export async function handleLabelChatAssociation(
       .eq("id", conv.id);
 
     if (contatoId) {
+      const { data: contactRow } = await (admin as unknown as SupabaseClient)
+        .from("contacts")
+        .select("tags")
+        .eq("id", contatoId)
+        .eq("organization_id", session.organization_id)
+        .maybeSingle();
+      const existingContactTags: string[] = Array.isArray(contactRow?.tags)
+        ? (contactRow.tags as string[])
+        : [];
+      const nextContactTags =
+        event === "label.chat.added"
+          ? existingContactTags.some((t) => t.trim().toLowerCase() === tagNormalizada)
+            ? existingContactTags
+            : [...existingContactTags, tagNormalizada]
+          : existingContactTags.filter((t) => t.trim().toLowerCase() !== tagNormalizada);
       await (admin as unknown as SupabaseClient)
         .from("contacts")
-        .update({ tags: nextTags })
-        .eq("id", contatoId);
+        .update({ tags: nextContactTags })
+        .eq("id", contatoId)
+        .eq("organization_id", session.organization_id);
     }
 
     // Sincroniza etapa do funil do CRM com as tags do WhatsApp em tempo real

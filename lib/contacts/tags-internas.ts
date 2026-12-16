@@ -51,6 +51,14 @@ export const TAGS_IGNORADAS_PADRAO = [
   "nao_responder",
 ] as const;
 
+function chaveSemAcento(tag: string): string {
+  return tag
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
 /**
  * O contato ou a conversa tem alguma etiqueta da lista interna ou ignorada?
  */
@@ -59,10 +67,10 @@ export function ehContatoOuConversaInterno(
   tagsInternas: readonly string[] | null | undefined,
 ): boolean {
   const internas = new Set([
-    ...TAGS_IGNORADAS_PADRAO,
-    ...normalizarTags(tagsInternas ?? []),
+    ...TAGS_IGNORADAS_PADRAO.map(chaveSemAcento),
+    ...normalizarTags(tagsInternas ?? []).map(chaveSemAcento),
   ]);
-  return normalizarTags(tags ?? []).some((tag) => internas.has(tag));
+  return normalizarTags(tags ?? []).some((tag) => internas.has(chaveSemAcento(tag)));
 }
 
 /**
@@ -87,7 +95,7 @@ export function ehContatoInterno(
  */
 export function sqlContatoInterno(referenciaDoContato: string): string {
   return `(
-    (${referenciaDoContato}.tags && array['fornecedor', 'instalador', 'parceiro', 'equipe', 'ignorar_ia', 'sem_ia', 'nao_responder']::text[])
+    (coalesce(${referenciaDoContato}.tags, '{}'::text[]) && array['fornecedor', 'instalador', 'parceiro', 'equipe', 'ignorar_ia', 'sem_ia', 'nao_responder']::text[])
     or exists (
       select 1
         from organizations o
@@ -96,7 +104,7 @@ export function sqlContatoInterno(referenciaDoContato: string): string {
                then o.settings -> 'crm' -> 'internal_contact_tags'
                else '[]'::jsonb end
         ) as interna(valor)
-        cross join lateral unnest(${referenciaDoContato}.tags) as do_contato(etiqueta)
+        cross join lateral unnest(coalesce(${referenciaDoContato}.tags, '{}'::text[])) as do_contato(etiqueta)
        where o.id = ${referenciaDoContato}.organization_id
          and left(lower(btrim(interna.valor)), 40) <> ''
          and left(lower(btrim(do_contato.etiqueta)), 40) = left(lower(btrim(interna.valor)), 40)
@@ -109,7 +117,7 @@ export function sqlContatoInterno(referenciaDoContato: string): string {
  */
 export function sqlConversaInterna(referenciaDaConversa: string): string {
   return `(
-    (${referenciaDaConversa}.tags && array['fornecedor', 'instalador', 'parceiro', 'equipe', 'ignorar_ia', 'sem_ia', 'nao_responder']::text[])
+    (coalesce(${referenciaDaConversa}.tags, '{}'::text[]) && array['fornecedor', 'instalador', 'parceiro', 'equipe', 'ignorar_ia', 'sem_ia', 'nao_responder']::text[])
     or exists (
       select 1
         from organizations o
@@ -118,7 +126,7 @@ export function sqlConversaInterna(referenciaDaConversa: string): string {
                then o.settings -> 'crm' -> 'internal_contact_tags'
                else '[]'::jsonb end
         ) as interna(valor)
-        cross join lateral unnest(${referenciaDaConversa}.tags) as da_conversa(etiqueta)
+        cross join lateral unnest(coalesce(${referenciaDaConversa}.tags, '{}'::text[])) as da_conversa(etiqueta)
        where o.id = ${referenciaDaConversa}.organization_id
          and left(lower(btrim(interna.valor)), 40) <> ''
          and left(lower(btrim(da_conversa.etiqueta)), 40) = left(lower(btrim(interna.valor)), 40)

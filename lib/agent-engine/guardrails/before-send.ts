@@ -89,7 +89,7 @@ import { renderVetoDeAfirmacao, type ConferenciaDeFato } from './factual-claim';
 // A régua de contato interno (#2353) na forma SQL — o `stop` deste arquivo é o
 // segundo caminho de envio que não passa pelo gate de elegibilidade, e é ele que
 // barra o texto FIXO do worker e o modelo aprovado.
-import { sqlContatoInterno } from '@/lib/contacts/tags-internas';
+import { sqlContatoInterno, sqlConversaInterna } from '@/lib/contacts/tags-internas';
 import { avaliarHorarios, type HorariosDaAgenda } from './horario-da-agenda';
 import { concessoesSemLastro, renderVetoDeConcessaoSemLastro, type LastroComercial } from './lastro-comercial';
 
@@ -2035,7 +2035,18 @@ export async function readStopFlags(
                 i.contato_interno,
                 (force_human and not (is_blocked or is_personal or ai_opt_out)) as stop_por_handoff
            from contacts
-           cross join lateral (select (${sqlContatoInterno('contacts')}) as contato_interno) i
+           cross join lateral (
+             select (
+               ${sqlContatoInterno('contacts')}
+               or exists (
+                 select 1
+                   from conversations cv
+                  where cv.organization_id = contacts.organization_id
+                    and cv.contact_id = contacts.id
+                    and ${sqlConversaInterna('cv')}
+               )
+             ) as contato_interno
+           ) i
           where organization_id = $1 and id = $2`,
     [organizationId, contactId],
   );

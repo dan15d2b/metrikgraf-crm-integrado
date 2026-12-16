@@ -145,12 +145,40 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       .update({ tags: finalTags, updated_at: new Date().toISOString() })
       .eq("id", conv.id);
 
-    // Atualiza também o contato para garantir paridade completa no CRM
+    // Atualiza também o contato preservando tags exclusivas de ficha (ex.: importado_ge)
     if (contact?.id) {
+      const { data: contactRow } = await admin
+        .from("contacts")
+        .select("tags")
+        .eq("id", contact.id)
+        .eq("organization_id", orgId)
+        .maybeSingle();
+      const norm = (t: string) => t.trim().toLowerCase();
+      const nextSet = new Set(finalTags.map(norm).filter(Boolean));
+      const removedSet = new Set(
+        currentTags.map(norm).filter((t) => t !== "" && !nextSet.has(t)),
+      );
+      const existingContactTags = Array.isArray(contactRow?.tags)
+        ? (contactRow.tags as string[])
+        : [];
+      const mergedContactTags: string[] = [];
+      const seen = new Set<string>();
+      for (const t of existingContactTags) {
+        const n = norm(t);
+        if (!n || removedSet.has(n) || seen.has(n)) continue;
+        seen.add(n);
+        mergedContactTags.push(n);
+      }
+      for (const t of finalTags.map(norm)) {
+        if (!t || seen.has(t)) continue;
+        seen.add(t);
+        mergedContactTags.push(t);
+      }
       await admin
         .from("contacts")
-        .update({ tags: finalTags })
-        .eq("id", contact.id);
+        .update({ tags: mergedContactTags })
+        .eq("id", contact.id)
+        .eq("organization_id", orgId);
     }
 
     // Sincroniza etapa do funil automaticamente

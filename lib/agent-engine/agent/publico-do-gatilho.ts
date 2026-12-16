@@ -277,9 +277,9 @@ export async function carregarFatosDoContato(
     `select (
               select array_agg(distinct tag)
                 from (
-                  select unnest(c.tags) as tag
+                  select unnest(coalesce(c.tags, '{}'::text[])) as tag
                   union
-                  select unnest(conv.tags) as tag
+                  select unnest(coalesce(conv.tags, '{}'::text[])) as tag
                     from conversations conv
                    where conv.organization_id = $1
                      and conv.contact_id = $2

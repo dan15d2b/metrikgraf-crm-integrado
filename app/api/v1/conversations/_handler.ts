@@ -617,6 +617,21 @@ export async function patchConversationHandler(
     : null;
   if (observed) await exigirControleDaConversa(supabase, ctx, observed);
 
+  let previousConvTags: string[] = [];
+  if (input.tags !== undefined) {
+    if (observed) {
+      previousConvTags = Array.isArray(observed.tags) ? observed.tags : [];
+    } else {
+      const { data: prevRow } = await supabase
+        .from("conversations")
+        .select("tags")
+        .eq("id", conversationId)
+        .eq("organization_id", ctx.organization_id)
+        .maybeSingle();
+      previousConvTags = Array.isArray(prevRow?.tags) ? prevRow.tags : [];
+    }
+  }
+
   /**
    * O ATALHO `status='claimed'` PASSA PELA RPC, e não escreve o dono aqui.
    *
@@ -711,11 +726,47 @@ export async function patchConversationHandler(
   }
   if (input.tags !== undefined) {
     if (conv.contact_id) {
-      void (supabase as unknown as SupabaseClient)
-        .from("contacts")
-        .update({ tags: input.tags })
-        .eq("id", conv.contact_id)
-        .eq("organization_id", conv.organization_id);
+      try {
+        const admin = createAdminClient();
+        const { data: contactRow } = await admin
+          .from("contacts")
+          .select("tags")
+          .eq("id", conv.contact_id)
+          .eq("organization_id", conv.organization_id)
+          .maybeSingle();
+
+        const norm = (t: string) => t.trim().toLowerCase();
+        const nextNormalized = input.tags.map(norm).filter(Boolean);
+        const nextSet = new Set(nextNormalized);
+        const removedSet = new Set(
+          previousConvTags.map(norm).filter((t) => t !== "" && !nextSet.has(t)),
+        );
+        const existingContactTags = Array.isArray(contactRow?.tags)
+          ? (contactRow.tags as string[])
+          : [];
+        const mergedContactTags: string[] = [];
+        const seen = new Set<string>();
+        for (const t of existingContactTags) {
+          const n = norm(t);
+          if (!n || removedSet.has(n) || seen.has(n)) continue;
+          seen.add(n);
+          mergedContactTags.push(n);
+        }
+        for (const t of nextNormalized) {
+          if (seen.has(t)) continue;
+          seen.add(t);
+          mergedContactTags.push(t);
+        }
+
+        await admin
+          .from("contacts")
+          .update({ tags: mergedContactTags })
+          .eq("id", conv.contact_id)
+          .eq("organization_id", conv.organization_id);
+      } catch {
+        // Não bloqueia o PATCH da conversa caso o espelho no contato falhe;
+        // o worker também lê `conversations.tags` diretamente.
+      }
     }
     void sincronizarEtiquetasDaConversaComCanal(
       supabase as unknown as SupabaseClient,

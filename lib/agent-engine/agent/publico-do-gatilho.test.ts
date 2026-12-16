@@ -107,9 +107,13 @@ describe('passaNoPublico — a decisão', () => {
     expect(passaNoPublico(p, { etiquetas: ['prospect'], funisAbertos: [] })).toBe(false);
   });
 
-  it('etiqueta sem diferença de maiúscula, dos dois lados', () => {
+  it('etiqueta sem diferença de maiúscula nem acento, dos dois lados', () => {
     const p = publico({ incluirEtiquetas: ['Cliente Ativo'] });
     expect(passaNoPublico(p, { etiquetas: ['cliente ativo'], funisAbertos: [] })).toBe(true);
+
+    const excl = publico({ excluirEtiquetas: ['não responder', 'Fornecedor'] });
+    expect(passaNoPublico(excl, { etiquetas: ['nao responder'], funisAbertos: [] })).toBe(false);
+    expect(passaNoPublico(excl, { etiquetas: ['fornecedor'], funisAbertos: [] })).toBe(false);
   });
 
   it('a EXCLUSÃO VENCE a inclusão — o caso do agente de vendas', () => {
@@ -322,6 +326,8 @@ describe('carregarFatosDoContato — uma consulta, com a organização no filtro
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
     expect(params).toEqual(['org1', 'contato1']);
     expect(sql).toMatch(/c\.organization_id\s*=\s*\$1/);
+    expect(sql, "deve unir tags do contato e das conversas do contato").toMatch(/from conversations conv/i);
+    expect(sql, "deve tratar arrays nulos com coalesce").toMatch(/coalesce\(c\.tags/i);
     expect(sql, "só negócio aberto conta como 'estar no funil'").toMatch(/status\s*=\s*'open'/);
   });
 
