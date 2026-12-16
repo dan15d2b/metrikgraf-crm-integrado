@@ -22,6 +22,7 @@ import { useProvasDaConversa } from "@/hooks/inbox/useProvas";
 import { ModalEnviarProva } from "@/components/inbox/ModalEnviarProva";
 import { LoseLeadDialog } from "@/components/kanban/LoseLeadDialog";
 import { ModalAgendarInstalacao } from "@/components/inbox/ModalAgendarInstalacao";
+import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
 
 interface StageInfo {
   id: string;
@@ -128,7 +129,13 @@ function ConversaAcoesDoFunilInner({ contactId, conversationId }: Props) {
           action: {
             label: t("Abrir Orçamento"),
             onClick: () => {
-              window.location.assign(novoOrcamentoHref);
+              openWorkspaceTab({
+                href: novoOrcamentoHref,
+                kind: "orcamentos",
+                key: `orcamento-novo-${conversationId || contactId || Date.now()}`,
+                title: lead?.title ? `Orçamento • ${lead.title.slice(0, 18)}` : "Novo Orçamento",
+                allowMultiple: true,
+              });
             },
           },
         });
@@ -297,7 +304,22 @@ function ConversaAcoesDoFunilInner({ contactId, conversationId }: Props) {
           className="h-7 cursor-pointer rounded-md px-2 text-xs font-medium text-slate-700 bg-surface-elevated/70 hover:bg-muted border-border transition-colors"
           title={t("Criar novo orçamento técnico MetrikGraf para este atendimento")}
         >
-          <Link href={novoOrcamentoHref} data-testid="inbox-novo-orcamento-btn">
+          <Link
+            href={novoOrcamentoHref}
+            data-testid="inbox-novo-orcamento-btn"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              if (typeof window !== "undefined" && window.innerWidth < 768) return;
+              e.preventDefault();
+              openWorkspaceTab({
+                href: novoOrcamentoHref,
+                kind: "orcamentos",
+                key: `orcamento-novo-${conversationId || contactId || Date.now()}`,
+                title: lead?.title ? `Orçamento • ${lead.title.slice(0, 18)}` : "Novo Orçamento",
+                allowMultiple: true,
+              });
+            }}
+          >
             <Calculator size={12} className="mr-1 text-accent" aria-hidden />
             <span>{t("Novo orçamento")}</span>
           </Link>

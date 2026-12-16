@@ -19,6 +19,7 @@ import { OsWorkspaceView } from "@/components/metrikgraf/ordens-servico/OsWorksp
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { subscribeWorkspaceTabCommands } from "@/lib/ui/workspace-tabs";
 import { ApiError } from "@/lib/api/types";
 import { roleAtLeast } from "@/lib/auth/types";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
@@ -182,6 +183,15 @@ export function ProducaoOsClient({
       void fetchOrdens();
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [fetchOrdens]);
+
+  useEffect(() => {
+    return subscribeWorkspaceTabCommands((cmd) => {
+      if (cmd.type === "focus-os" && cmd.osId) {
+        setSelectedOsId(cmd.osId);
+        void fetchOrdens();
+      }
+    });
   }, [fetchOrdens]);
 
   const handleMoveEtapa = async (os: OrdemServicoRecord, nextEtapa: OsEtapaKanban) => {

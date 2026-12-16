@@ -146,7 +146,7 @@ export function mapDocumentoFiscalRow(
 }
 
 const FINANCEIRO_LIST_COLUMNS =
-  "id, organization_id, tipo, origem, os_id, os_codigo, os_pagamento_id, compra_id, rkw_despesa_id, competencia_mes, fornecedor_id, contact_id, company_id, entidade_nome, entidade_cnpj, descricao, categoria, forma_pagamento, valor_bruto, taxa_pct, valor_liquido, data_emissao, data_vencimento, pago_em, status, linha_digitavel, codigo_barras, banco_nome, pdf_nome_arquivo, observacoes, created_at, updated_at";
+  "id, organization_id, tipo, origem, os_id, os_pagamento_id, compra_id, rkw_despesa_id, competencia_mes, fornecedor_id, contact_id, company_id, entidade_nome, entidade_cnpj, descricao, categoria, forma_pagamento, valor_bruto, taxa_pct, valor_liquido, data_emissao, data_vencimento, pago_em, status, linha_digitavel, codigo_barras, banco_nome, pdf_nome_arquivo, observacoes, created_at, updated_at";
 
 export async function listarFinanceiroOrg(
   supabase: SupabaseClient,

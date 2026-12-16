@@ -18,6 +18,7 @@ import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { GRUPO_NO_RODAPE, sidebarGroups } from "@/lib/navigation/registry";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
 import { eFundoEscuro } from "@/lib/branding/contraste";
+import { useWorkspaceTabs } from "@/components/shell/WorkspaceTabsProvider";
 
 const CHAVE_GRUPOS_FECHADOS = "sidebar-grupos-fechados";
 
@@ -45,7 +46,33 @@ export function SidebarContent({
   // A barra lateral aparece em TODA tela — traduzi-la aqui é o que faz a
   // escolha de idioma virar algo visível no primeiro clique.
   const t = useT();
-  const pathname = usePathname();
+  const routePathname = usePathname();
+  const workspaceTabs = useWorkspaceTabs();
+  const activeTabPath = workspaceTabs?.activeTab?.href.split("?")[0] ?? null;
+  const pathname = activeTabPath || routePathname;
+  const handleTabLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    title: string,
+  ) => {
+    onNavigate?.();
+    if (
+      !workspaceTabs ||
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      return;
+    }
+    e.preventDefault();
+    workspaceTabs.openOrFocusTab({ href, title });
+  };
   const [isPending, startTransition] = useTransition();
   const { user, activeOrg } = useAuth();
   const isLightBgDark = propIsLightBgDark ?? eFundoEscuro(activeOrg?.marca?.sidebarColor || "#0f1e36");
@@ -382,7 +409,7 @@ export function SidebarContent({
                           {...intencao(item.href)}
                           title={collapsed ? t(item.label) : undefined}
                           aria-current={isActive ? "page" : undefined}
-                          onClick={onNavigate}
+                          onClick={(e) => handleTabLinkClick(e, item.href, t(item.label))}
                           className={cn(
                             "relative flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
                             isActive
@@ -418,7 +445,7 @@ export function SidebarContent({
                         {...intencao(group.hub.href)}
                         title={collapsed ? t(group.hub.label) : undefined}
                         aria-current={pathname === group.hub.href ? "page" : undefined}
-                        onClick={onNavigate}
+                        onClick={(e) => handleTabLinkClick(e, group.hub!.href, t(group.hub!.label))}
                         className={cn(
                           "flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
                           pathname === group.hub.href
@@ -452,7 +479,7 @@ export function SidebarContent({
             {...intencao(rodape.href)}
             title={collapsed ? t(rodape.label) : undefined}
             aria-current={pathname.startsWith(rodape.href) ? "page" : undefined}
-            onClick={onNavigate}
+            onClick={(e) => handleTabLinkClick(e, rodape.href, t(rodape.label))}
             className={cn(
               "mb-0.5 flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
               pathname.startsWith(rodape.href)
@@ -479,7 +506,7 @@ export function SidebarContent({
             {...intencao(ajuda.href)}
             title={collapsed ? t(ajuda.label) : undefined}
             aria-current={pathname.startsWith(ajuda.href) ? "page" : undefined}
-            onClick={onNavigate}
+            onClick={(e) => handleTabLinkClick(e, ajuda.href, t(ajuda.label))}
             className={cn(
               "mb-0.5 flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
               pathname.startsWith(ajuda.href)

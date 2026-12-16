@@ -14,6 +14,7 @@ import {
   List,
   Lock,
   MessageCircle,
+  MessageSquare,
   Plus,
   Printer,
   Receipt,
@@ -46,6 +47,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { formatBRL } from "@/lib/metrikgraf/format";
+import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
 import {
   computeOsFinanceiro,
   MODALIDADES_ENTREGA_OPTIONS,
@@ -384,6 +386,46 @@ export function OsWorkspaceView({
     setDraggedOsId(null);
     if (!target || target.etapaKanban === colId) return;
     onMoveEtapa(target, colId);
+  };
+
+  const [openingConversa, setOpeningConversa] = useState(false);
+
+  const handleOpenConversaCrm = async (os: OrdemServicoRecord) => {
+    setOpeningConversa(true);
+    try {
+      let convId: string | null = null;
+      const contactId = os.contactId ?? os.cliente.clienteId ?? null;
+      if (contactId) {
+        const res = await apiClient
+          .get<{ data?: Array<{ id: string }>; items?: Array<{ id: string }> }>(
+            `/api/v1/conversations?contact_id=${encodeURIComponent(contactId)}&limit=1`,
+          )
+          .catch(() => null);
+        const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+        convId = list[0]?.id ?? null;
+      }
+      if (!convId) {
+        const digits = onlyDigits(os.cliente.telefoneSolicitante || "");
+        const searchTerm = digits.length >= 8 ? digits.slice(-8) : os.cliente.nomeRazao.trim();
+        if (searchTerm.length >= 2) {
+          const res = await apiClient
+            .get<{ data?: Array<{ id: string }>; items?: Array<{ id: string }> }>(
+              `/api/v1/conversations?search=${encodeURIComponent(searchTerm)}&limit=1`,
+            )
+            .catch(() => null);
+          const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+          convId = list[0]?.id ?? null;
+        }
+      }
+      if (convId) {
+        focusOrOpenInboxConversation(convId, os.cliente.nomeRazao);
+      } else {
+        toast.info(t("Nenhuma conversa aberta encontrada para este cliente — abrindo o Inbox."));
+        focusOrOpenInboxConversation(null);
+      }
+    } finally {
+      setOpeningConversa(false);
+    }
   };
 
   const handleOpenWhatsAppCliente = (os: OrdemServicoRecord) => {
@@ -867,6 +909,22 @@ export function OsWorkspaceView({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={openingConversa}
+                    onClick={() => void handleOpenConversaCrm(activeOs)}
+                    title={t("Abrir conversa deste cliente na aba do Inbox")}
+                    aria-label={t("Abrir conversa deste cliente na aba do Inbox")}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85 disabled:opacity-50"
+                    style={{
+                      backgroundColor: "var(--crm-accent-soft)",
+                      borderColor: "var(--crm-accent)",
+                      color: "var(--crm-accent)",
+                    }}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    <span>{t("Conversa")}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenWhatsAppCliente(activeOs)}

@@ -16,6 +16,10 @@ import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import {
+  focusOrOpenProducaoOs,
+  updateCurrentWorkspaceTabMeta,
+} from "@/lib/ui/workspace-tabs";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import {
@@ -151,7 +155,15 @@ export function OrcamentosWorkspaceView({
               return;
             }
           }
-          if (initialParams.leadId || initialParams.contactId || initialParams.conversationId) {
+          const wantsBlankNew =
+            typeof window !== "undefined" &&
+            new URLSearchParams(window.location.search).get("novo") === "1";
+          if (
+            wantsBlankNew ||
+            initialParams.leadId ||
+            initialParams.contactId ||
+            initialParams.conversationId
+          ) {
             const validSeqs = list
               .map((o) => o.numeroSequencial)
               .filter((n) => Number.isFinite(n) && n < 9000);
@@ -202,6 +214,20 @@ export function OrcamentosWorkspaceView({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchData, showInactive]);
+
+  useEffect(() => {
+    if (!activeDraft) {
+      updateCurrentWorkspaceTabMeta({ title: "Orçamentos", href: "/app/orcamentos" });
+      return;
+    }
+    const nome = activeDraft.cliente.nomeRazao?.trim();
+    const label = nome
+      ? `Orç. • ${nome.slice(0, 18)}`
+      : activeDraft.codigoExibicao
+        ? `Orç. #${activeDraft.codigoExibicao}`
+        : "Novo Orçamento";
+    updateCurrentWorkspaceTabMeta({ title: label });
+  }, [activeDraft?.id, activeDraft?.codigoExibicao, activeDraft?.cliente.nomeRazao, activeDraft]);
 
   const handleCreateNew = () => {
     const validSeqs = orcamentos
@@ -419,7 +445,7 @@ export function OrcamentosWorkspaceView({
   const handleGenerateOsFromEditor = async () => {
     if (!activeDraft) return;
     if (activeDraft.status === "convertido_os" && !activeDraft.isNew) {
-      router.push("/app/producao");
+      focusOrOpenProducaoOs("", "Produção / O.S.");
       return;
     }
     if (activeDraft.cliente.nomeRazao.trim().length < 2) {
@@ -431,7 +457,7 @@ export function OrcamentosWorkspaceView({
 
   const handleGenerateOsFromList = async (orc: OrcamentoRecord) => {
     if (orc.status === "convertido_os") {
-      router.push("/app/producao");
+      focusOrOpenProducaoOs("", "Produção / O.S.");
       return;
     }
     setGerarOsTarget({ orcamento: orc, fromEditor: false });
@@ -470,9 +496,6 @@ export function OrcamentosWorkspaceView({
       });
 
       const updated: OrcamentoRecord = { ...latestOrc, status: "convertido_os" };
-      if (fromEditor) {
-        setActiveDraft(updated);
-      }
       setOrcamentos((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
 
       const codigoOs =
@@ -492,7 +515,11 @@ export function OrcamentosWorkspaceView({
       }
 
       setGerarOsTarget(null);
-      router.push(`/app/producao?os=${encodeURIComponent(osRes.record.id)}`);
+      // Volta automaticamente a aba de Orçamentos para a lista inicial e abre/foca a aba de O.S.
+      setActiveDraft(null);
+      updateCurrentWorkspaceTabMeta({ title: "Orçamentos", href: "/app/orcamentos" });
+      void fetchData(showInactive);
+      focusOrOpenProducaoOs(osRes.record.id, codigoOs);
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao gerar Ordem de Serviço.")));
     } finally {

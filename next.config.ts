@@ -147,7 +147,7 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // microphone=(self): o gravador de voz do composer (PTT estilo WhatsApp)
           // usa getUserMedia({audio}); microphone=() bloquearia em TODA origem,
@@ -185,7 +185,7 @@ const nextConfig: NextConfig = {
               `media-src 'self' blob: ${origensSupabase()}`,
               "object-src 'none'",
               "base-uri 'self'",
-              "frame-ancestors 'none'",
+              "frame-ancestors 'self'",
               "form-action 'self'",
             ].join("; "),
           },

@@ -50,6 +50,7 @@ import type { AvisoDeRascunho } from "@/lib/inbox/rascunho-sugerido";
 import { buscaValeConsulta } from "@/lib/inbox/termo-de-busca";
 import { useAutomaticoAtivo } from "@/hooks/ai/useAutomaticoAtivo";
 import { useAlturaVisivel } from "@/lib/ui/altura-visivel";
+import { subscribeWorkspaceTabCommands } from "@/lib/ui/workspace-tabs";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   LIMITES_FICHA,
@@ -626,6 +627,14 @@ export function InboxLayout({
       setSelectedId(id);
     }
   }, [selectedId, searchParams, pathname]);
+
+  useEffect(() => {
+    return subscribeWorkspaceTabCommands((cmd) => {
+      if (cmd.type === "select-conversation" && cmd.conversationId) {
+        handleSelect(cmd.conversationId);
+      }
+    });
+  }, [handleSelect]);
   const handleVisibleChange = useCallback((ids: string[]) => setVisibleIds(ids), []);
   const handleFocusReply = useCallback(() => composerRef.current?.focus(), []);
   const handleClaim = useCallback(() => {

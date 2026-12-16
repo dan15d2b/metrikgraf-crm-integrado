@@ -188,6 +188,15 @@ export const NAV_CATALOG = [
     contador: "fila",
   },
   {
+    href: "/app/email",
+    label: "Gmail",
+    description: "Caixa de entrada do Gmail integrada ao CRM com tags, busca e resposta rápida.",
+    icon: "EnvelopeSimple",
+    group: "atendimento",
+    minRole: "agent",
+    sidebar: true,
+  },
+  {
     href: "/app/radar",
     label: "Radar",
     description: "Quem esfriou e ainda está aberto — o que corre risco de morrer sem resposta.",
