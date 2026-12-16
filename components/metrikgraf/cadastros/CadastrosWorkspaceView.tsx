@@ -169,9 +169,9 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
             </button>
 
             {isExpanded && (
-              <div className="overflow-x-auto">
+              <div className="max-h-[calc(100dvh-290px)] min-h-[240px] overflow-auto">
                 <table className="w-full table-auto text-[13px]">
-                  <thead>
+                  <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                     <tr className="border-b" style={{ borderColor: "var(--crm-border)" }}>
                       {columns.map((col, idx) => (
                         <th
@@ -180,8 +180,8 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                             color: "var(--crm-text-subtle)",
                             textAlign: col.align ?? "left",
                           }}
-                          className={`whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wider ${
-                            idx === 0 ? "w-full" : ""
+                          className={`whitespace-nowrap px-3 py-2.5 text-xs font-semibold uppercase tracking-wider ${
+                            idx === 0 ? "min-w-[170px]" : ""
                           }`}
                         >
                           {col.label}
@@ -209,7 +209,7 @@ function GroupedListTable<T extends { id: string; ativo: boolean }>({
                             <td
                               key={col.key}
                               style={{ textAlign: col.align ?? "left" }}
-                              className={`px-4 py-3 align-middle ${idx === 0 ? "min-w-[220px]" : "whitespace-nowrap"}`}
+                              className={`px-3 py-2.5 align-middle ${idx === 0 ? "min-w-[170px] max-w-[300px]" : "whitespace-nowrap"}`}
                             >
                               {col.render(item)}
                             </td>

@@ -905,9 +905,9 @@ export function FinanceiroWorkspaceView({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
@@ -1025,9 +1025,9 @@ export function FinanceiroWorkspaceView({
                 {t("Nenhum lançamento financeiro no fluxo de caixa.")}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
                 <table className="w-full text-left text-[13px]">
-                  <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                  <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                     <tr
                       className="border-b text-[11px] font-semibold uppercase tracking-wider"
                       style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}
@@ -1095,9 +1095,9 @@ export function FinanceiroWorkspaceView({
                 : t("Nenhum lançamento financeiro encontrado. Importe um boleto em PDF ou crie uma O.S.")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{ borderColor: "var(--crm-border)", color: "var(--crm-text-subtle)" }}

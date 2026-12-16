@@ -581,9 +581,9 @@ export function EstoqueWorkspaceView() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                   <tr
                     className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: "var(--crm-text-subtle)" }}
@@ -776,9 +776,9 @@ export function EstoqueWorkspaceView() {
               {t("Nenhum insumo F8 / ferragem no estoque ainda.")}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                   <tr
                     className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: "var(--crm-text-subtle)" }}
@@ -884,9 +884,9 @@ export function EstoqueWorkspaceView() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-290px)] min-h-[280px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead style={{ backgroundColor: "var(--crm-surface-muted)" }}>
+                <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--crm-surface-muted)" }}>
                   <tr
                     className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: "var(--crm-text-subtle)" }}

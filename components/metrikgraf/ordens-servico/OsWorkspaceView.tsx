@@ -680,9 +680,9 @@ export function OsWorkspaceView({
             className="min-w-0 overflow-hidden rounded-xl border shadow-xs"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
           >
-            <div className="overflow-x-auto">
+            <div className="max-h-[calc(100dvh-260px)] min-h-[300px] overflow-auto">
               <table className="w-full text-left text-[13px]">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr
                     className="border-b text-[11px] font-semibold uppercase tracking-wider"
                     style={{
