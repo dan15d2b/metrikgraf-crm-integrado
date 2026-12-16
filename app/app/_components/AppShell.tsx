@@ -2,7 +2,6 @@
 import { useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/shell/Sidebar";
-import { TopBar } from "@/components/shell/TopBar";
 import { BarraFlutuanteDoShell } from "@/components/shell/BarraFlutuanteDoShell";
 import { BarraInferior } from "@/components/shell/BarraInferior";
 import { BarraDeProgressoNavegacao } from "@/components/shell/BarraDeProgressoNavegacao";
@@ -52,8 +51,6 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
   const ocupacaoDoRodape = useOcupacaoDoRodape();
   const pathname = usePathname();
   const noInbox = pathname === "/app/inbox" || (pathname?.startsWith("/app/inbox/") ?? false);
-  const noOrcamentos =
-    pathname === "/app/orcamentos" || (pathname?.startsWith("/app/orcamentos/") ?? false);
   return (
     /*
       `min-h-dvh`, e não `min-h-screen`: `100vh` no celular é a janela com a
@@ -94,7 +91,7 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
         cima da lista.
       */}
       <div className="flex min-h-[calc(100dvh-var(--faixas-de-cima,0px))] min-w-0 flex-1 flex-col">
-        {noInbox ? <BarraFlutuanteDoShell /> : noOrcamentos ? null : <TopBar />}
+        {noInbox ? <BarraFlutuanteDoShell /> : null}
         {/*
           O RODAPÉ DESCONTA O QUE AS PEÇAS FIXAS OCUPAM (issue #1305).
 

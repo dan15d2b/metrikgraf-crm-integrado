@@ -259,6 +259,7 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
       const cy = r1(sy + r * ph);
       const w = Math.max(8, r1(pw - 1.4));
       const h = Math.max(8, r1(ph - 1.4));
+      const isMachineTarget = n === 1;
       cuts.push(
         <g key={n}>
           <rect
@@ -267,20 +268,20 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
             width={w}
             height={h}
             rx="1.5"
-            fill={n === 1 ? "#EFF6FF" : "#FFFFFF"}
-            stroke={n === 1 ? "#1D4ED8" : "#0F172A"}
-            strokeWidth={n === 1 ? "1.35" : "1"}
-            strokeDasharray={n === 1 ? undefined : "4,2"}
+            fill={isMachineTarget ? "#DBEAFE" : "#FFFFFF"}
+            stroke={isMachineTarget ? "#1D4ED8" : "#64748B"}
+            strokeWidth={isMachineTarget ? "1.8" : "0.95"}
+            strokeDasharray={isMachineTarget ? undefined : "4,2"}
           />
           <text
             x={cx + pw / 2}
-            y={cy + ph / 2 - (w > 42 && h > 22 ? 2 : -3)}
+            y={cy + ph / 2 - (w > 42 && h > 22 ? 2.5 : -3)}
             textAnchor="middle"
             fontSize={w > 50 ? "9.5" : "8"}
             fontWeight="800"
-            fill={n === 1 ? "#1E3A8A" : "#0F172A"}
+            fill={isMachineTarget ? "#1E3A8A" : "#334155"}
           >
-            #{n}
+            {isMachineTarget ? `#${n} MÁQ.` : `#${n}`}
           </text>
           {w > 42 && h > 22 && (
             <text
@@ -289,7 +290,7 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
               textAnchor="middle"
               fontSize="7.4"
               fontWeight="700"
-              fill="#475569"
+              fill={isMachineTarget ? "#1D4ED8" : "#475569"}
             >
               {formatNumberBR(grid.partW, 0, 1)}×{formatNumberBR(grid.partH, 0, 1)}
             </text>
@@ -682,12 +683,17 @@ export function SheetDiagram3Fases({
   data,
   onExpand,
   printMode = false,
+  planoIndex,
+  totalPlanos,
 }: {
   data: SheetDiagram3FasesData;
   onExpand?: () => void;
   printMode?: boolean;
+  planoIndex?: number;
+  totalPlanos?: number;
 }) {
   const t = useT();
+  const multiPlano = (totalPlanos ?? 1) > 1;
   return (
     <div
       className={
@@ -697,10 +703,15 @@ export function SheetDiagram3Fases({
       }
     >
       <div className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2">
-        <div className="mb-1 flex items-center justify-between gap-1 px-0.5">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1 px-0.5">
           <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700">
-            1. {t("Folha Mãe / Guilhotina")}
+            1. {t("Folha Mãe / Corte")}
           </span>
+          {multiPlano && (
+            <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[9.5px] font-bold text-blue-800">
+              {t("Plano")} {(planoIndex ?? 0) + 1}/{totalPlanos}: {formatNumberBR(data.corteWCm, 0, 1)}×{formatNumberBR(data.corteHCm, 0, 1)}cm
+            </span>
+          )}
         </div>
         <Fase1FolhaMaeSvg data={data} />
       </div>

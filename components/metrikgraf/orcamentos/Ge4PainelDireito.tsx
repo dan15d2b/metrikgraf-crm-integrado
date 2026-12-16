@@ -1519,6 +1519,8 @@ export function Ge4PainelDireito({
           <SheetDiagram3Fases
             data={buildSheetDiagramDataFromPlano(activePlano, activePlanoCalc)}
             onExpand={onExpandNesting}
+            planoIndex={Math.max(0, activeItem.planos.findIndex((p) => p.id === activePlano.id))}
+            totalPlanos={activeItem.planos.length}
           />
         </div>
       )}

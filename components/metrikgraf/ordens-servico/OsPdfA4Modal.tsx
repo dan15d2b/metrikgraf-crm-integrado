@@ -501,6 +501,8 @@ export function OsPdfA4Modal({
                         <SheetDiagram3Fases
                           data={buildSheetDiagramDataFromOsPlano(pl)}
                           printMode
+                          planoIndex={idx}
+                          totalPlanos={os.snapshotProducao.planos.length}
                         />
                       </div>
 
