@@ -42,7 +42,7 @@ function EmbeddedTabMain({ children }: { children: ReactNode }) {
       <main
         className={
           noInbox
-            ? "app-hide-page-headers min-h-0 min-w-0 flex-1 overflow-hidden p-0"
+            ? "app-hide-page-headers h-full min-h-0 min-w-0 flex-1 overflow-hidden p-0"
             : "app-hide-page-headers min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6"
         }
       >
@@ -75,7 +75,7 @@ function WorkspacePanes({
         <main
           className={cn(
             noInbox
-              ? "app-hide-page-headers min-h-0 min-w-0 flex-1 overflow-hidden p-0 pb-[var(--rodape-ocupado,0px)] md:pb-0"
+              ? "app-hide-page-headers h-full min-h-0 min-w-0 flex-1 overflow-hidden p-0 pb-[var(--rodape-ocupado,0px)] md:pb-0"
               : "app-hide-page-headers min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-area-segura sm:p-5 lg:p-6",
             !primaryActive && "hidden",
           )}
