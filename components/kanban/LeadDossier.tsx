@@ -5,6 +5,7 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
 import { useActiveOrg, usePermission, useUser } from "@/hooks/auth/AuthProvider";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -241,6 +242,18 @@ export function LeadDossier({
               href={novoOrcamentoHref}
               className="text-text-muted underline-offset-2 hover:text-text hover:underline"
               data-testid="dossie-novo-orcamento-link"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (typeof window !== "undefined" && window.innerWidth < 768) return;
+                e.preventDefault();
+                openWorkspaceTab({
+                  href: novoOrcamentoHref,
+                  kind: "orcamentos",
+                  key: `orcamento-novo-${lead.id}`,
+                  title: lead.title ? `Orç. • ${lead.title.slice(0, 18)}` : "Novo Orçamento",
+                  allowMultiple: true,
+                });
+              }}
             >
               {t("Novo orçamento")}
             </Link>

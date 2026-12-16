@@ -6,9 +6,11 @@ import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { handleMgRepoError } from "@/lib/metrikgraf/apiHelpers";
 import {
+  atualizarLancamentoFinanceiroOrg,
   criarLancamentoFinanceiroOrg,
   darBaixaLancamentoOrg,
   estornarLancamentoOrg,
+  excluirLancamentoFinanceiroOrg,
   importarDespesasRkwMesOrg,
   listarFinanceiroOrg,
 } from "@/lib/metrikgraf/financeiro/repo";
@@ -20,6 +22,15 @@ const FinanceiroPostSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create_lancamento"),
     data: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
+    action: z.literal("update_lancamento"),
+    id: z.string().uuid("ID de lançamento inválido."),
+    data: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
+    action: z.literal("delete_lancamento"),
+    data: z.object({ id: z.string().uuid("ID de lançamento inválido.") }),
   }),
   z.object({
     action: z.literal("mark_paid"),
@@ -88,6 +99,27 @@ export async function POST(req: NextRequest): Promise<Response> {
           { requestId },
         );
         return ok(record, { requestId, status: 201 });
+      }
+      case "update_lancamento": {
+        const record = await atualizarLancamentoFinanceiroOrg(
+          supabase,
+          authz.org.orgId,
+          authz.user.id,
+          parsed.data.id,
+          parsed.data.data,
+          { requestId },
+        );
+        return ok(record, { requestId });
+      }
+      case "delete_lancamento": {
+        const res = await excluirLancamentoFinanceiroOrg(
+          supabase,
+          authz.org.orgId,
+          authz.user.id,
+          parsed.data.data.id,
+          { requestId },
+        );
+        return ok(res, { requestId });
       }
       case "mark_paid": {
         const record = await darBaixaLancamentoOrg(

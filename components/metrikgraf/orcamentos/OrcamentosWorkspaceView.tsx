@@ -58,18 +58,24 @@ interface OrcamentosBootstrapResponse {
 
 interface OrcamentosWorkspaceViewProps {
   podeVerCustos: boolean;
+  usuarioNome?: string | null;
   initialParams?: {
     leadId?: string;
     contactId?: string;
     conversationId?: string;
     orcamentoId?: string;
+    clienteNome?: string;
+    clienteEmail?: string;
+    assunto?: string;
   };
 }
 
 export function OrcamentosWorkspaceView({
   podeVerCustos,
+  usuarioNome,
   initialParams,
 }: OrcamentosWorkspaceViewProps) {
+  const vendedorPadrao = usuarioNome?.trim() || "Atendimento Comercial";
   const t = useT();
   const locale = useTagDeIdioma();
   const router = useRouter();
@@ -162,7 +168,9 @@ export function OrcamentosWorkspaceView({
             wantsBlankNew ||
             initialParams.leadId ||
             initialParams.contactId ||
-            initialParams.conversationId
+            initialParams.conversationId ||
+            initialParams.clienteNome ||
+            initialParams.clienteEmail
           ) {
             const validSeqs = list
               .map((o) => o.numeroSequencial)
@@ -172,11 +180,20 @@ export function OrcamentosWorkspaceView({
               res.selectedCliente ??
               (initialParams.contactId
                 ? (res.clientes ?? []).find((c) => c.id === initialParams.contactId) ?? null
-                : null);
+                : initialParams.clienteNome
+                  ? (res.clientes ?? []).find((c) => {
+                      const target = initialParams.clienteNome!.trim().toLowerCase();
+                      return (
+                        c.nome_razao.trim().toLowerCase() === target ||
+                        (c.solicitante_nome ?? "").trim().toLowerCase() === target
+                      );
+                    }) ?? null
+                  : null);
             const blank = createBlankOrcamento({
               nextNumeroSeq: nextSeq,
               cliente: linkedClient,
               produto: null,
+              vendedorNome: vendedorPadrao,
               catalog: {
                 machines: res.machines ?? [],
                 substrates: res.substrates ?? [],
@@ -186,8 +203,24 @@ export function OrcamentosWorkspaceView({
             const orcCfg =
               res.configFinanceira?.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
             const prazoDias = blank.itens[0]?.prazoDiasUteis ?? 3;
+            const prefilledCliente = linkedClient
+              ? blank.cliente
+              : {
+                  ...blank.cliente,
+                  nomeRazao: initialParams.clienteNome?.trim() || blank.cliente.nomeRazao,
+                  solicitanteNome: initialParams.clienteNome?.trim() || blank.cliente.solicitanteNome,
+                  email: initialParams.clienteEmail?.trim() || blank.cliente.email,
+                };
+            const prefilledItens =
+              initialParams.assunto?.trim() && blank.itens[0]
+                ? blank.itens.map((it, idx) =>
+                    idx === 0 ? { ...it, tituloServico: initialParams.assunto!.trim().slice(0, 120) } : it,
+                  )
+                : blank.itens;
             setActiveDraft({
               ...blank,
+              cliente: prefilledCliente,
+              itens: prefilledItens,
               validadeDias: orcCfg.validade_padrao_dias || blank.validadeDias,
               prazoEntregaTexto:
                 renderPropostaTemplate(orcCfg.prazo_padrao_texto || "", {
@@ -205,7 +238,7 @@ export function OrcamentosWorkspaceView({
         setLoading(false);
       }
     },
-    [initialParams, t],
+    [initialParams, t, vendedorPadrao],
   );
 
   useEffect(() => {
@@ -254,6 +287,7 @@ export function OrcamentosWorkspaceView({
       nextNumeroSeq: nextSeq,
       cliente: null,
       produto: null,
+      vendedorNome: vendedorPadrao,
       catalog,
     });
     const orcCfg = configFinanceira.orcamento_config_json ?? DEFAULT_ORCAMENTO_GERAL_CONFIG;
@@ -275,6 +309,7 @@ export function OrcamentosWorkspaceView({
       ...structuredClone(src),
       id: `new-orc-${Date.now()}`,
       proposalId: null,
+      vendedorNome: vendedorPadrao,
       numeroSequencial: nextSeq,
       revisao: 1,
       codigoExibicao: formatCodigoOrcamento(nextSeq, 1),
@@ -499,6 +534,7 @@ export function OrcamentosWorkspaceView({
         latestOrc = savedRes.record;
       }
 
+      const { selectedItemIndexes, ...restValues } = values;
       const { data: osRes } = await apiClient.post<{
         data: {
           record: { id: string; codigoExibicao?: string; numeroSequencial?: number };
@@ -508,7 +544,13 @@ export function OrcamentosWorkspaceView({
         };
       }>("/api/v1/mg/ordens-servico", {
         orcamentoId: targetId,
-        ...values,
+        ...(selectedItemIndexes.length > 0
+          ? {
+              itemIndex: selectedItemIndexes[0],
+              selectedItemIndexes,
+            }
+          : {}),
+        ...restValues,
       });
 
       const updated: OrcamentoRecord = { ...latestOrc, status: "convertido_os" };
@@ -924,6 +966,11 @@ export function OrcamentosWorkspaceView({
           orcamento={gerarOsTarget.orcamento}
           valorTotalOverride={
             gerarOsTarget.fromEditor ? activeCalculatedForModals?.valorFinalComTaxas : undefined
+          }
+          itemValores={
+            gerarOsTarget.fromEditor && activeCalculatedForModals
+              ? activeCalculatedForModals.itens.map((it) => it.valorVendaItemComTaxas)
+              : undefined
           }
           submitting={gerarOsTarget.fromEditor ? generatingOs : generatingOsId === gerarOsTarget.orcamento.id}
           onClose={() => setGerarOsTarget(null)}

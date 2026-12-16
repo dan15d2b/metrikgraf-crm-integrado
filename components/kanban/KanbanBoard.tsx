@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
 import { useT } from "@/hooks/i18n/useT";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -140,7 +141,13 @@ export function KanbanBoard({
         action: {
           label: t("Abrir Orçamento"),
           onClick: () => {
-            window.location.assign(href);
+            openWorkspaceTab({
+              href,
+              kind: "orcamentos",
+              key: `orcamento-novo-${leadId}`,
+              title: lead?.title ? `Orç. • ${lead.title.slice(0, 18)}` : "Novo Orçamento",
+              allowMultiple: true,
+            });
           },
         },
       });

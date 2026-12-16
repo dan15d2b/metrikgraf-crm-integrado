@@ -6,12 +6,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useT } from "@/hooks/i18n/useT";
+import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { useTeamMembers, type TeamMember } from "@/hooks/team/useTeamMembers";
 import { useChangeRole } from "@/hooks/team/useChangeRole";
 import { useReactivateMember } from "@/hooks/team/useReactivateMember";
 import { useRevokeMember } from "@/hooks/team/useRevokeMember";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -61,6 +65,9 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
 
   const [interfaceMember, setInterfaceMember] = useState<TeamMember | null>(null);
   const [revokeDialog, setRevokeDialog] = useState<TeamMember | null>(null);
+  const [resetPwdMember, setResetPwdMember] = useState<TeamMember | null>(null);
+  const [resetPwdValue, setResetPwdValue] = useState("");
+  const [savingResetPwd, setSavingResetPwd] = useState(false);
 
   if (isLoading) {
     return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
@@ -94,8 +101,13 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
                 className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:px-4 max-md:py-2"
               >
                 <TableCell className="max-md:basis-full max-md:p-0 max-md:wrap-anywhere">
-                  <div className="font-medium">
-                    {rotuloDoMembro(m, t)}
+                  <div className="flex items-center gap-1.5 font-medium">
+                    <span>{rotuloDoMembro(m, t)}</span>
+                    {m.username ? (
+                      <Badge variant="outline" className="font-mono text-[10px] font-normal">
+                        @{m.username}
+                      </Badge>
+                    ) : null}
                   </div>
                   {m.email ? <div className="text-xs text-muted-foreground">{m.email}</div> : null}
                 </TableCell>
@@ -184,6 +196,14 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setResetPwdMember(m);
+                              setResetPwdValue("");
+                            }}
+                          >
+                            {t("Alterar senha")}
+                          </DropdownMenuItem>
                           {/*
                             Revogar e reativar são exclusivos: oferecer os dois
                             na mesma linha convidaria ao clique errado. Sem o
@@ -226,6 +246,71 @@ export function TeamMembersClient({ currentUserId, canManage }: Props) {
           onClose={() => setInterfaceMember(null)}
         />
       )}
+      <Dialog open={!!resetPwdMember} onOpenChange={(o) => !o && setResetPwdMember(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("Alterar senha do usuário")}</DialogTitle>
+            <DialogDescription>
+              {resetPwdMember ? rotuloDoMembro(resetPwdMember, t) : ""}{" "}
+              {t("passará a entrar com a nova senha imediatamente (mínimo 4 dígitos).")}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!resetPwdMember) return;
+              if (resetPwdValue.length < 4) {
+                toast.error(t("A senha deve ter pelo menos 4 caracteres."));
+                return;
+              }
+              setSavingResetPwd(true);
+              try {
+                await apiClient.post("/api/v1/auth/change-password", {
+                  target_user_id: resetPwdMember.user_id,
+                  new_password: resetPwdValue,
+                });
+                toast.success(t("Senha atualizada com sucesso!"));
+                setResetPwdMember(null);
+                setResetPwdValue("");
+              } catch (err) {
+                toast.error(
+                  err instanceof ApiError ? err.message : t("Falha ao alterar senha."),
+                );
+              } finally {
+                setSavingResetPwd(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="space-y-1">
+              <Label htmlFor="admin_reset_pwd">{t("Nova senha")}</Label>
+              <Input
+                id="admin_reset_pwd"
+                type="text"
+                value={resetPwdValue}
+                onChange={(e) => setResetPwdValue(e.target.value)}
+                placeholder="Ex.: 1234"
+                autoComplete="off"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingResetPwd}
+                onClick={() => setResetPwdMember(null)}
+              >
+                {t("Cancelar")}
+              </Button>
+              <Button type="submit" disabled={savingResetPwd}>
+                {savingResetPwd ? t("Salvando...") : t("Salvar senha")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!revokeDialog} onOpenChange={(o) => !o && setRevokeDialog(null)}>
         <DialogContent>
           <DialogHeader>

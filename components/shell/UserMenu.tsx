@@ -1,5 +1,7 @@
 "use client";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { KeyRound, RefreshCw, Users } from "lucide-react";
+import { toast } from "sonner";
 import { useUser, useAuth } from "@/hooks/auth/AuthProvider";
 import {
   DropdownMenu,
@@ -9,11 +11,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { SeletorDeIdioma } from "@/components/shell/SeletorDeIdioma";
+import {
+  LAST_LOGIN_USER_KEY,
+  SESSION_UNLOCKED_KEY,
+} from "@/components/auth/LoginForm";
 import { useT } from "@/hooks/i18n/useT";
+import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
+import { roleAtLeast } from "@/lib/auth/types";
+import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SignOut, ShieldCheck } from "@/lib/ui/icons";
@@ -26,13 +46,87 @@ function initials(name: string | null, email: string): string {
   return email.slice(0, 2).toUpperCase();
 }
 
+function shortDisplayName(name: string | null, email: string): string {
+  if (name && name.trim()) {
+    return name.trim().split(/\s+/)[0] || name.trim();
+  }
+  return email.split("@")[0] || email;
+}
+
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const user = useUser();
-  const { signOut } = useAuth();
+  const { signOut, activeOrg } = useAuth();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const { data: sysVersion } = useSystemVersion();
+
+  const [pwdDialogOpen, setPwdDialogOpen] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [savingPwd, setSavingPwd] = useState(false);
+
+  const canManageTeam =
+    user.is_platform_admin || Boolean(activeOrg?.role && roleAtLeast(activeOrg.role, "manager"));
+  const displayName = user.full_name?.trim() || shortDisplayName(user.full_name, user.email);
+  const firstLabel = shortDisplayName(user.full_name, user.email);
+
+  const handleTrocarUsuario = () => {
+    startTransition(async () => {
+      try {
+        window.localStorage.removeItem(LAST_LOGIN_USER_KEY);
+        window.sessionStorage.removeItem(SESSION_UNLOCKED_KEY);
+      } catch {
+        // ignora
+      }
+      await signOut();
+      window.location.assign("/login?trocar=1");
+    });
+  };
+
+  const handleSair = () => {
+    startTransition(async () => {
+      try {
+        // Mantém o usuário salvo para digitar só a senha na próxima entrada
+        window.localStorage.setItem(LAST_LOGIN_USER_KEY, displayName);
+        window.sessionStorage.removeItem(SESSION_UNLOCKED_KEY);
+      } catch {
+        // ignora
+      }
+      await signOut();
+    });
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd.length < 4) {
+      toast.error(t("A nova senha deve ter pelo menos 4 caracteres."));
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      toast.error(t("As senhas não coincidem."));
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      await apiClient.post("/api/v1/auth/change-password", {
+        ...(currentPwd ? { current_password: currentPwd } : {}),
+        new_password: newPwd,
+      });
+      toast.success(t("Senha alterada com sucesso!"));
+      setCurrentPwd("");
+      setNewPwd("");
+      setConfirmPwd("");
+      setPwdDialogOpen(false);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : t("Não foi possível alterar a senha."),
+      );
+    } finally {
+      setSavingPwd(false);
+    }
+  };
 
   return (
     <div className={compact ? "flex items-center gap-0.5" : "flex items-center gap-2"}>
@@ -40,72 +134,63 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
       <ThemeToggle />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label={`${t("Menu do usuário")}: ${initials(user.full_name, user.email)}`}>
-            <Avatar className="h-8 w-8">
+          <Button
+            variant="ghost"
+            className="h-8 gap-1.5 rounded-full px-1.5 pr-2.5"
+            aria-label={`${t("Menu do usuário")}: ${displayName}`}
+          >
+            <Avatar className="h-7 w-7">
               {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
-              <AvatarFallback>{initials(user.full_name, user.email)}</AvatarFallback>
+              <AvatarFallback className="text-[11px] font-bold">
+                {initials(user.full_name, user.email)}
+              </AvatarFallback>
             </Avatar>
+            <span className="hidden max-w-[110px] truncate text-xs font-semibold sm:inline">
+              {firstLabel}
+            </span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[220px]">
+        <DropdownMenuContent align="end" className="min-w-[235px]">
           <DropdownMenuLabel>
             <div className="flex flex-col">
-              <span className="text-sm font-medium">{user.full_name ?? user.email}</span>
+              <span className="text-sm font-semibold">{displayName}</span>
               <span className="truncate text-xs text-muted-foreground">{user.email}</span>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {/*
-            A PORTA DO MODO ADMINISTRADOR.
 
-            Até aqui só se chegava ao painel da instalação digitando /admin na
-            barra de endereços, ou por um item chamado "Gerenciar organizações"
-            escondido no seletor de organização — que leva a UMA tela do painel e
-            não anuncia que existe um painel.
+          <DropdownMenuItem onClick={() => setPwdDialogOpen(true)}>
+            <KeyRound className="mr-2 h-4 w-4" aria-hidden />
+            {t("Alterar minha senha")}
+          </DropdownMenuItem>
 
-            Ela não entra em `lib/navigation/registry.ts` de propósito: aquele
-            registro descreve a navegação do TENANT (`app/app/**`), e o teste de
-            completude varre só aquela raiz — uma entrada para /admin reprovaria
-            o CI como link morto. Além disso o registro não sabe expressar "só o
-            dono do servidor": o campo `platform` que existe lá é um atalho que
-            ABRE tudo para quem é dono, não um cadeado que restringe aos outros.
-            Mesmo precedente de `VersionFooter`: porta bespoke, gate próprio.
+          {canManageTeam && (
+            <DropdownMenuItem
+              onClick={() => {
+                openWorkspaceTab({
+                  href: "/app/team",
+                  kind: "configuracoes",
+                  key: "/app/team",
+                  title: t("Usuários e equipe"),
+                });
+              }}
+            >
+              <Users className="mr-2 h-4 w-4" aria-hidden />
+              {t("Usuários e equipe")}
+            </DropdownMenuItem>
+          )}
 
-            O rótulo diz MODO, não "admin": para quem instalou o sistema, o que
-            ele quer não é "uma área chamada admin", é "ir para onde eu mexo no
-            servidor" — e o subtítulo diz de que servidor se trata.
-          */}
+          <DropdownMenuItem disabled={isPending} onClick={handleTrocarUsuario}>
+            <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+            {t("Trocar usuário")}
+          </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+
           {user.is_platform_admin && (
             <>
               <DropdownMenuItem
                 asChild
-                /*
-                  ⚠️ QUEM NAVEGA É O `onClick` DAQUI, E NÃO O `<Link>`.
-
-                  Medido no CI do #3608 (run 40791878045, job 123178915982): o
-                  caso "a porta do modo administrador é achável sem digitar URL"
-                  reprovou com a URL em `/app/inbox` — o clique FECHOU o menu
-                  (`data-state="closed"` no trace) e **nenhuma** requisição de
-                  navegação saiu, nem documento nem `_rsc`. Ou seja: o item foi
-                  selecionado e a navegação do `<Link>` se perdeu no meio.
-
-                  O mecanismo é a ORDEM dos handlers: o Next chama o `onClick`
-                  que recebe por prop ANTES do `linkClicked` dele (`next/link`
-                  16.4.2, `app-dir/link.js`), e esse `onClick` aqui é o do Radix,
-                  que termina em `handleSelect` → fecha o menu no meio do MESMO
-                  evento. A navegação do `<Link>` é, portanto, a ÚLTIMA coisa a
-                  rodar, depois de o menu já ter sido fechado — e foi ela que
-                  faltou no CI.
-
-                  Por isso a porta não depende mais dela: não há como provar de
-                  fora por que aquele trecho não rodou; há como não depender.
-                  `preventDefault` faz o Radix PULAR o `onSelect` (que é quem
-                  fecha o menu) e faz o próprio Link desistir no
-                  `if (e.defaultPrevented) return` dele; quem leva ao painel é a
-                  linha seguinte, uma só vez. O `<a href>` continua ali — clique
-                  com ⌘/Ctrl/Shift/Alt ou com o botão do meio não é nosso, e o
-                  navegador abre em aba nova como manda o href.
-                */
                 onClick={(event) => {
                   if (
                     event.metaKey ||
@@ -133,10 +218,12 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem disabled={isPending} onClick={() => startTransition(async () => { await signOut(); })}>
+
+          <DropdownMenuItem disabled={isPending} onClick={handleSair}>
             <SignOut size={16} className="mr-2" aria-hidden />
             {t("Sair")}
           </DropdownMenuItem>
+
           {sysVersion?.current_version && (
             <>
               <DropdownMenuSeparator />
@@ -161,6 +248,67 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={pwdDialogOpen} onOpenChange={setPwdDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("Alterar minha senha")}</DialogTitle>
+            <DialogDescription>
+              {t("Pode ser uma senha numérica simples (mínimo 4 dígitos).")}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="self_cur_pwd">{t("Senha atual")}</Label>
+              <Input
+                id="self_cur_pwd"
+                type="password"
+                value={currentPwd}
+                onChange={(e) => setCurrentPwd(e.target.value)}
+                placeholder={t("Digite sua senha atual")}
+                autoComplete="current-password"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="self_new_pwd">{t("Nova senha")}</Label>
+              <Input
+                id="self_new_pwd"
+                type="password"
+                value={newPwd}
+                onChange={(e) => setNewPwd(e.target.value)}
+                placeholder={t("Ex.: 1234 (mínimo 4 caracteres)")}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="self_conf_pwd">{t("Confirmar nova senha")}</Label>
+              <Input
+                id="self_conf_pwd"
+                type="password"
+                value={confirmPwd}
+                onChange={(e) => setConfirmPwd(e.target.value)}
+                placeholder={t("Repita a nova senha")}
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingPwd}
+                onClick={() => setPwdDialogOpen(false)}
+              >
+                {t("Cancelar")}
+              </Button>
+              <Button type="submit" disabled={savingPwd}>
+                {savingPwd ? t("Salvando...") : t("Salvar nova senha")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

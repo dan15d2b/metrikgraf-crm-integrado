@@ -29,6 +29,7 @@ export const dynamic = "force-dynamic";
 const fromOrcamentoBodySchema = z.object({
   orcamentoId: z.string().uuid("ID de orçamento inválido."),
   itemIndex: z.number().int().min(0).optional(),
+  selectedItemIndexes: z.array(z.number().int().min(0)).min(1).optional(),
   marcarSinalPago: z.boolean().optional(),
   modalidadeEntrega: z.string().trim().min(2).optional(),
   localEntrega: z.string().nullable().optional(),
@@ -151,6 +152,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           requestId,
           idioma: authz.user.idioma,
           itemIndex: d.itemIndex,
+          selectedItemIndexes: d.selectedItemIndexes,
           modalidadeEntrega: d.modalidadeEntrega,
           localEntrega: d.localEntrega,
           etapaKanbanInicial: d.artePronta ? "pre_impressao" : "aguardando_arte",

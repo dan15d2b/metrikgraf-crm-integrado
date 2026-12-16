@@ -47,12 +47,12 @@ export function CreateUserDirectModal() {
       toast.error(t("Informe o nome completo do usuário."));
       return;
     }
-    if (!email.trim().includes("@")) {
-      toast.error(t("Informe um e-mail válido."));
+    if (email.trim().length < 2) {
+      toast.error(t("Informe um nome de usuário ou e-mail."));
       return;
     }
-    if (password.length < 6) {
-      toast.error(t("A senha deve ter pelo menos 6 caracteres."));
+    if (password.length < 4) {
+      toast.error(t("A senha deve ter pelo menos 4 caracteres."));
       return;
     }
 
@@ -60,13 +60,13 @@ export function CreateUserDirectModal() {
     try {
       await apiClient.post("/api/v1/team/create", {
         full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
+        email: email.trim(),
         password,
         role,
       });
       await queryClient.invalidateQueries({ queryKey: ["team", "members"] });
       toast.success(
-        t("Usuário criado com sucesso! Já pode entrar com esse e-mail e senha em qualquer computador."),
+        t("Usuário criado com sucesso! Já pode entrar com esse usuário/e-mail e senha em qualquer computador."),
       );
       setFullName("");
       setEmail("");
@@ -116,27 +116,27 @@ export function CreateUserDirectModal() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="direct_user_email">{t("E-mail de login")}</Label>
+            <Label htmlFor="direct_user_email">{t("Usuário ou e-mail de login")}</Label>
             <Input
               id="direct_user_email"
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="ex.: balcao1@contcorte.com.br"
+              placeholder="Ex.: daniel, maria ou balcao1@contcorte.com.br"
               autoComplete="off"
               required
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="direct_user_password">{t("Senha")}</Label>
+            <Label htmlFor="direct_user_password">{t("Senha (pode ser só numérica)")}</Label>
             <div className="relative">
               <Input
                 id="direct_user_password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
+                placeholder="Ex.: 1234 (mínimo 4 dígitos)"
                 autoComplete="new-password"
                 className="pr-10"
                 required

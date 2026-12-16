@@ -6,11 +6,13 @@ import {
   Download,
   ExternalLink,
   Folder,
+  Forward,
   Inbox,
   KeyRound,
   Loader2,
   Mail,
   MailOpen,
+  MessageSquare,
   Paperclip,
   PenSquare,
   Plus,
@@ -28,7 +30,11 @@ import {
 import { toast } from "sonner";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { apiClient } from "@/lib/api/client";
-import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
+import {
+  focusOrOpenInboxConversation,
+  openWorkspaceTab,
+  updateCurrentWorkspaceTabMeta,
+} from "@/lib/ui/workspace-tabs";
 import { cn } from "@/lib/utils";
 
 interface EmailAccountPublic {
@@ -269,6 +275,22 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, activeFolder, searchApplied, activeTagFilter, onlyUnread]);
+
+  // Atualização automática silenciosa a cada 2 minutos + badge de não lidos na aba
+  useEffect(() => {
+    if (!connected) return;
+    const interval = window.setInterval(() => {
+      void fetchMessages();
+    }, 120_000);
+    return () => window.clearInterval(interval);
+  }, [connected, fetchMessages]);
+
+  useEffect(() => {
+    if (!connected) return;
+    updateCurrentWorkspaceTabMeta({
+      title: unseenCount > 0 ? `Gmail (${unseenCount})` : "Gmail",
+    });
+  }, [connected, unseenCount]);
 
   const openMessage = useCallback(
     async (item: EmailListItemView) => {
@@ -538,13 +560,56 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
   };
 
   const handleCriarOrcamentoDoEmail = (msg: EmailDetailView) => {
+    const qs = new URLSearchParams({ novo: "1" });
+    if (msg.fromName) qs.set("clienteNome", msg.fromName);
+    if (msg.fromEmail) qs.set("clienteEmail", msg.fromEmail);
+    if (msg.subject && msg.subject !== "(Sem assunto)") qs.set("assunto", msg.subject);
     openWorkspaceTab({
-      href: "/app/orcamentos?novo=1",
+      href: `/app/orcamentos?${qs.toString()}`,
       kind: "orcamentos",
       key: `orcamento-email-${msg.uid}`,
       title: `Orç. • ${(msg.fromName || msg.fromEmail).slice(0, 16)}`,
       allowMultiple: true,
     });
+  };
+
+  const handleForwardEmail = (msg: EmailDetailView) => {
+    setComposeTo("");
+    setComposeCc("");
+    setComposeSubject(
+      msg.subject.toLowerCase().startsWith("fwd:") ? msg.subject : `Fwd: ${msg.subject}`,
+    );
+    const quoteBody = msg.textBody?.trim() || "(Veja o conteúdo original do e-mail)";
+    setComposeText(
+      `\n\n---------- Mensagem encaminhada ----------\nDe: ${msg.fromName} <${msg.fromEmail}>\nAssunto: ${msg.subject}\n\n${quoteBody}`,
+    );
+    setComposeFiles([]);
+    setComposeOpen(true);
+  };
+
+  const handleOpenConversaDoEmail = async (msg: EmailDetailView) => {
+    const queryTerm = msg.fromEmail || msg.fromName;
+    if (!queryTerm) {
+      focusOrOpenInboxConversation(null);
+      return;
+    }
+    try {
+      const res = await apiClient
+        .get<{ data?: Array<{ id: string }>; items?: Array<{ id: string }> }>(
+          `/api/v1/conversations?search=${encodeURIComponent(queryTerm)}&limit=1`,
+        )
+        .catch(() => null);
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+      const convId = list[0]?.id ?? null;
+      if (convId) {
+        focusOrOpenInboxConversation(convId, msg.fromName);
+      } else {
+        toast.info("Nenhuma conversa WhatsApp encontrada para este remetente — abrindo o Inbox.");
+        focusOrOpenInboxConversation(null);
+      }
+    } catch {
+      focusOrOpenInboxConversation(null);
+    }
   };
 
   if (loadingConfig) {
@@ -715,7 +780,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
   }
 
   return (
-    <div className="flex h-[calc(100dvh-5.5rem)] min-h-[540px] w-full overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+    <div className="flex h-[calc(100dvh-3.5rem)] min-h-[540px] w-full overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
       {/* COLUNA 1: Pastas + Tags do CRM */}
       <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-muted/20">
         <div className="p-3">
@@ -1109,9 +1174,27 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleForwardEmail(detail)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-muted"
+                    title="Encaminhar e-mail"
+                  >
+                    <Forward className="h-3.5 w-3.5" />
+                    Encaminhar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenConversaDoEmail(detail)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-muted"
+                    title="Abrir conversa deste cliente no WhatsApp/Inbox"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+                    Conversa
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleCriarOrcamentoDoEmail(detail)}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
-                    title="Abrir uma nova aba de Orçamento ao lado do Gmail"
+                    title="Abrir uma nova aba de Orçamento já preenchida com o remetente"
                   >
                     <Calculator className="h-3.5 w-3.5 text-primary" />
                     Novo Orçamento

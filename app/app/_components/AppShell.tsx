@@ -10,6 +10,12 @@ import {
   WorkspaceTabsProvider,
   useWorkspaceTabs,
 } from "@/components/shell/WorkspaceTabsProvider";
+import {
+  LAST_LOGIN_USER_KEY,
+  REQUIRE_LOGIN_REOPEN_KEY,
+  SESSION_UNLOCKED_KEY,
+} from "@/components/auth/LoginForm";
+import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useSinalDePresenca } from "@/hooks/atendimento/useSinalDePresenca";
 import { useInboundMessageAlerts } from "@/hooks/notifications/useInboundMessageAlerts";
 import { useInboundCallAlerts } from "@/hooks/calls/useInboundCallAlerts";
@@ -106,6 +112,7 @@ function WorkspacePanes({
 }
 
 function TopLevelAppShell({ sidebarCollapsed, podeAtender, children }: AppShellProps) {
+  const { signOut, user } = useAuth();
   useInboundMessageAlerts();
   useInboundCallAlerts();
   useCrmAlerts();
@@ -114,6 +121,25 @@ function TopLevelAppShell({ sidebarCollapsed, podeAtender, children }: AppShellP
     void ensureNotifyServiceWorker();
   }, []);
   useSinalDePresenca(podeAtender);
+
+  // Se o operador marcou "Pedir senha ao reabrir o navegador", ao abrir uma nova
+  // janela do Chrome (sessionStorage limpo) exige digitar a senha mantendo o usuário salvo.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const requireOnReopen = window.localStorage.getItem(REQUIRE_LOGIN_REOPEN_KEY) === "1";
+      const unlocked = window.sessionStorage.getItem(SESSION_UNLOCKED_KEY) === "1";
+      if (requireOnReopen && !unlocked) {
+        if (!window.localStorage.getItem(LAST_LOGIN_USER_KEY)) {
+          const remembered = user.full_name?.trim() || user.email;
+          if (remembered) window.localStorage.setItem(LAST_LOGIN_USER_KEY, remembered);
+        }
+        void signOut();
+      }
+    } catch {
+      // ignora
+    }
+  }, [signOut, user.full_name, user.email]);
 
   const ocupacaoDoRodape = useOcupacaoDoRodape();
   const pathname = usePathname();

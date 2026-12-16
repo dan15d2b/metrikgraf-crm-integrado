@@ -7,6 +7,7 @@ import { formatBRL } from "@/lib/metrikgraf/format";
 import type { OrcamentoRecord } from "@/lib/metrikgraf/orcamentos/defaults";
 
 export interface GerarOsFormValues {
+  selectedItemIndexes: number[];
   formaPagamentoPrevista: string;
   condicaoPagamento: "a_vista" | "sinal_50_50" | "faturado" | "entrada_personalizada" | "parcelado";
   condicaoPagamentoTexto: string;
@@ -58,9 +59,14 @@ const CONDICAO_PRESETS: Array<{
   },
 ];
 
-function computeDefaultPrazoDateLocal(orc: OrcamentoRecord): string {
-  const included = orc.itens.filter((it) => it.incluirNaProposta !== false);
-  const source = included.length > 0 ? included : orc.itens;
+function computeDefaultPrazoDateLocal(orc: OrcamentoRecord, selectedIndexes?: number[]): string {
+  const source =
+    selectedIndexes && selectedIndexes.length > 0
+      ? selectedIndexes.map((idx) => orc.itens[idx]).filter((x): x is OrcamentoRecord["itens"][number] => Boolean(x))
+      : (() => {
+          const included = orc.itens.filter((it) => it.incluirNaProposta !== false);
+          return included.length > 0 ? included : orc.itens;
+        })();
   const maxDias =
     source.reduce((mx, it) => Math.max(mx, Math.trunc(Number(it.prazoDiasUteis) || 0)), 0) || 4;
   const dt = new Date();
@@ -80,6 +86,7 @@ export function GerarOsModal({
   open,
   orcamento,
   valorTotalOverride,
+  itemValores,
   submitting,
   onClose,
   onConfirm,
@@ -87,12 +94,35 @@ export function GerarOsModal({
   open: boolean;
   orcamento: OrcamentoRecord | null;
   valorTotalOverride?: number | null;
+  itemValores?: number[];
   submitting: boolean;
   onClose: () => void;
   onConfirm: (values: GerarOsFormValues) => void;
 }) {
   const t = useT();
-  const total = Math.max(0, valorTotalOverride ?? orcamento?.valorTotalCalculado ?? 0);
+  const initialSelectedIndexes = (() => {
+    if (!orcamento || orcamento.itens.length === 0) return [0];
+    const inc = orcamento.itens
+      .map((it, idx) => (it.incluirNaProposta !== false ? idx : -1))
+      .filter((idx) => idx >= 0);
+    return inc.length > 0 ? inc : orcamento.itens.map((_, idx) => idx);
+  })();
+  const [selectedIndexes, setSelectedIndexes] = useState<number[]>(initialSelectedIndexes);
+
+  const computeTotalForIndexes = (idxs: number[]): number => {
+    if (!orcamento) return 0;
+    if (
+      orcamento.itens.length > 1 &&
+      Array.isArray(itemValores) &&
+      itemValores.length === orcamento.itens.length
+    ) {
+      const sum = idxs.reduce((acc, idx) => acc + Math.max(0, itemValores[idx] ?? 0), 0);
+      return Math.round(sum * 100) / 100;
+    }
+    return Math.max(0, valorTotalOverride ?? orcamento.valorTotalCalculado ?? 0);
+  };
+
+  const total = computeTotalForIndexes(selectedIndexes);
 
   const initialForma = orcamento?.formaPagamento || "Pix";
   const initialCond: GerarOsFormValues["condicaoPagamento"] =
@@ -121,9 +151,25 @@ export function GerarOsModal({
   const [modalidadeEntrega, setModalidadeEntrega] = useState("Retirada no Balcão");
   const [localEntrega, setLocalEntrega] = useState("");
   const [prazoLocal, setPrazoLocal] = useState(() =>
-    orcamento ? computeDefaultPrazoDateLocal(orcamento) : "",
+    orcamento ? computeDefaultPrazoDateLocal(orcamento, initialSelectedIndexes) : "",
   );
   const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(true);
+
+  const toggleItemIndex = (idx: number) => {
+    if (!orcamento) return;
+    const exists = selectedIndexes.includes(idx);
+    const next = exists
+      ? selectedIndexes.filter((i) => i !== idx)
+      : [...selectedIndexes, idx].sort((a, b) => a - b);
+    if (next.length === 0) return; // mantém pelo menos 1 item selecionado
+    setSelectedIndexes(next);
+    const nextTotal = computeTotalForIndexes(next);
+    const preset = CONDICAO_PRESETS.find((p) => p.id === condicao);
+    if (preset) {
+      setValorEntradaStr(preset.pct(nextTotal).toFixed(2).replace(".", ","));
+    }
+    setPrazoLocal(computeDefaultPrazoDateLocal(orcamento, next));
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -195,6 +241,7 @@ export function GerarOsModal({
     const valorEntrada = parseEntrada();
     const prazoIso = prazoLocal ? new Date(prazoLocal).toISOString() : "";
     onConfirm({
+      selectedItemIndexes: selectedIndexes,
       formaPagamentoPrevista: forma,
       condicaoPagamento: condicao,
       condicaoPagamentoTexto: condicaoTexto.trim() || `${forma} — ${t("Combinado")}`,
@@ -246,6 +293,58 @@ export function GerarOsModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-5 text-sm">
+          {/* Seleção de itens quando o orçamento possui 2+ itens / opções */}
+          {orcamento.itens.length > 1 && (
+            <div
+              className="rounded-xl border p-3.5"
+              style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface-muted)" }}
+            >
+              <div
+                className="mb-2 text-xs font-bold uppercase tracking-wide"
+                style={{ color: "var(--crm-text-muted)" }}
+              >
+                {t("Itens aprovados para gerar O.S.")} ({selectedIndexes.length}/{orcamento.itens.length})
+              </div>
+              <div className="space-y-1.5">
+                {orcamento.itens.map((it, idx) => {
+                  const checked = selectedIndexes.includes(idx);
+                  const valItem =
+                    Array.isArray(itemValores) && itemValores.length === orcamento.itens.length
+                      ? itemValores[idx]
+                      : null;
+                  return (
+                    <label
+                      key={it.id || idx}
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition"
+                      style={{
+                        borderColor: checked ? "var(--crm-accent)" : "var(--crm-border)",
+                        backgroundColor: checked ? "var(--crm-accent-soft)" : "var(--crm-surface)",
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleItemIndex(idx)}
+                          className="h-4 w-4 accent-[var(--crm-accent)]"
+                        />
+                        <span className="truncate font-semibold" style={{ color: "var(--crm-text)" }}>
+                          {String(idx + 1).padStart(2, "0")}. {it.tituloServico} ({it.quantidade}{" "}
+                          {it.unidadeComercial} • {it.prazoDiasUteis ?? 4}d)
+                        </span>
+                      </span>
+                      {valItem != null && (
+                        <span className="shrink-0 font-mono font-bold" style={{ color: "var(--crm-text)" }}>
+                          {formatBRL(valItem)}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 1. Situação da Arte */}
           <div
             className="rounded-xl border p-3.5"

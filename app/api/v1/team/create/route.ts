@@ -7,14 +7,18 @@ import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { INTERFACE_COMPLETA } from "@/lib/navigation/interface";
+import {
+  normalizeAuthPassword,
+  resolveDirectUserLogin,
+} from "@/lib/auth/simple-password";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 const createDirectUserSchema = z.object({
   full_name: z.string().trim().min(2, "Informe o nome do usuário.").max(120),
-  email: z.string().trim().toLowerCase().email("Informe um e-mail válido.").max(200),
-  password: z.string().min(6, "A senha deve ter pelo menos 6 caracteres.").max(128),
+  email: z.string().trim().min(2, "Informe um nome de usuário ou e-mail.").max(200),
+  password: z.string().min(4, "A senha deve ter pelo menos 4 caracteres.").max(128),
   role: z.enum(["viewer", "agent", "manager", "admin"]).default("agent"),
 });
 
@@ -49,7 +53,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
 
-  const { full_name, email, password, role } = parsed.data;
+  const { full_name, email: rawLogin, password: rawPassword, role } = parsed.data;
+  const { email, username } = resolveDirectUserLogin(rawLogin, full_name);
+  const password = normalizeAuthPassword(rawPassword);
   const admin = createAdminClient();
   const nowIso = new Date().toISOString();
 
@@ -61,7 +67,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     email,
     password,
     email_confirm: true,
-    user_metadata: { full_name },
+    user_metadata: { full_name, username },
   });
 
   if (createErr) {
@@ -70,13 +76,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       const { data: listed } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       const existing = listed?.users?.find((u) => (u.email ?? "").toLowerCase() === email);
       if (!existing) {
-        return fail("conflict", "Este e-mail já está cadastrado no sistema.", 409, { requestId });
+        return fail("conflict", "Este usuário/e-mail já está cadastrado no sistema.", 409, { requestId });
       }
       targetUserId = existing.id;
       await admin.auth.admin.updateUserById(existing.id, {
         password,
         email_confirm: true,
-        user_metadata: { ...(existing.user_metadata ?? {}), full_name },
+        user_metadata: { ...(existing.user_metadata ?? {}), full_name, username },
       });
     } else {
       return fail("internal_error", createErr.message || "Falha ao criar usuário.", 500, {
@@ -146,6 +152,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     {
       user_id: targetUserId,
       email,
+      username,
       full_name,
       role,
     },

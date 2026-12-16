@@ -6,11 +6,16 @@ import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth/safe-next";
 
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema, type LoginInput } from "@/lib/auth/schemas";
-import { audit, hashEmail } from "@/lib/audit";
+import { audit, hashEmail, isServiceRoleConfigured } from "@/lib/audit";
 import { reconhecerDispositivoConfiavel } from "@/lib/auth/dispositivo-confiavel";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
+import {
+  matchUserEmailByIdentifier,
+  normalizeAuthPassword,
+} from "@/lib/auth/simple-password";
 import {
   authRateLimited,
   contaBloqueadaPorFalhas,
@@ -51,16 +56,35 @@ export async function signInWithPassword(input: LoginInput, next?: string): Prom
   const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
+  const rawIdentifier = parsed.data.email.trim();
+  let resolvedEmail = rawIdentifier.toLowerCase();
+
+  // Suporte a login por nome de usuário (ex.: "Daniel") além de e-mail completo
+  if (!rawIdentifier.includes("@")) {
+    if (isServiceRoleConfigured()) {
+      const admin = createAdminClient();
+      const { data: listed } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      const matched = matchUserEmailByIdentifier(rawIdentifier, listed?.users ?? []);
+      if (matched) {
+        resolvedEmail = matched;
+      } else {
+        resolvedEmail = `${rawIdentifier.toLowerCase().replace(/\s+/g, ".")}@contcorte.local`;
+      }
+    } else {
+      resolvedEmail = `${rawIdentifier.toLowerCase().replace(/\s+/g, ".")}@contcorte.local`;
+    }
+  }
+
   // Antes de falar com o GoTrue: sem isto, tentar senha era de graça e
   // ilimitado (issue #64). Conta por IP e por conta — o ataque distribuído
   // contra um e-mail só não aparece na contagem por IP.
   if (
     (await authRateLimited("login", null, AUTH_LIMITS.login)) ||
-    (await contaBloqueadaPorFalhas(parsed.data.email, AUTH_LIMITS.login))
+    (await contaBloqueadaPorFalhas(resolvedEmail, AUTH_LIMITS.login))
   ) {
     await audit({
       action: "auth.login_rate_limited",
-      metadata: { email_hash: hashEmail(parsed.data.email) },
+      metadata: { email_hash: hashEmail(resolvedEmail) },
       requestId,
       ip,
       userAgent,
@@ -68,18 +92,19 @@ export async function signInWithPassword(input: LoginInput, next?: string): Prom
     return { ok: false, error: "rate_limited" };
   }
 
+  const normalizedPassword = normalizeAuthPassword(parsed.data.password);
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
+    email: resolvedEmail,
+    password: normalizedPassword,
   });
 
   if (error || !data.user) {
     // Só senha errada gasta o orçamento da conta.
-    await registrarFalhaDeLogin(parsed.data.email, AUTH_LIMITS.login);
+    await registrarFalhaDeLogin(resolvedEmail, AUTH_LIMITS.login);
     await audit({
       action: "auth.login_failed",
       metadata: {
-        email_hash: hashEmail(parsed.data.email),
+        email_hash: hashEmail(resolvedEmail),
         reason: error?.message ?? "unknown",
       },
       requestId,

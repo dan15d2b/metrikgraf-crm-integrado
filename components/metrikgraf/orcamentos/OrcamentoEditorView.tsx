@@ -12,6 +12,7 @@ import {
   Eye,
   FileCheck2,
   MessageCircle,
+  MessageSquare,
   Plus,
   RotateCcw,
   Save,
@@ -36,6 +37,7 @@ import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/Paine
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { isMachineCompatibleWithPlano } from "@/lib/metrikgraf/orcamentos/machineRules";
 import { apiClient } from "@/lib/api/client";
+import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
 import type {
   FinishRecord,
   MachineRecord,
@@ -1290,6 +1292,43 @@ export function OrcamentoEditorView({
   const pendenciasAcab = activeItemCalc?.acabamentosComPendencia ?? [];
   const empresaLabel = empresaNome?.trim() || "Gráfica";
 
+  const handleOpenConversaCliente = async () => {
+    if (draft.conversationId) {
+      focusOrOpenInboxConversation(draft.conversationId, draft.cliente.nomeRazao);
+      return;
+    }
+    let convId: string | null = null;
+    const contactId = draft.contactId ?? draft.cliente.clienteId ?? null;
+    if (contactId) {
+      const res = await apiClient
+        .get<{ data?: Array<{ id: string }>; items?: Array<{ id: string }> }>(
+          `/api/v1/conversations?contact_id=${encodeURIComponent(contactId)}&limit=1`,
+        )
+        .catch(() => null);
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+      convId = list[0]?.id ?? null;
+    }
+    if (!convId) {
+      const digits = (draft.cliente.telefoneSolicitante || "").replace(/\D+/g, "");
+      const q = digits.length >= 8 ? digits.slice(-8) : draft.cliente.nomeRazao.trim();
+      if (q.length >= 2) {
+        const res = await apiClient
+          .get<{ data?: Array<{ id: string }>; items?: Array<{ id: string }> }>(
+            `/api/v1/conversations?search=${encodeURIComponent(q)}&limit=1`,
+          )
+          .catch(() => null);
+        const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+        convId = list[0]?.id ?? null;
+      }
+    }
+    if (convId) {
+      focusOrOpenInboxConversation(convId, draft.cliente.nomeRazao);
+    } else {
+      toast.info("Nenhuma conversa aberta localizada para este cliente — abrindo o Inbox.");
+      focusOrOpenInboxConversation(null);
+    }
+  };
+
   return (
     <div
       className="flex min-h-[calc(100dvh-5rem)] flex-col rounded-xl border text-[14px] leading-[1.4] shadow-xs"
@@ -1355,6 +1394,20 @@ export function OrcamentoEditorView({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handleOpenConversaCliente()}
+            title="Abrir conversa deste cliente na aba do Inbox"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+            style={{
+              borderColor: "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface)",
+              color: "var(--crm-text)",
+            }}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            Conversa
+          </button>
           <button
             type="button"
             onClick={onOpenPdf}

@@ -19,6 +19,7 @@ export interface CriarOsDeOrcamentoOpcoes {
   idioma?: Idioma;
   naoMoverLead?: boolean;
   itemIndex?: number;
+  selectedItemIndexes?: number[];
   etapaKanbanInicial?: OsEtapaKanban;
   statusArteInicial?: OsStatusArte;
   modalidadeEntrega?: string;
@@ -330,10 +331,23 @@ export async function criarOsDeOrcamento(
   ]);
 
   const mappedOrc = mapOrcamentoRow(orcRow, configFinanceira.margem_minima_alerta_pct);
+  const normalizedSelectedIndexes =
+    Array.isArray(opcoes.selectedItemIndexes) && opcoes.selectedItemIndexes.length > 0 && rawItems.length > 0
+      ? Array.from(
+          new Set(
+            opcoes.selectedItemIndexes
+              .map((idx) => Math.trunc(idx))
+              .filter((idx) => idx >= 0 && idx < rawItems.length),
+          ),
+        ).sort((a, b) => a - b)
+      : [];
+
   const itemIdx =
-    mappedOrc.itens.length > 0
-      ? Math.min(Math.max(0, Math.trunc(opcoes.itemIndex ?? 0)), mappedOrc.itens.length - 1)
-      : 0;
+    normalizedSelectedIndexes.length > 0
+      ? normalizedSelectedIndexes[0]!
+      : mappedOrc.itens.length > 0
+        ? Math.min(Math.max(0, Math.trunc(opcoes.itemIndex ?? 0)), mappedOrc.itens.length - 1)
+        : 0;
 
   let builtFromEngine: ReturnType<typeof buildOrdemServicoFromOrcamento> | null = null;
   if (mappedOrc.itens.length > 0) {
@@ -396,10 +410,31 @@ export async function criarOsDeOrcamento(
     });
   }
 
-  const selectedRawItem = rawItems[itemIdx] ?? rawItems[0];
+  const selectedRawItemsList =
+    normalizedSelectedIndexes.length > 0
+      ? normalizedSelectedIndexes.map((idx) => rawItems[idx]).filter((x): x is Record<string, unknown> => Boolean(x))
+      : rawItems[itemIdx]
+        ? [rawItems[itemIdx]!]
+        : rawItems.slice(0, 1);
+
+  const selectedRawItem = selectedRawItemsList[0] ?? rawItems[itemIdx] ?? rawItems[0];
   const selectedRawDados = parseJsonObj(selectedRawItem?.dados_json ?? selectedRawItem);
+  const multiSelectedTitles =
+    selectedRawItemsList.length > 1
+      ? selectedRawItemsList
+          .map((it) => {
+            const d = parseJsonObj(it.dados_json ?? it);
+            return sanitizeTextoSemTerceirizacao(
+              String(it.titulo_servico ?? d.tituloServico ?? "Serviço"),
+              "Serviço",
+            );
+          })
+          .join(" + ")
+      : null;
+
   const tituloServico = sanitizeTextoSemTerceirizacao(
-    builtFromEngine?.tituloServico ||
+    multiSelectedTitles ||
+      builtFromEngine?.tituloServico ||
       String(
         selectedRawItem?.titulo_servico ??
           selectedRawDados.tituloServico ??
@@ -419,15 +454,22 @@ export async function criarOsDeOrcamento(
     "Produção Gráfica",
   );
   const quantidade =
-    builtFromEngine?.quantidade ??
-    Math.max(1, Number(selectedRawItem?.quantidade ?? selectedRawDados.quantidade ?? 1));
+    selectedRawItemsList.length > 1
+      ? selectedRawItemsList.reduce(
+          (sum, it) =>
+            sum + Math.max(1, Number(it.quantidade ?? parseJsonObj(it.dados_json ?? it).quantidade ?? 1)),
+          0,
+        )
+      : builtFromEngine?.quantidade ??
+        Math.max(1, Number(selectedRawItem?.quantidade ?? selectedRawDados.quantidade ?? 1));
   const unidadeComercial =
     builtFromEngine?.unidadeComercial ??
     String(selectedRawItem?.unidade_comercial ?? selectedRawDados.unidadeComercial ?? "Un");
 
-  const includedRawForPrazo = rawItems.filter(
-    (it) => parseJsonObj(it.dados_json ?? it).incluirNaProposta !== false,
-  );
+  const includedRawForPrazo =
+    normalizedSelectedIndexes.length > 0
+      ? selectedRawItemsList
+      : rawItems.filter((it) => parseJsonObj(it.dados_json ?? it).incluirNaProposta !== false);
   const prazoSource = includedRawForPrazo.length > 0 ? includedRawForPrazo : rawItems;
   const prazoDias =
     prazoSource.reduce((maxDias, it) => {
@@ -464,12 +506,24 @@ export async function criarOsDeOrcamento(
     opcoes.condicaoPagamentoTexto?.trim() ||
     String(orcRow.condicao_pagamento_texto ?? "PIX — 50% entrada + 50% na entrega");
   const rawOrcValorTotal = Math.max(0, Number(orcRow.valor_total ?? 0));
+  const selectedSumValor =
+    selectedRawItemsList.length > 0
+      ? selectedRawItemsList.reduce(
+          (sum, it) =>
+            sum + Math.max(0, Number(it.valor_total ?? parseJsonObj(it.dados_json ?? it).valorTotal ?? 0)),
+          0,
+        )
+      : 0;
   const valorTotal =
-    mappedOrc.itens.length === 1 && rawOrcValorTotal > 0
-      ? rawOrcValorTotal
-      : builtFromEngine && builtFromEngine.valorTotal > 0
-        ? builtFromEngine.valorTotal
-        : rawOrcValorTotal;
+    selectedRawItemsList.length > 1 && selectedSumValor > 0
+      ? Math.round(selectedSumValor * 100) / 100
+      : mappedOrc.itens.length === 1 && rawOrcValorTotal > 0
+        ? rawOrcValorTotal
+        : builtFromEngine && builtFromEngine.valorTotal > 0
+          ? builtFromEngine.valorTotal
+          : selectedSumValor > 0
+            ? Math.round(selectedSumValor * 100) / 100
+            : rawOrcValorTotal;
   const entradaPct = Math.max(0, Math.min(100, Number(payloadJson.entradaPct ?? 50)));
   const entradaValorOverrideRaw =
     payloadJson.entradaValorOverride !== undefined && payloadJson.entradaValorOverride !== null
@@ -491,7 +545,9 @@ export async function criarOsDeOrcamento(
               : 0;
 
   const snapshotProducaoJson =
-    builtFromEngine?.snapshotProducao ?? buildSnapshotProducao(rawItems, rawPlanosDb);
+    selectedRawItemsList.length > 1
+      ? buildSnapshotProducao(selectedRawItemsList, rawPlanosDb)
+      : builtFromEngine?.snapshotProducao ?? buildSnapshotProducao(selectedRawItemsList, rawPlanosDb);
   const checklistJson =
     builtFromEngine?.checklist ?? [
       { id: "chk-arte", texto: "Conferir arquivo e fechamento de arte", concluido: false },

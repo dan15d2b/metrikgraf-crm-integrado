@@ -21,15 +21,19 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Calculator,
+  CheckCheck,
   CheckCircle2,
+  Download,
   FileText,
   FileUp,
+  Pencil,
   Plus,
   Printer,
   Receipt,
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   Wallet,
 } from "lucide-react";
 import {
@@ -162,6 +166,12 @@ export function FinanceiroWorkspaceView({
 
   const [lancamentos, setLancamentos] = useState<FinanceiroLancamentoRecord[]>([]);
   const [documentos, setDocumentos] = useState<DocumentoFiscalCobrancaRecord[]>([]);
+  const [contasBancarias, setContasBancarias] = useState<
+    Array<{ id: string; codigo: string; nome: string; padrao?: boolean }>
+  >([]);
+  const [planoContasList, setPlanoContasList] = useState<
+    Array<{ id: string; codigo: string; nome: string; tipo: string }>
+  >([]);
   const [alertaVencimentoDias, setAlertaVencimentoDias] = useState(3);
   const [empresaConfig, setEmpresaConfig] = useState<FiscalEmpresaCabecalho>(
     empresaCabecalho ?? { nomeFantasia: orgName, razaoSocial: orgName },
@@ -176,6 +186,7 @@ export function FinanceiroWorkspaceView({
   }>({ open: false, seq: 0, details: null, pendingEmit: null });
 
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [form, setForm] = useState({
     tipo: "pagar" as "pagar" | "receber",
@@ -183,8 +194,11 @@ export function FinanceiroWorkspaceView({
     entidade_nome: "",
     entidade_cnpj: "",
     categoria: "Fornecedores / Boletos",
+    forma_pagamento: "Pix",
     valor_bruto: 0,
     data_vencimento: new Date().toISOString().slice(0, 10),
+    conta_id: "",
+    plano_conta_id: "",
     linha_digitavel: "",
     codigo_barras: "",
     banco_nome: "",
@@ -199,10 +213,18 @@ export function FinanceiroWorkspaceView({
   const hydrate = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ data: finData }, cfgRes] = await Promise.all([
+      const [{ data: finData }, cfgRes, estRes] = await Promise.all([
         apiClient.get<{ data: FinanceiroApiPayload }>("/api/v1/mg/financeiro"),
         apiClient
           .get<{ data: { empresa?: FiscalEmpresaCabecalho } }>("/api/v1/mg/configuracoes")
+          .catch(() => null),
+        apiClient
+          .get<{
+            data: {
+              contas?: Array<{ id: string; codigo: string; nome: string; padrao?: boolean }>;
+              planoContas?: Array<{ id: string; codigo: string; nome: string; tipo: string }>;
+            };
+          }>("/api/v1/mg/financeiro/estrutura")
           .catch(() => null),
       ]);
       setLancamentos(Array.isArray(finData.lancamentos) ? finData.lancamentos : []);
@@ -211,6 +233,8 @@ export function FinanceiroWorkspaceView({
       if (cfgRes?.data?.empresa) {
         setEmpresaConfig(cfgRes.data.empresa);
       }
+      if (estRes?.data?.contas) setContasBancarias(estRes.data.contas);
+      if (estRes?.data?.planoContas) setPlanoContasList(estRes.data.planoContas);
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao carregar Financeiro Único.")));
     } finally {
@@ -269,14 +293,85 @@ export function FinanceiroWorkspaceView({
     }
   };
 
+  const resetForm = (tipoDefault: "pagar" | "receber" = "pagar") => {
+    const contaPadrao = contasBancarias.find((c) => c.padrao)?.id ?? "";
+    setEditingId(null);
+    setPdfNotice(null);
+    setForm({
+      tipo: tipoDefault,
+      descricao: "",
+      entidade_nome: "",
+      entidade_cnpj: "",
+      categoria: tipoDefault === "receber" ? "Vendas / Recebimentos" : "Fornecedores / Boletos",
+      forma_pagamento: "Pix",
+      valor_bruto: 0,
+      data_vencimento: new Date().toISOString().slice(0, 10),
+      conta_id: contaPadrao,
+      plano_conta_id: "",
+      linha_digitavel: "",
+      codigo_barras: "",
+      banco_nome: "",
+      pdf_nome_arquivo: "",
+    });
+  };
+
+  const handleOpenEdit = (item: FinanceiroLancamentoRecord) => {
+    setEditingId(item.id);
+    setPdfNotice(null);
+    setForm({
+      tipo: item.tipo,
+      descricao: item.descricao,
+      entidade_nome: item.entidade_nome ?? "",
+      entidade_cnpj: item.entidade_cnpj ?? "",
+      categoria: item.categoria || "Operacional",
+      forma_pagamento: item.forma_pagamento || "Pix",
+      valor_bruto: item.valor_bruto,
+      data_vencimento: item.data_vencimento.slice(0, 10),
+      conta_id: item.conta_id ?? "",
+      plano_conta_id: item.plano_conta_id ?? "",
+      linha_digitavel: item.linha_digitavel ?? "",
+      codigo_barras: item.codigo_barras ?? "",
+      banco_nome: item.banco_nome ?? "",
+      pdf_nome_arquivo: item.pdf_nome_arquivo ?? "",
+    });
+    setShowForm(true);
+  };
+
   const handleSaveLancamento = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.descricao.trim() || form.valor_bruto <= 0) {
       toast.error(t("Informe descrição e valor maior que zero."));
       return;
     }
+    const planoSel = planoContasList.find((p) => p.id === form.plano_conta_id);
     setSaving(true);
     try {
+      if (editingId) {
+        const { data: updated } = await apiClient.post<{
+          data: FinanceiroLancamentoRecord;
+        }>("/api/v1/mg/financeiro", {
+          action: "update_lancamento",
+          id: editingId,
+          data: {
+            tipo: form.tipo,
+            entidade_nome: form.entidade_nome.trim() || null,
+            entidade_cnpj: form.entidade_cnpj.trim() || null,
+            descricao: form.descricao.trim(),
+            categoria: planoSel ? `${planoSel.codigo} ${planoSel.nome}` : form.categoria.trim() || "Operacional",
+            forma_pagamento: form.forma_pagamento || (form.linha_digitavel ? "Boleto" : "Pix"),
+            valor_bruto: form.valor_bruto,
+            data_vencimento: form.data_vencimento,
+            conta_id: form.conta_id || null,
+            plano_conta_id: form.plano_conta_id || null,
+          },
+        });
+        setLancamentos((prev) => prev.map((l) => (l.id === editingId ? updated : l)));
+        setShowForm(false);
+        resetForm(form.tipo);
+        toast.success(t("Lançamento financeiro atualizado."));
+        return;
+      }
+
       const { data: created } = await apiClient.post<{
         data: FinanceiroLancamentoRecord;
       }>("/api/v1/mg/financeiro", {
@@ -287,13 +382,15 @@ export function FinanceiroWorkspaceView({
           entidade_nome: form.entidade_nome.trim() || null,
           entidade_cnpj: form.entidade_cnpj.trim() || null,
           descricao: form.descricao.trim(),
-          categoria: form.categoria.trim() || "Operacional",
-          forma_pagamento: form.linha_digitavel ? "Boleto" : "Pix",
+          categoria: planoSel ? `${planoSel.codigo} ${planoSel.nome}` : form.categoria.trim() || "Operacional",
+          forma_pagamento: form.forma_pagamento || (form.linha_digitavel ? "Boleto" : "Pix"),
           valor_bruto: form.valor_bruto,
           taxa_pct: 0,
           data_emissao: new Date().toISOString().slice(0, 10),
           data_vencimento: form.data_vencimento,
           status: "pendente",
+          conta_id: form.conta_id || null,
+          plano_conta_id: form.plano_conta_id || null,
           linha_digitavel: form.linha_digitavel.trim() || null,
           codigo_barras: form.codigo_barras.trim() || null,
           banco_nome: form.banco_nome.trim() || null,
@@ -302,26 +399,109 @@ export function FinanceiroWorkspaceView({
       });
       setLancamentos((prev) => [created, ...prev]);
       setShowForm(false);
-      setPdfNotice(null);
-      setForm({
-        tipo: "pagar",
-        descricao: "",
-        entidade_nome: "",
-        entidade_cnpj: "",
-        categoria: "Fornecedores / Boletos",
-        valor_bruto: 0,
-        data_vencimento: new Date().toISOString().slice(0, 10),
-        linha_digitavel: "",
-        codigo_barras: "",
-        banco_nome: "",
-        pdf_nome_arquivo: "",
-      });
+      resetForm(form.tipo);
       toast.success(t("Lançamento financeiro salvo."));
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao gravar lançamento financeiro.")));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDeleteLancamento = async (item: FinanceiroLancamentoRecord) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Excluir o lançamento "${item.descricao}" (${formatBRL(item.valor_bruto)})?`)
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiClient.post("/api/v1/mg/financeiro", {
+        action: "delete_lancamento",
+        data: { id: item.id },
+      });
+      setLancamentos((prev) => prev.filter((l) => l.id !== item.id));
+      toast.success(t("Lançamento excluído."));
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao excluir lançamento financeiro.")));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleConciliar = async (item: FinanceiroLancamentoRecord) => {
+    const nextConciliado = !item.conciliado;
+    setSaving(true);
+    try {
+      await apiClient.post("/api/v1/mg/financeiro/estrutura", {
+        action: "conciliar_lancamento",
+        lancamento_id: item.id,
+        conciliado: nextConciliado,
+        conta_id: item.conta_id ?? contasBancarias.find((c) => c.padrao)?.id ?? null,
+      });
+      setLancamentos((prev) =>
+        prev.map((l) =>
+          l.id === item.id
+            ? {
+                ...l,
+                conciliado: nextConciliado,
+                conciliado_em: nextConciliado ? new Date().toISOString() : null,
+              }
+            : l,
+        ),
+      );
+      toast.success(nextConciliado ? t("Lançamento conciliado!") : t("Conciliação removida."));
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao conciliar lançamento.")));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const contasMap = new Map(contasBancarias.map((c) => [c.id, c.nome]));
+    const rows = [
+      [
+        "Vencimento",
+        "Tipo",
+        "Status",
+        "Conciliado",
+        "Descrição",
+        "Cliente / Fornecedor",
+        "Categoria / Plano",
+        "Forma Pagamento",
+        "Conta Bancária",
+        "Valor Bruto",
+        "Valor Líquido",
+        "Pago Em",
+      ].join(";"),
+      ...lancamentos.map((l) =>
+        [
+          l.data_vencimento.slice(0, 10),
+          l.tipo === "receber" ? "Receber" : "Pagar",
+          l.status,
+          l.conciliado ? "Sim" : "Não",
+          `"${(l.descricao || "").replace(/"/g, '""')}"`,
+          `"${(l.entidade_nome || "").replace(/"/g, '""')}"`,
+          `"${(l.categoria || "").replace(/"/g, '""')}"`,
+          `"${(l.forma_pagamento || "").replace(/"/g, '""')}"`,
+          `"${(l.conta_id ? contasMap.get(l.conta_id) ?? "" : "").replace(/"/g, '""')}"`,
+          l.valor_bruto.toFixed(2).replace(".", ","),
+          l.valor_liquido.toFixed(2).replace(".", ","),
+          l.pago_em ? l.pago_em.slice(0, 10) : "",
+        ].join(";"),
+      ),
+    ].join("\r\n");
+
+    const blob = new Blob(["\uFEFF" + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `financeiro-contcorte-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(t("Planilha CSV exportada para contabilidade!"));
   };
 
   const handleToggleBaixa = async (item: FinanceiroLancamentoRecord, nextAction: "mark_paid" | "mark_pending") => {
@@ -633,13 +813,26 @@ export function FinanceiroWorkspaceView({
 
             <button
               type="button"
+              onClick={handleExportCsv}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] sm:text-sm"
+              style={{
+                backgroundColor: "var(--crm-surface)",
+                borderColor: "var(--crm-border-strong)",
+              }}
+            >
+              <Download className="h-4 w-4" /> {t("Exportar CSV")}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
-                if (tab === "receber") {
-                  setForm((f) => ({ ...f, tipo: "receber" }));
+                if (showForm) {
+                  setShowForm(false);
+                  setEditingId(null);
                 } else {
-                  setForm((f) => ({ ...f, tipo: "pagar" }));
+                  resetForm(tab === "receber" ? "receber" : "pagar");
+                  setShowForm(true);
                 }
-                setShowForm((v) => !v);
               }}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition hover:brightness-95 sm:text-sm"
               style={{
@@ -781,7 +974,9 @@ export function FinanceiroWorkspaceView({
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-bold tracking-tight">{t("Lançamento Financeiro / Boleto PDF")}</h3>
+            <h3 className="text-base font-bold tracking-tight">
+              {editingId ? t("Editar Lançamento Financeiro") : t("Lançamento Financeiro / Boleto PDF")}
+            </h3>
             {pdfNotice && (
               <span
                 className="rounded-md px-2.5 py-1 text-[11px] font-semibold"
@@ -852,6 +1047,60 @@ export function FinanceiroWorkspaceView({
             </label>
           </div>
 
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+            <label className="text-xs font-semibold">
+              {t("Conta Bancária / Caixa")}
+              <select
+                value={form.conta_id}
+                onChange={(e) => setForm({ ...form, conta_id: e.target.value })}
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
+                style={{ borderColor: "var(--crm-border-strong)" }}
+              >
+                <option value="">{t("— Sem conta vinculada —")}</option>
+                {contasBancarias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.codigo ? `${c.codigo} — ` : ""}
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-semibold">
+              {t("Plano de Contas / Categoria")}
+              <select
+                value={form.plano_conta_id}
+                onChange={(e) => setForm({ ...form, plano_conta_id: e.target.value })}
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
+                style={{ borderColor: "var(--crm-border-strong)" }}
+              >
+                <option value="">{t("— Categoria padrão —")}</option>
+                {planoContasList.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.codigo} — {p.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-semibold">
+              {t("Forma de Pagamento")}
+              <select
+                value={form.forma_pagamento}
+                onChange={(e) => setForm({ ...form, forma_pagamento: e.target.value })}
+                className="mt-1.5 h-10 w-full rounded-xl border px-3 text-[13px]"
+                style={{ borderColor: "var(--crm-border-strong)" }}
+              >
+                <option value="Pix">Pix</option>
+                <option value="Boleto">Boleto</option>
+                <option value="Transferência">Transferência / TED</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                <option value="Débito">Débito</option>
+                <option value="Dinheiro">Dinheiro</option>
+              </select>
+            </label>
+          </div>
+
           {form.linha_digitavel && (
             <div
               className="rounded-xl border px-3.5 py-2 font-mono text-xs"
@@ -868,7 +1117,10 @@ export function FinanceiroWorkspaceView({
           <div className="flex flex-wrap justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                setShowForm(false);
+                setEditingId(null);
+              }}
               className="h-9 rounded-xl border px-3.5 text-xs font-semibold sm:text-sm"
               style={{ borderColor: "var(--crm-border-strong)" }}
             >
@@ -883,7 +1135,7 @@ export function FinanceiroWorkspaceView({
                 color: "var(--crm-accent-fg)",
               }}
             >
-              {t("Gravar Título")}
+              {editingId ? t("Salvar Alterações") : t("Gravar Título")}
             </button>
           </div>
         </form>
@@ -1169,9 +1421,28 @@ export function FinanceiroWorkspaceView({
                           <div className="font-semibold">
                             {l.descricao} {l.os_codigo ? `• ${l.os_codigo}` : ""}
                           </div>
-                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
-                            {l.entidade_nome ?? l.categoria}
-                            {l.pdf_nome_arquivo ? ` • PDF: ${l.pdf_nome_arquivo}` : ""}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                            <span>
+                              {l.entidade_nome ?? l.categoria}
+                              {l.forma_pagamento ? ` • ${l.forma_pagamento}` : ""}
+                              {l.pdf_nome_arquivo ? ` • PDF: ${l.pdf_nome_arquivo}` : ""}
+                            </span>
+                            {l.conta_id && contasBancarias.find((c) => c.id === l.conta_id) && (
+                              <span className="rounded bg-[var(--crm-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold">
+                                {contasBancarias.find((c) => c.id === l.conta_id)?.nome}
+                              </span>
+                            )}
+                            {l.conciliado && (
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                                style={{
+                                  backgroundColor: "var(--crm-accent-soft)",
+                                  color: "var(--crm-accent)",
+                                }}
+                              >
+                                ✓ Conciliado
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-sm font-bold">
@@ -1241,6 +1512,42 @@ export function FinanceiroWorkspaceView({
                                 </button>
                               </>
                             )}
+
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleToggleConciliar(l)}
+                              title={l.conciliado ? t("Remover conciliação") : t("Conciliar com extrato")}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition hover:border-[var(--crm-accent)] disabled:opacity-50"
+                              style={{
+                                borderColor: l.conciliado
+                                  ? "var(--crm-accent)"
+                                  : "var(--crm-border-strong)",
+                                color: l.conciliado ? "var(--crm-accent)" : undefined,
+                              }}
+                            >
+                              <CheckCheck className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleOpenEdit(l)}
+                              title={t("Editar lançamento")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-[var(--crm-accent)] disabled:opacity-50"
+                              style={{ borderColor: "var(--crm-border-strong)" }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleDeleteLancamento(l)}
+                              title={t("Excluir lançamento")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-red-500 hover:text-red-500 disabled:opacity-50"
+                              style={{ borderColor: "var(--crm-border-strong)" }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>

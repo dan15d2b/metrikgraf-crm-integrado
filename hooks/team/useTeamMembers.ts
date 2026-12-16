@@ -12,6 +12,7 @@ export interface TeamMember {
   revoked_at: string | null;
   created_at: string;
   email: string | null;
+  username?: string | null;
   full_name: string | null;
   last_sign_in_at: string | null;
 }

@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  email: z.string().email("Email inválido"),
-  password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres"),
+  email: z.string().trim().min(2, "Informe seu usuário ou e-mail"),
+  password: z.string().min(4, "Senha deve ter pelo menos 4 caracteres"),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

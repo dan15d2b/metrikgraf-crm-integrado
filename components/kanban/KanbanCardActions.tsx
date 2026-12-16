@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useT } from "@/hooks/i18n/useT";
+import { openWorkspaceTab } from "@/lib/ui/workspace-tabs";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -138,7 +139,21 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
             <PencilSimple size={14} className="mr-2" /> {t("Editar")}
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href={novoOrcamentoHref}>
+            <Link
+              href={novoOrcamentoHref}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (typeof window !== "undefined" && window.innerWidth < 768) return;
+                e.preventDefault();
+                openWorkspaceTab({
+                  href: novoOrcamentoHref,
+                  kind: "orcamentos",
+                  key: `orcamento-novo-${lead.id}`,
+                  title: lead.title ? `Orç. • ${lead.title.slice(0, 18)}` : "Novo Orçamento",
+                  allowMultiple: true,
+                });
+              }}
+            >
               <Calculator size={14} className="mr-2" /> {t("Novo orçamento")}
             </Link>
           </DropdownMenuItem>

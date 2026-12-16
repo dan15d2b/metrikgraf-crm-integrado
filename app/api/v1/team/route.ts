@@ -30,6 +30,7 @@ interface MembershipRow {
 
 interface MemberDto extends MembershipRow {
   email: string | null;
+  username: string | null;
   full_name: string | null;
   last_sign_in_at: string | null;
 }
@@ -64,6 +65,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
     const degraded: MemberDto[] = members.map((m) => ({
       ...m,
       email: null,
+      username: null,
       full_name: null,
       last_sign_in_at: null,
     }));
@@ -78,6 +80,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
       return {
         ...m,
         email: u?.email ?? null,
+        username: (u?.user_metadata?.username as string | undefined) ?? null,
         full_name: (u?.user_metadata?.full_name as string | undefined) ?? null,
         last_sign_in_at: u?.last_sign_in_at ?? null,
       };

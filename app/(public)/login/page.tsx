@@ -15,9 +15,9 @@ export const generateMetadata = () => tituloDaTelaPublica((t) => t("Entrar"));
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; error?: string; trocar?: string }>;
 }) {
-  const { next, reset, error } = await searchParams;
+  const { next, reset, error, trocar } = await searchParams;
   const invite = typeof next === "string" ? next.match(/^\/team\/accept-invite\/([^/?#]+)$/)?.[1] : undefined;
   const convite = invite ? verifyInviteToken(invite) : null;
   // Fora da árvore de `app/app/layout.tsx` — sem `IdiomaProvider` do lado do
@@ -144,7 +144,7 @@ export default async function LoginPage({
           )}
         </div>
       )}
-      <LoginForm next={next} email={convite?.email} />
+      <LoginForm next={next} email={convite?.email} trocar={trocar === "1"} />
       <EntrarComGoogle next={next} />
       <div className="space-y-2 text-center text-sm">
         <p>

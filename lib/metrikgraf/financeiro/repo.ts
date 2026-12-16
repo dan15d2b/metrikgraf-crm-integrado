@@ -82,6 +82,10 @@ export function mapFinanceiroLancamentoRow(
     pdf_nome_arquivo: r.pdf_nome_arquivo ? String(r.pdf_nome_arquivo) : null,
     pdf_base64: r.pdf_base64 ? String(r.pdf_base64) : null,
     observacoes: r.observacoes ? String(r.observacoes) : null,
+    conta_id: r.conta_id ? String(r.conta_id) : null,
+    plano_conta_id: r.plano_conta_id ? String(r.plano_conta_id) : null,
+    conciliado: Boolean(r.conciliado),
+    conciliado_em: r.conciliado_em ? new Date(String(r.conciliado_em)).toISOString() : null,
     criado_em: createdRaw ? new Date(String(createdRaw)).toISOString() : new Date().toISOString(),
   };
 }
@@ -146,7 +150,7 @@ export function mapDocumentoFiscalRow(
 }
 
 const FINANCEIRO_LIST_COLUMNS =
-  "id, organization_id, tipo, origem, os_id, os_pagamento_id, compra_id, rkw_despesa_id, competencia_mes, fornecedor_id, contact_id, company_id, entidade_nome, entidade_cnpj, descricao, categoria, forma_pagamento, valor_bruto, taxa_pct, valor_liquido, data_emissao, data_vencimento, pago_em, status, linha_digitavel, codigo_barras, banco_nome, pdf_nome_arquivo, observacoes, created_at, updated_at";
+  "id, organization_id, tipo, origem, os_id, os_pagamento_id, compra_id, rkw_despesa_id, competencia_mes, fornecedor_id, contact_id, company_id, entidade_nome, entidade_cnpj, descricao, categoria, forma_pagamento, valor_bruto, taxa_pct, valor_liquido, data_emissao, data_vencimento, pago_em, status, linha_digitavel, codigo_barras, banco_nome, pdf_nome_arquivo, observacoes, conta_id, plano_conta_id, conciliado, conciliado_em, created_at, updated_at";
 
 export async function listarFinanceiroOrg(
   supabase: SupabaseClient,
@@ -287,6 +291,8 @@ const CreateLancamentoSchema = z.object({
   pdf_nome_arquivo: z.string().trim().max(240).nullable().optional().default(null),
   pdf_base64: z.string().nullable().optional().default(null),
   observacoes: z.string().trim().max(600).nullable().optional().default(null),
+  conta_id: z.string().uuid().nullable().optional().default(null),
+  plano_conta_id: z.string().uuid().nullable().optional().default(null),
 });
 
 export async function criarLancamentoFinanceiroOrg(
@@ -348,6 +354,8 @@ export async function criarLancamentoFinanceiroOrg(
       pdf_nome_arquivo: d.pdf_nome_arquivo ?? null,
       pdf_base64: d.pdf_base64 ?? null,
       observacoes: d.observacoes ?? null,
+      conta_id: d.conta_id ?? null,
+      plano_conta_id: d.plano_conta_id ?? null,
     })
     .select("*")
     .single();
@@ -371,6 +379,133 @@ export async function criarLancamentoFinanceiroOrg(
   });
 
   return record;
+}
+
+const UpdateLancamentoSchema = z.object({
+  tipo: z.enum(["receber", "pagar"]).optional(),
+  entidade_nome: z.string().trim().max(200).nullable().optional(),
+  entidade_cnpj: z.string().trim().max(30).nullable().optional(),
+  descricao: z.string().trim().min(2, "Descrição do título é obrigatória.").max(300).optional(),
+  categoria: z.string().trim().max(120).optional(),
+  forma_pagamento: z.string().trim().max(60).optional(),
+  valor_bruto: z.number().finite().positive("Valor bruto deve ser maior que zero.").optional(),
+  taxa_pct: z.number().finite().min(0).max(50).optional(),
+  data_vencimento: z.string().trim().optional(),
+  observacoes: z.string().trim().max(600).nullable().optional(),
+  conta_id: z.string().uuid().nullable().optional(),
+  plano_conta_id: z.string().uuid().nullable().optional(),
+});
+
+export async function atualizarLancamentoFinanceiroOrg(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  lancamentoId: string,
+  rawInput: unknown,
+  opts?: { requestId?: string },
+): Promise<FinanceiroLancamentoRecord> {
+  if (!isUuid(lancamentoId)) {
+    throw new RepoError("validation_failed", "ID de lançamento financeiro inválido.", 422);
+  }
+  const parsed = UpdateLancamentoSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new RepoError(
+      "validation_failed",
+      parsed.error.issues[0]?.message ?? "Dados inválidos para atualizar lançamento.",
+      422,
+    );
+  }
+  const d = parsed.data;
+  const patch: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (d.tipo !== undefined) patch.tipo = d.tipo;
+  if (d.entidade_nome !== undefined) patch.entidade_nome = d.entidade_nome;
+  if (d.entidade_cnpj !== undefined) patch.entidade_cnpj = d.entidade_cnpj;
+  if (d.descricao !== undefined) patch.descricao = d.descricao;
+  if (d.categoria !== undefined) patch.categoria = d.categoria;
+  if (d.forma_pagamento !== undefined) patch.forma_pagamento = d.forma_pagamento;
+  if (d.data_vencimento !== undefined && d.data_vencimento.length >= 10) {
+    patch.data_vencimento = d.data_vencimento.slice(0, 10);
+  }
+  if (d.observacoes !== undefined) patch.observacoes = d.observacoes;
+  if (d.conta_id !== undefined) patch.conta_id = d.conta_id;
+  if (d.plano_conta_id !== undefined) patch.plano_conta_id = d.plano_conta_id;
+  if (d.valor_bruto !== undefined) {
+    const bruto = round2(d.valor_bruto);
+    const taxa = d.taxa_pct ?? 0;
+    patch.valor_bruto = bruto;
+    patch.taxa_pct = taxa;
+    patch.valor_liquido = round2(bruto * (1 - taxa / 100));
+  }
+
+  const { data: updated, error } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .update(patch)
+    .eq("organization_id", orgId)
+    .eq("id", lancamentoId)
+    .select("*")
+    .maybeSingle();
+
+  if (error) throwPgError(error, "atualizar lançamento financeiro");
+  if (!updated) throw new RepoError("not_found", "Lançamento financeiro não encontrado.", 404);
+
+  const record = mapFinanceiroLancamentoRow(updated as Record<string, unknown>);
+  await audit({
+    action: "mg.financeiro_lancamento_updated",
+    actorUserId: userId,
+    organizationId: orgId,
+    resourceType: "mg_financeiro_lancamentos",
+    resourceId: record.id,
+    requestId: opts?.requestId ?? randomUUID(),
+    metadata: { valor_bruto: record.valor_bruto, tipo: record.tipo },
+  });
+  return record;
+}
+
+export async function excluirLancamentoFinanceiroOrg(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  lancamentoId: string,
+  opts?: { requestId?: string },
+): Promise<{ deleted: true; id: string }> {
+  if (!isUuid(lancamentoId)) {
+    throw new RepoError("validation_failed", "ID de lançamento financeiro inválido.", 422);
+  }
+
+  const { data: existing, error: selErr } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .select("id, descricao, valor_bruto")
+    .eq("organization_id", orgId)
+    .eq("id", lancamentoId)
+    .maybeSingle();
+
+  if (selErr) throwPgError(selErr, "consultar lançamento para exclusão");
+  if (!existing) throw new RepoError("not_found", "Lançamento financeiro não encontrado.", 404);
+
+  const { error: delErr } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .delete()
+    .eq("organization_id", orgId)
+    .eq("id", lancamentoId);
+
+  if (delErr) throwPgError(delErr, "excluir lançamento financeiro");
+
+  await audit({
+    action: "mg.financeiro_lancamento_deleted",
+    actorUserId: userId,
+    organizationId: orgId,
+    resourceType: "mg_financeiro_lancamentos",
+    resourceId: lancamentoId,
+    requestId: opts?.requestId ?? randomUUID(),
+    metadata: {
+      descricao: (existing as { descricao?: string }).descricao ?? "",
+      valor_bruto: Number((existing as { valor_bruto?: number }).valor_bruto ?? 0),
+    },
+  });
+
+  return { deleted: true, id: lancamentoId };
 }
 
 export async function darBaixaLancamentoOrg(

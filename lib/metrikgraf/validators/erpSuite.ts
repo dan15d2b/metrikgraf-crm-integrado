@@ -142,6 +142,10 @@ export interface FinanceiroLancamentoRecord {
   pdf_nome_arquivo?: string | null;
   pdf_base64?: string | null;
   observacoes?: string | null;
+  conta_id?: string | null;
+  plano_conta_id?: string | null;
+  conciliado?: boolean;
+  conciliado_em?: string | null;
   criado_em: string;
 }
 

@@ -910,6 +910,7 @@ export function createBlankOrcamento(params: {
   nextNumeroSeq: number;
   cliente?: ClienteRecord | null;
   produto?: ProdutoTemplateRecord | null;
+  vendedorNome?: string | null;
   catalog: {
     machines: MachineRecord[];
     substrates: SubstrateRecord[];
@@ -949,7 +950,7 @@ export function createBlankOrcamento(params: {
     codigoExibicao: formatCodigoOrcamento(numSeq, 1),
     status: "rascunho",
     validadeDias: 30,
-    vendedorNome: "Atendimento Comercial",
+    vendedorNome: params.vendedorNome?.trim() || "Atendimento Comercial",
     cliente,
     formaPagamento: "Pix",
     condicaoPagamento: "a_vista",

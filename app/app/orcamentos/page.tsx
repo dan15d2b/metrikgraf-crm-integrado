@@ -54,11 +54,15 @@ export default async function OrcamentosPage({
 
       <OrcamentosWorkspaceView
         podeVerCustos={podeVerCustos}
+        usuarioNome={user.full_name?.trim() || user.email}
         initialParams={{
           leadId: pickStr("leadId") ?? pickStr("lead_id"),
           contactId: pickStr("contactId") ?? pickStr("contact_id"),
           conversationId: pickStr("conversationId") ?? pickStr("conversation_id"),
           orcamentoId: pickStr("orcamentoId") ?? pickStr("id"),
+          clienteNome: pickStr("clienteNome"),
+          clienteEmail: pickStr("clienteEmail"),
+          assunto: pickStr("assunto"),
         }}
       />
     </div>

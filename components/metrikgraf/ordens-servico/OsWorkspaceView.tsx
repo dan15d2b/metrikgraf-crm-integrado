@@ -47,7 +47,10 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { formatBRL } from "@/lib/metrikgraf/format";
-import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
+import {
+  focusOrOpenInboxConversation,
+  openWorkspaceTab,
+} from "@/lib/ui/workspace-tabs";
 import {
   computeOsFinanceiro,
   MODALIDADES_ENTREGA_OPTIONS,
@@ -190,6 +193,8 @@ export function OsWorkspaceView({
   const [viewMode, setViewMode] = useState<ViewMode>("lista");
   const [searchQ, setSearchQ] = useState("");
   const [finFilter, setFinFilter] = useState<FinFilter>("em_aberto");
+  const [machineFilter, setMachineFilter] = useState<string>("");
+  const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("caixa");
   const [draggedOsId, setDraggedOsId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<OsEtapaKanban | null>(null);
@@ -325,12 +330,46 @@ export function OsWorkspaceView({
     }
   };
 
+  const availableMachines = useMemo(() => {
+    const names = new Set<string>();
+    for (const os of ordens) {
+      if (!os.ativo) continue;
+      for (const pl of os.snapshotProducao.planos ?? []) {
+        if (pl.maquinaNome?.trim()) names.add(pl.maquinaNome.trim());
+      }
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [ordens]);
+
+  const urgentCount = useMemo(() => {
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    return ordens.filter((os) => {
+      if (!os.ativo || os.etapaKanban === "entregue") return false;
+      const dt = new Date(os.prazoEntrega);
+      return !Number.isNaN(dt.getTime()) && dt.getTime() <= endOfToday.getTime();
+    }).length;
+  }, [ordens]);
+
   const filteredOrdens = useMemo(() => {
     const q = searchQ.trim().toLowerCase();
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
     return ordens.filter((os) => {
       if (!os.ativo) return false;
       if (finFilter === "em_aberto" && os.etapaKanban === "entregue") return false;
       if (finFilter === "concluidas" && os.etapaKanban !== "entregue") return false;
+      if (onlyUrgent) {
+        if (os.etapaKanban === "entregue") return false;
+        const dt = new Date(os.prazoEntrega);
+        if (Number.isNaN(dt.getTime()) || dt.getTime() > endOfToday.getTime()) return false;
+      }
+      if (machineFilter) {
+        const hasMachine = (os.snapshotProducao.planos ?? []).some(
+          (pl) => pl.maquinaNome?.trim() === machineFilter,
+        );
+        if (!hasMachine) return false;
+      }
       const fin = computeOsFinanceiro(os);
       if (finFilter === "sem_sinal" && fin.situacao !== "sem_sinal") return false;
       if (finFilter === "parcial" && fin.situacao !== "parcial" && fin.situacao !== "sinal_pago") {
@@ -342,7 +381,7 @@ export function OsWorkspaceView({
         .toLowerCase()
         .includes(q);
     });
-  }, [ordens, searchQ, finFilter]);
+  }, [ordens, searchQ, finFilter, machineFilter, onlyUrgent]);
 
   const activeOs = useMemo(
     () =>
@@ -543,6 +582,50 @@ export function OsWorkspaceView({
             style={{ color: "var(--crm-text)" }}
           />
         </div>
+
+        {availableMachines.length > 0 && (
+          <select
+            value={machineFilter}
+            onChange={(e) => setMachineFilter(e.target.value)}
+            aria-label={t("Filtrar por máquina ou impressora")}
+            className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+            style={{
+              borderColor: machineFilter ? "var(--crm-accent)" : "var(--crm-border-strong)",
+              backgroundColor: "var(--crm-surface-muted)",
+              color: "var(--crm-text)",
+            }}
+          >
+            <option value="">{t("Todas as máquinas")}</option>
+            {availableMachines.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setOnlyUrgent((v) => !v)}
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition"
+          style={{
+            borderColor: onlyUrgent || urgentCount > 0 ? "var(--crm-coral-fg)" : "var(--crm-border-strong)",
+            backgroundColor: onlyUrgent
+              ? "var(--crm-coral-fg)"
+              : urgentCount > 0
+                ? "var(--crm-coral-soft)"
+                : "var(--crm-surface-muted)",
+            color: onlyUrgent
+              ? "#ffffff"
+              : urgentCount > 0
+                ? "var(--crm-coral-fg)"
+                : "var(--crm-text-muted)",
+          }}
+          title={t("Filtrar apenas O.S. atrasadas ou com entrega para hoje")}
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          {t("Atrasadas / Hoje")} ({urgentCount})
+        </button>
 
         <PillNav<FinFilter>
           size="sm"
@@ -909,6 +992,32 @@ export function OsWorkspaceView({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {activeOs.orcamentoId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openWorkspaceTab({
+                          href: `/app/orcamentos?orcamentoId=${encodeURIComponent(activeOs.orcamentoId!)}`,
+                          kind: "orcamentos",
+                          key: `orcamento-${activeOs.orcamentoId}`,
+                          title: activeOs.orcamentoCodigo
+                            ? `Orç. #${activeOs.orcamentoCodigo}`
+                            : "Orçamento",
+                          allowMultiple: true,
+                        })
+                      }
+                      title={t("Abrir orçamento de origem em uma aba")}
+                      aria-label={t("Abrir orçamento de origem em uma aba")}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85"
+                      style={{
+                        borderColor: "var(--crm-border-strong)",
+                        color: "var(--crm-text)",
+                      }}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>{t("Orçamento")}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={openingConversa}
