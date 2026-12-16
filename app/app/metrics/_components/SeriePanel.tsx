@@ -128,7 +128,7 @@ export function SeriePanel() {
                   data={baldes}
                   margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" strokeOpacity={0.75} />
                   <XAxis
                     dataKey="balde"
                     tickFormatter={(v: string) => rotuloDoBalde(v, tagDoIdioma)}

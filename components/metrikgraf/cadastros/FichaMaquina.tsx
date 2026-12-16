@@ -17,6 +17,14 @@ import {
 } from "@/lib/metrikgraf/catalog/categories";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import { getMachineDensityModes } from "@/lib/metrikgraf/orcamentos/calculator";
+import {
+  resolveMachineBannerConfig,
+  resolveMachineColorCapability,
+  resolveMachineDuplexConfig,
+  resolveMachineWeightBounds,
+  type CapacidadeCorMaquina,
+  type DuplexModoMaquina,
+} from "@/lib/metrikgraf/orcamentos/machineRules";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
 import {
   CheckboxField,
@@ -93,6 +101,60 @@ export function FichaMaquina({
     onChange({
       ...machine,
       parametros_especificos_json: { ...params, [key]: val },
+    });
+  };
+
+  const setParamsBatch = (patch: Record<string, unknown>) => {
+    onChange({
+      ...machine,
+      parametros_especificos_json: { ...params, ...patch },
+    });
+  };
+
+  const corCap = resolveMachineColorCapability(machine);
+  const duplexCfg = resolveMachineDuplexConfig(machine);
+  const bannerCfg = resolveMachineBannerConfig(machine);
+  const weightBounds = resolveMachineWeightBounds(machine);
+  const isPrintingMachine = (machine.grupo_maquina ?? inferMachineGroup(machine.categoria)) === "impressao";
+
+  const handleCapacidadeCorChange = (nextCap: CapacidadeCorMaquina) => {
+    const nextCores =
+      nextCap === "somente_pb"
+        ? ["1x0", "1x1"]
+        : nextCap === "cmyk"
+          ? ["1x0", "1x1", "4x0", "4x4"]
+          : ["1x0", "1x1", "4x0", "4x4", "5x0", "6x6"];
+    onChange({
+      ...machine,
+      cores_suportadas_json: nextCores,
+      custo_insumo_json: {
+        ...insumo,
+        somente_pb: nextCap === "somente_pb",
+      },
+      parametros_especificos_json: {
+        ...params,
+        capacidade_cor: nextCap,
+        modo_cor: nextCap === "somente_pb" ? "pb" : "color",
+      },
+    });
+  };
+
+  const handleDuplexModoChange = (nextModo: DuplexModoMaquina) => {
+    const isAuto = nextModo === "auto_ate_gramatura" || nextModo === "auto_sem_limite";
+    const nextModos = isAuto
+      ? Array.from(new Set([...machine.modos_impressao_json, "duplex_auto"]))
+      : machine.modos_impressao_json.filter((m) => m !== "duplex_auto");
+    onChange({
+      ...machine,
+      modos_impressao_json: nextModos,
+      parametros_especificos_json: {
+        ...params,
+        duplex_modo: nextModo,
+        duplex_auto: isAuto,
+        ...(nextModo === "auto_ate_gramatura" && !params.duplex_gramatura_max_g
+          ? { duplex_gramatura_max_g: 250 }
+          : {}),
+      },
     });
   };
 
@@ -302,43 +364,140 @@ export function FichaMaquina({
               <NumericField label={t("Formato Mín. H (mm)")} value={machine.formato_min_h_mm} min={0} onValueChange={(v) => onChange({ ...machine, formato_min_h_mm: v })} />
               <NumericField label={t("Contrapinça (mm)")} value={machine.contrapinca_mm} min={0} step={0.5} onValueChange={(v) => onChange({ ...machine, contrapinca_mm: v })} />
               <NumericField label={t("Margem Lat. (mm)")} value={machine.margem_lateral_mm} min={0} step={0.5} onValueChange={(v) => onChange({ ...machine, margem_lateral_mm: v })} />
-              <NumericField label={t("Gramatura Mín. (g)")} value={getNum(params, "gramatura_min_g", 40)} min={0} onValueChange={(v) => setParam("gramatura_min_g", v)} />
-              <NumericField label={t("Gramatura Máx. (g)")} value={getNum(params, "gramatura_max_g", 400)} min={0} onValueChange={(v) => setParam("gramatura_max_g", v)} />
-              <NumericField label={t("Nº Cores / Torres")} value={getNum(params, "numero_torres", 4)} integer min={1} max={12} onValueChange={(v) => setParam("numero_torres", v)} />
-              <NumericField label={t("Tempo Lavagem (min)")} value={getNum(params, "tempo_lavagem_min", 10)} min={0} onValueChange={(v) => setParam("tempo_lavagem_min", v)} />
-            </div>
-
-            <FieldGroupLabel label={t("Insumos Offset (Chapas & Tinta)")} />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <CurrencyField label={t("Custo Chapa CTP / un")} value={getNum(insumo, "custo_chapa_un", 18)} step={0.5} onValueChange={(v) => setInsumo("custo_chapa_un", v)} />
-              <CurrencyField label={t("Custo Tinta / kg")} value={getNum(insumo, "custo_tinta_kg", 68)} step={0.5} onValueChange={(v) => setInsumo("custo_tinta_kg", v)} />
-            </div>
-          </>
-        )}
-
-        {familia === "digital_folha" && (
-          <>
-            <FieldGroupLabel
-              label={t("Digital Folha (Formatos, Banner, Pinça & Gramatura)")}
-              badge={`${t("Mancha:")} ${formatNumberBR(manchaW, 0, 1)}×${formatNumberBR(manchaH, 0, 1)} mm`}
+            <NumericField
+              label={t("Gramatura Mín. (g)")}
+              value={weightBounds.grmin || getNum(params, "gramatura_min_g", 40)}
+              min={0}
+              onValueChange={(v) => setParamsBatch({ gramatura_min_g: v, grmin: v })}
             />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <NumericField label={t("Formato Máx. W (mm)")} value={machine.formato_max_w_mm} min={0} onValueChange={(v) => onChange({ ...machine, formato_max_w_mm: v })} />
-              <NumericField label={t("Formato Máx. H (mm)")} value={machine.formato_max_h_mm} min={0} onValueChange={(v) => onChange({ ...machine, formato_max_h_mm: v })} />
-              <NumericField label={t("Pinça (mm)")} value={machine.pinca_mm} min={0} step={0.5} onValueChange={(v) => onChange({ ...machine, pinca_mm: v })} />
-              <NumericField label={t("Banner W (mm)")} value={Number(bannerArr[0] ?? 330)} min={0} onValueChange={(v) => setParam("formato_banner_mm", [v, Number(bannerArr[1] ?? 660)])} />
-              <NumericField label={t("Banner H (mm)")} value={Number(bannerArr[1] ?? 660)} min={0} onValueChange={(v) => setParam("formato_banner_mm", [Number(bannerArr[0] ?? 330), v])} />
-              <NumericField label={t("Contrapinça / Lat. (mm)")} value={machine.margem_lateral_mm} min={0} step={0.5} onValueChange={(v) => onChange({ ...machine, contrapinca_mm: v, margem_lateral_mm: v })} />
-              <NumericField label={t("Gramatura Mín. (g)")} value={getNum(params, "gramatura_min_g", 52)} min={0} onValueChange={(v) => setParam("gramatura_min_g", v)} />
-              <NumericField label={t("Gramatura Máx. (g)")} value={getNum(params, "gramatura_max_g", 360)} min={0} onValueChange={(v) => setParam("gramatura_max_g", v)} />
-              <div className="flex items-end">
-                <CheckboxField
-                  label={t("Duplex Automático")}
-                  checked={getBool(params, "duplex_auto", machine.modos_impressao_json.includes("duplex_auto"))}
-                  onChange={(checked) => setParam("duplex_auto", checked)}
-                />
-              </div>
+            <NumericField
+              label={t("Gramatura Máx. (g)")}
+              value={weightBounds.grmax || getNum(params, "gramatura_max_g", 400)}
+              min={0}
+              onValueChange={(v) => setParamsBatch({ gramatura_max_g: v, grmax: v })}
+            />
+            <SelectField
+              label={t("Capacidade de Cor")}
+              value={corCap}
+              onChange={(v) => handleCapacidadeCorChange(v as CapacidadeCorMaquina)}
+              options={[
+                { value: "cmyk", label: t("Colorida CMYK (4 cores + imprime P&B)") },
+                { value: "multicor", label: t("Multicor Offset / Pantone / Verniz") },
+                { value: "somente_pb", label: t("Somente Preto & Branco (Mono 1 cor)") },
+              ]}
+            />
+            <NumericField label={t("Nº Cores / Torres")} value={getNum(params, "numero_torres", 4)} integer min={1} max={12} onValueChange={(v) => setParam("numero_torres", v)} />
+            <SelectField
+              label={t("Regra de Frente e Verso")}
+              value={duplexCfg.modo}
+              onChange={(v) => handleDuplexModoChange(v as DuplexModoMaquina)}
+              options={[
+                { value: "manual_2_passadas", label: t("2 Passadas (Giro/Tiro e Retiro)") },
+                { value: "auto_sem_limite", label: t("Reversão Automática (1 passada)") },
+                { value: "somente_frente", label: t("Somente Frente (não faz verso)") },
+              ]}
+            />
+            <NumericField label={t("Tempo Lavagem (min)")} value={getNum(params, "tempo_lavagem_min", 10)} min={0} onValueChange={(v) => setParam("tempo_lavagem_min", v)} />
+          </div>
+
+          <FieldGroupLabel label={t("Insumos Offset (Chapas & Tinta)")} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <CurrencyField label={t("Custo Chapa CTP / un")} value={getNum(insumo, "custo_chapa_un", 18)} step={0.5} onValueChange={(v) => setInsumo("custo_chapa_un", v)} />
+            <CurrencyField label={t("Custo Tinta / kg")} value={getNum(insumo, "custo_tinta_kg", 68)} step={0.5} onValueChange={(v) => setInsumo("custo_tinta_kg", v)} />
+          </div>
+        </>
+      )}
+
+      {familia === "digital_folha" && (
+        <>
+          <FieldGroupLabel
+            label={t("Copiadora / Digital Folha (Cores, Duplex, Banner & Gramatura)")}
+            badge={`${t("Mancha:")} ${formatNumberBR(manchaW, 0, 1)}×${formatNumberBR(manchaH, 0, 1)} mm`}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <SelectField
+              label={t("Tipo de Impressão / Cores")}
+              value={corCap}
+              onChange={(v) => handleCapacidadeCorChange(v as CapacidadeCorMaquina)}
+              hint={t("P&B só entra em 1×0/1×1; Colorida aceita 4×4 e P&B")}
+              options={[
+                { value: "cmyk", label: t("Colorida CMYK (4 cores + imprime P&B)") },
+                { value: "somente_pb", label: t("Somente Preto & Branco (Mono)") },
+              ]}
+            />
+            <NumericField label={t("Formato Padrão Máx. W (mm)")} value={machine.formato_max_w_mm} min={0} onValueChange={(v) => onChange({ ...machine, formato_max_w_mm: v })} />
+            <NumericField label={t("Formato Padrão Máx. H (mm)")} value={machine.formato_max_h_mm} min={0} onValueChange={(v) => onChange({ ...machine, formato_max_h_mm: v })} />
+            <NumericField
+              label={t("Gramatura Mín. (g)")}
+              value={weightBounds.grmin || getNum(params, "gramatura_min_g", 52)}
+              min={0}
+              onValueChange={(v) => setParamsBatch({ gramatura_min_g: v, grmin: v })}
+            />
+            <NumericField
+              label={t("Gramatura Máx. Máquina (g)")}
+              value={weightBounds.grmax || getNum(params, "gramatura_max_g", 360)}
+              min={0}
+              onValueChange={(v) => setParamsBatch({ gramatura_max_g: v, grmax: v })}
+            />
+            <NumericField label={t("Pinça / Margem Lat. (mm)")} value={machine.pinca_mm} min={0} step={0.5} onValueChange={(v) => onChange({ ...machine, pinca_mm: v, contrapinca_mm: v, margem_lateral_mm: v })} />
+          </div>
+
+          <div
+            className="mt-3 grid grid-cols-1 gap-4 rounded-xl border p-3.5 sm:grid-cols-3"
+            style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+          >
+            <SelectField
+              label={t("Frente e Verso (Duplex)")}
+              value={duplexCfg.modo}
+              onChange={(v) => handleDuplexModoChange(v as DuplexModoMaquina)}
+              options={[
+                { value: "auto_ate_gramatura", label: t("Duplex Automático até X g (acima: 2 passadas)") },
+                { value: "auto_sem_limite", label: t("Duplex Automático em toda gramatura") },
+                { value: "manual_2_passadas", label: t("Duplex Manual (2 passadas)") },
+                { value: "somente_frente", label: t("Somente Frente (não faz verso)") },
+              ]}
+            />
+            <NumericField
+              label={t("Duplex Automático Até (g)")}
+              hint={duplexCfg.modo === "auto_ate_gramatura" ? t("Ex.: 250g • acima vira 2 passadas") : t("0 = sem limite separado")}
+              value={duplexCfg.gramaturaMaxDuplexG}
+              min={0}
+              max={1000}
+              onValueChange={(v) => setParam("duplex_gramatura_max_g", v)}
+            />
+            <div className="flex items-end">
+              <CheckboxField
+                label={t("Aceita Formato Banner")}
+                checked={bannerCfg.aceitaBanner}
+                onChange={(checked) => setParam("aceita_banner", checked)}
+              />
             </div>
+
+            {bannerCfg.aceitaBanner && (
+              <>
+                <NumericField
+                  label={t("Banner Máx. W (mm)")}
+                  value={Number(bannerArr[0] ?? bannerCfg.bannerMaxWMm)}
+                  min={0}
+                  onValueChange={(v) => setParam("formato_banner_mm", [v, Number(bannerArr[1] ?? bannerCfg.bannerMaxHMm)])}
+                />
+                <NumericField
+                  label={t("Banner Máx. H (mm)")}
+                  value={Number(bannerArr[1] ?? bannerCfg.bannerMaxHMm)}
+                  min={0}
+                  onValueChange={(v) => setParam("formato_banner_mm", [Number(bannerArr[0] ?? bannerCfg.bannerMaxWMm), v])}
+                />
+                <NumericField
+                  label={t("Gramatura Máx. Banner (g)")}
+                  hint={t("Ex.: 210g (0 = igual à máquina)")}
+                  value={bannerCfg.bannerGramaturaMaxG}
+                  min={0}
+                  max={1000}
+                  onValueChange={(v) => setParam("banner_gramatura_max_g", v)}
+                />
+              </>
+            )}
+          </div>
 
             <FieldGroupLabel
               label={t("Tabela de Cliques por Formato (A4 / A3 / Banner — R$ / Clique)")}
@@ -694,6 +853,14 @@ export function FichaMaquina({
 
       <SectionCard>
         <FieldGroupLabel label={t("Cores & Modos de Operação Suportados")} />
+        {isPrintingMachine && (
+          <div className="mb-3 rounded-lg border px-3 py-2 text-xs" style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}>
+            <strong>{t("Regra automática de seleção:")}</strong>{" "}
+            {corCap === "somente_pb"
+              ? t("Impressora P&B — será bloqueada em orçamentos coloridos (4×0 / 4×4) e liberada em P&B (1×0 / 1×1).")
+              : t("Impressora Colorida — atende tanto orçamentos coloridos (4×0 / 4×4) quanto preto e branco (1×0 / 1×1).")}
+          </div>
+        )}
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {CORES_COMUNS.map((cor) => {
@@ -1238,18 +1405,18 @@ export function FichaMaquina({
           <NumericField
             label={t("Gramatura Mín. (g/m²)")}
             hint={t("0 = sem limite")}
-            value={getNum(params, "grmin", 0)}
+            value={weightBounds.grmin}
             min={0}
             max={2000}
-            onValueChange={(v) => setParam("grmin", v)}
+            onValueChange={(v) => setParamsBatch({ grmin: v, gramatura_min_g: v })}
           />
           <NumericField
             label={t("Gramatura Máx. (g/m²)")}
             hint={t("Ex.: 300g • 0 = livre")}
-            value={getNum(params, "grmax", 0)}
+            value={weightBounds.grmax}
             min={0}
             max={2000}
-            onValueChange={(v) => setParam("grmax", v)}
+            onValueChange={(v) => setParamsBatch({ grmax: v, gramatura_max_g: v })}
           />
           <NumericField
             label={t("Espessura Máx. (mm)")}

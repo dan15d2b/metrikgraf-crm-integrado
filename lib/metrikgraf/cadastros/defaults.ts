@@ -57,23 +57,23 @@ export interface PresetCatalogItem {
   raw: Record<string, unknown>;
 }
 
-/** Paleta sem cor verde para badges das categorias (Linear / CRM Indigo, Sky, Amber, Coral, Slate, Violet). */
+/** Paleta corporativa sóbria (Navy, Steel, Slate, Amber, Muted Teal) para badges das categorias. */
 export const FAMILY_COLORS: Record<string, string> = {
-  offset: "#4f46e5",
-  digital_folha: "#7c3aed",
-  grande_formato: "#0284c7",
-  plotter_recorte: "#d97706",
-  laminadora: "#6d28d9",
-  guilhotina_dobradeira: "#be185d",
-  router_cnc: "#dc2626",
-  laser: "#ea580c",
+  offset: "#1e3a8a",
+  digital_folha: "#1d4ed8",
+  grande_formato: "#0369a1",
+  plotter_recorte: "#b45309",
+  laminadora: "#475569",
+  guilhotina_dobradeira: "#334155",
+  router_cnc: "#991b1b",
+  laser: "#c2410c",
   acabamento_equip: "#475569",
-  papeis: "#4f46e5",
-  bobinas_vinis: "#0284c7",
-  chapas_rigidas: "#dc2626",
-  fachadas_metalon: "#d97706",
-  madeiras: "#92400e",
-  tecidos_outros: "#6d28d9",
+  papeis: "#1e40af",
+  bobinas_vinis: "#0369a1",
+  chapas_rigidas: "#334155",
+  fachadas_metalon: "#0f4c81",
+  madeiras: "#78350f",
+  tecidos_outros: "#0f766e",
 };
 
 export const FORMULA_DEFAULT_SEED: FormulaRecord[] = [
@@ -177,7 +177,16 @@ function buildMachineDefaultsBase(familia: MachineFamilyId) {
         custo_hora_rkw_manual: null,
         custo_hora_rkw_efetivo: 165,
         custo_insumo_json: { tipo: "offset_chapa_tinta", custo_chapa_un: 28, custo_tinta_kg: 68 },
-        parametros_especificos_json: { gramatura_min_g: 40, gramatura_max_g: 450, numero_torres: 4, tempo_lavagem_min: 12 },
+        parametros_especificos_json: {
+          capacidade_cor: "cmyk",
+          gramatura_min_g: 40,
+          gramatura_max_g: 450,
+          grmin: 40,
+          grmax: 450,
+          numero_torres: 4,
+          tempo_lavagem_min: 12,
+          duplex_modo: "manual_2_passadas",
+        },
         ativo: true,
       };
     case "digital_folha":
@@ -214,7 +223,19 @@ function buildMachineDefaultsBase(familia: MachineFamilyId) {
         custo_hora_rkw_manual: null,
         custo_hora_rkw_efetivo: 84.5,
         custo_insumo_json: { tipo: "clique_digital", pb: 0.06, cor_traco: 0.18, cor_media: 0.28, cor_pesada: 0.42, cor_chapado: 0.55 },
-        parametros_especificos_json: { formato_banner_mm: [330, 660], gramatura_min_g: 52, gramatura_max_g: 360, duplex_auto: true },
+        parametros_especificos_json: {
+          capacidade_cor: "cmyk",
+          aceita_banner: true,
+          formato_banner_mm: [330, 660],
+          banner_gramatura_max_g: 210,
+          gramatura_min_g: 52,
+          gramatura_max_g: 360,
+          grmin: 52,
+          grmax: 360,
+          duplex_auto: true,
+          duplex_modo: "auto_ate_gramatura",
+          duplex_gramatura_max_g: 250,
+        },
         ativo: true,
       };
     case "grande_formato":

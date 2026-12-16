@@ -313,12 +313,39 @@ export function mapPresetToMachinePayload(raw: Record<string, unknown>) {
 
   const rawCat = String(raw.categoria ?? "");
   const rawNameLower = String(raw.nome ?? "").toLowerCase();
+  const coresRaw = Array.isArray(raw.cores) ? raw.cores.map((c) => String(c).toLowerCase()) : [];
+  const modosRaw = Array.isArray(raw.modos_impressao) ? raw.modos_impressao.map((m) => String(m).toLowerCase()) : [];
+  const insRaw = (typeof raw.custo_insumo_est === "object" && raw.custo_insumo_est !== null
+    ? (raw.custo_insumo_est as Record<string, unknown>)
+    : {});
+  const onlyPbPreset =
+    insRaw.somente_pb === true ||
+    (coresRaw.length > 0 && !coresRaw.some((c) => c.includes("4") || c.includes("2") || c.includes("5") || c.includes("6") || c.includes("cmyk")));
   const paramsSpec: Record<string, unknown> = {
     categoria_original: rawCat || familia,
+    capacidade_cor: onlyPbPreset ? "somente_pb" : familia === "offset" && coresRaw.some((c) => c.includes("5") || c.includes("6")) ? "multicor" : "cmyk",
   };
-  if (Array.isArray(raw.formato_banner_mm)) paramsSpec.formato_banner_mm = raw.formato_banner_mm;
-  if (raw.gramatura_min_g !== undefined) paramsSpec.gramatura_min_g = raw.gramatura_min_g;
-  if (raw.gramatura_max_g !== undefined) paramsSpec.gramatura_max_g = raw.gramatura_max_g;
+  if (Array.isArray(raw.formato_banner_mm)) {
+    paramsSpec.formato_banner_mm = raw.formato_banner_mm;
+    paramsSpec.aceita_banner = true;
+    paramsSpec.banner_gramatura_max_g = Number(raw.banner_gramatura_max_g ?? 210);
+  }
+  if (raw.gramatura_min_g !== undefined) {
+    paramsSpec.gramatura_min_g = raw.gramatura_min_g;
+    paramsSpec.grmin = raw.gramatura_min_g;
+  }
+  if (raw.gramatura_max_g !== undefined) {
+    paramsSpec.gramatura_max_g = raw.gramatura_max_g;
+    paramsSpec.grmax = raw.gramatura_max_g;
+  }
+  if (familia === "digital_folha") {
+    const hasDuplexAuto = modosRaw.includes("duplex_auto");
+    paramsSpec.duplex_auto = hasDuplexAuto;
+    paramsSpec.duplex_modo = hasDuplexAuto ? "auto_ate_gramatura" : "manual_2_passadas";
+    if (hasDuplexAuto) {
+      paramsSpec.duplex_gramatura_max_g = Number(raw.duplex_gramatura_max_g ?? 250);
+    }
+  }
   if (raw.espessura_max_mm !== undefined) paramsSpec.espessura_max_mm = raw.espessura_max_mm;
   if (raw.altura_pilha_mm !== undefined) paramsSpec.altura_pilha_mm = raw.altura_pilha_mm;
   if (raw.sensor_optico !== undefined) paramsSpec.sensor_optico = raw.sensor_optico;

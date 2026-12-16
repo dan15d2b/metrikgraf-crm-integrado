@@ -30,6 +30,7 @@ import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/Paine
 import { PainelCvEstruturaAcm } from "@/components/metrikgraf/orcamentos/PainelCvEstruturaAcm";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
+import { isMachineCompatibleWithPlano } from "@/lib/metrikgraf/orcamentos/machineRules";
 import { apiClient } from "@/lib/api/client";
 import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import {
@@ -481,32 +482,29 @@ export function OrcamentoEditorView({
   const activeMachine: MachineRecord | null = activePlanoCalc?.machine ?? null;
 
   const compatiblePrinters = useMemo(() => {
-    const semImpr = isSemImpressao(activePlano?.cores);
     const sub = activePlano?.substratoCodigo || activePlano?.substratoPerfilKey
       ? activePlanoCalc?.substrate
       : null;
-    return catalog.machines.filter((m) => {
-      if (!m.ativo) return false;
-      // Quando "Sem impressão", permite selecionar QUALQUER máquina ativa (CNC, laser, plotter, corte, impressora, etc.)
-      if (semImpr) return true;
-      if (
-        m.categoria === "acabamento_equip" ||
-        m.categoria === "guilhotina_dobradeira" ||
-        m.categoria === "router_cnc" ||
-        m.categoria === "laser" ||
-        m.tipo_alimentacao === "corte_cnc" ||
-        m.nome.toLowerCase().includes("router")
-      ) {
-        return false;
-      }
-      if (!sub) return true;
-      if (sub.formato_tipo === "bobina") return m.tipo_alimentacao === "bobina_rolo";
-      if (sub.formato_tipo === "chapa") {
-        return m.tipo_alimentacao === "mesa_rigida";
-      }
-      return m.tipo_alimentacao === "folha_plana";
-    });
-  }, [activePlano?.cores, activePlano?.substratoCodigo, activePlano?.substratoPerfilKey, activePlanoCalc?.substrate, catalog.machines]);
+    return catalog.machines.filter(
+      (m) =>
+        isMachineCompatibleWithPlano({
+          machine: m,
+          substrate: sub,
+          cores: activePlano?.cores,
+          larguraCm: activePlano?.larguraCm,
+          alturaCm: activePlano?.alturaCm,
+          allowFinishingWhenNoPrint: true,
+        }).ok,
+    );
+  }, [
+    activePlano?.alturaCm,
+    activePlano?.cores,
+    activePlano?.larguraCm,
+    activePlano?.substratoCodigo,
+    activePlano?.substratoPerfilKey,
+    activePlanoCalc?.substrate,
+    catalog.machines,
+  ]);
 
   const activeDensityModes = useMemo(
     () => (activeMachine ? getMachineDensityModes(activeMachine) : []),
@@ -1507,8 +1505,8 @@ export function OrcamentoEditorView({
             </div>
           </div>
 
-          {/* Linha 2: Vendedor | Agência | Dt.resposta | Validade | Empresa | Orçamento para | Inclusão | Últ.movimento */}
-          <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-[1.5fr_1.2fr_1.1fr_76px_110px_115px_125px_125px]">
+            {/* Linha 2: Vendedor | Agência | Dt.resposta | Validade | Empresa | Orçamento para | Inclusão | Últ.movimento */}
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-[1.5fr_1.2fr_1.1fr_84px_120px_125px_125px_125px]">
             <div className="flex flex-col">
               <label className="text-[10px] font-semibold text-slate-600">Vendedor</label>
               <input
@@ -1907,9 +1905,9 @@ export function OrcamentoEditorView({
           </section>
         ) : (
         <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(620px,54%)_1fr]">
+        <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(580px,56%)_1fr]">
           {/* COLUNA ESQUERDA */}
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             {/* A) GRADE DE PLANOS */}
             <div className="overflow-x-auto rounded border border-slate-300 bg-white shadow-2xs">
               <table className="w-full min-w-[680px] border-collapse text-[13px]">

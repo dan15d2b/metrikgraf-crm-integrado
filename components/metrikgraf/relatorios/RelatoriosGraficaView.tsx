@@ -30,6 +30,12 @@ import {
   PillNav,
   SpotlightCard,
 } from "@/components/metrikgraf/ui/MotionPrimitives";
+import {
+  TREMOR_AXIS_TICK,
+  TREMOR_CHART_COLORS,
+  TREMOR_GRID_PROPS,
+  TREMOR_TOOLTIP_STYLE,
+} from "@/components/metrikgraf/ui/TremorPrimitives";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
@@ -261,7 +267,7 @@ export function RelatoriosGraficaView() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
       {/* Cabeçalho da Página */}
       <div
         className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
@@ -417,7 +423,7 @@ export function RelatoriosGraficaView() {
               <div className="text-xs font-semibold text-muted-foreground">
                 {t("Taxa de Conversão")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
                 <CountUp value={data.resumoComercial.taxaConversaoPct} decimals={1} suffix="%" />
               </div>
               <div className="mt-1.5 text-xs text-muted-foreground">
@@ -430,7 +436,7 @@ export function RelatoriosGraficaView() {
               <div className="text-xs font-semibold text-muted-foreground">
                 {t("Receita Aprovada")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
                 <CountUp value={data.resumoComercial.faturamentoAprovado} prefix="R$ " decimals={2} />
               </div>
               <div className="mt-1.5 text-xs text-muted-foreground">
@@ -443,7 +449,7 @@ export function RelatoriosGraficaView() {
                 {t("Lucro Líquido Estimado")}
               </div>
               <div
-                className="mt-2 font-mono text-2xl font-extrabold tabular-nums"
+                className="mt-2 text-2xl font-bold tracking-tight tabular-nums"
                 style={{ color: "var(--crm-accent)" }}
               >
                 <CountUp value={data.resumoComercial.lucroLiquidoAprovado} prefix="R$ " decimals={2} />
@@ -457,7 +463,7 @@ export function RelatoriosGraficaView() {
               <div className="text-xs font-semibold text-muted-foreground">
                 {t("Saldo Realizado no Período")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
                 <CountUp value={data.fluxoCaixa.saldoRealizado} prefix="R$ " decimals={2} />
               </div>
               <div className="mt-1.5 text-xs text-muted-foreground">
@@ -972,24 +978,35 @@ export function RelatoriosGraficaView() {
                 </div>
 
                 {data.fluxoCaixa.seriesMensal.length > 0 && (
-                  <div className="h-64 w-full">
+                  <div className="h-64 w-full rounded-xl border border-border bg-card p-3">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.fluxoCaixa.seriesMensal}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                        <XAxis dataKey="competencia" tick={{ fontSize: 12 }} />
-                        <YAxis tick={{ fontSize: 12 }} />
-                        <Tooltip />
-                        <Legend />
+                      <BarChart
+                        data={data.fluxoCaixa.seriesMensal}
+                        margin={{ top: 8, right: 12, left: -10, bottom: 0 }}
+                      >
+                        <CartesianGrid {...TREMOR_GRID_PROPS} />
+                        <XAxis dataKey="competencia" tickLine={false} axisLine={false} tick={TREMOR_AXIS_TICK} />
+                        <YAxis
+                          tickLine={false}
+                          axisLine={false}
+                          tick={TREMOR_AXIS_TICK}
+                          tickFormatter={(v) => `R$ ${Number(v) >= 1000 ? `${Math.round(Number(v) / 1000)}k` : v}`}
+                        />
+                        <Tooltip
+                          formatter={(val) => [formatBRL(Number(val ?? 0)), ""]}
+                          contentStyle={TREMOR_TOOLTIP_STYLE}
+                        />
+                        <Legend iconType="circle" wrapperStyle={{ fontSize: "12px" }} />
                         <Bar
                           dataKey="receberRealizado"
                           name={t("Receber Realizado")}
-                          fill="#10b981"
+                          fill={TREMOR_CHART_COLORS.navy}
                           radius={[4, 4, 0, 0]}
                         />
                         <Bar
                           dataKey="pagarRealizado"
                           name={t("Pagar Realizado")}
-                          fill="#ef4444"
+                          fill={TREMOR_CHART_COLORS.slate}
                           radius={[4, 4, 0, 0]}
                         />
                       </BarChart>

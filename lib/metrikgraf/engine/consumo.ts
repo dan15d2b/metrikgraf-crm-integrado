@@ -49,6 +49,8 @@ export interface PlanoCalculoInput {
   folhasPorBloco?: number | null;
   /** Número de modelos/artes distintas na tiragem total (Opção A: tiragem dividida entre modelos). */
   numeroModelos?: number | null;
+  /** Quando verdadeiro (ex.: gramatura acima do duplex automático ou modo 2 passadas manuais), dobra as passadas em máquina. */
+  requer2PassadasManuais?: boolean;
 }
 
 /** Extrai (ncf, ncv) de strings de cor como '4x4', '4x0', '4x1', '1x1', '1x0', 'sem_impressao'. */
@@ -299,7 +301,8 @@ export function calcularPlanoConsumo(
     horasCalculadas = round(acertoRaw + imprRaw, 2);
   } else {
     const passadasMaquina =
-      ehFrenteVerso && input.tipoInsumoMaquina === "offset_chapa_tinta"
+      ehFrenteVerso &&
+      (input.tipoInsumoMaquina === "offset_chapa_tinta" || input.requer2PassadasManuais)
         ? folhasBrutasMaq * 2
         : folhasBrutasMaq;
     const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);

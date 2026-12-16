@@ -46,6 +46,14 @@ import {
   MAQUINA_IMPRESSAO_TERCEIROS_CODIGO,
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
+import {
+  isFinishingOrCutMachine,
+  isMachineColorCompatible,
+  isMachineCompatibleWithPlano,
+  resolveMachineBannerConfig,
+  resolveMachineDuplexConfig,
+  resolveMachineWeightBounds,
+} from "@/lib/metrikgraf/orcamentos/machineRules";
 import type {
   FormaPagamentoOrcamento,
   OrcamentoAcabamentoDraft,
@@ -518,6 +526,7 @@ interface PlanoTechnicalRules {
   valorMinimoProducao: number;
   precoFixoAcerto: number;
   lombadaMm: number;
+  requer2PassadasManuais: boolean;
   alertasTecnicos: string[];
   incompativelMotivo?: string;
 }
@@ -565,12 +574,25 @@ export function evaluatePlanoTechnicalRules(
 
   const alertasTecnicos: string[] = [];
   let incompativelMotivo: string | undefined;
+  let requer2PassadasManuais = false;
+
+  const { ncf, ncv } = parseCoresFrenteVerso(plano.cores);
+  const semImpr = ncf === 0 && ncv === 0;
+  if (!semImpr && isFinishingOrCutMachine(machine)) {
+    const msg = `Equipamento "${machine.nome}" é de acabamento/corte — selecione uma impressora`;
+    alertasTecnicos.push(msg);
+    incompativelMotivo = incompativelMotivo ?? msg;
+  }
+
+  const corCheck = isMachineColorCompatible(machine, plano.cores);
+  if (!corCheck.ok && corCheck.motivo) {
+    alertasTecnicos.push(corCheck.motivo);
+    incompativelMotivo = incompativelMotivo ?? corCheck.motivo;
+  }
 
   const checMaq = params.checmed !== false;
   const checGramSub = regras.checgr !== false;
-  const grmin = Math.max(0, Number(params.grmin ?? 0) || 0);
-  const grmax = Math.max(0, Number(params.grmax ?? 0) || 0);
-  const altmax = Math.max(0, Number(params.altmax ?? 0) || 0);
+  const { grmin, grmax, altmax } = resolveMachineWeightBounds(machine);
 
   if (checMaq && checGramSub && substrate.gramatura_g > 0) {
     if (grmin > 0 && substrate.gramatura_g < grmin) {
@@ -582,6 +604,66 @@ export function evaluatePlanoTechnicalRules(
       const msg = `Gramatura ${substrate.gramatura_g}g acima do máximo da máquina (${grmax}g)`;
       alertasTecnicos.push(msg);
       incompativelMotivo = incompativelMotivo ?? msg;
+    }
+  }
+
+  // Regras de Frente e Verso (Duplex Automático vs 2 Passadas Manuais vs Só Frente)
+  if (!semImpr && ncv > 0) {
+    const duplex = resolveMachineDuplexConfig(machine);
+    if (duplex.modo === "somente_frente") {
+      const msg = `Máquina "${machine.nome}" faz apenas Só Frente (${plano.cores} incompatível)`;
+      alertasTecnicos.push(msg);
+      incompativelMotivo = incompativelMotivo ?? msg;
+    } else if (duplex.modo === "manual_2_passadas") {
+      requer2PassadasManuais = true;
+      alertasTecnicos.push(`Frente e verso em 2 passadas manuais nesta máquina`);
+    } else if (
+      duplex.modo === "auto_ate_gramatura" &&
+      duplex.gramaturaMaxDuplexG > 0 &&
+      substrate.gramatura_g > duplex.gramaturaMaxDuplexG
+    ) {
+      requer2PassadasManuais = true;
+      alertasTecnicos.push(
+        `Papel ${substrate.gramatura_g}g acima do duplex automático (${duplex.gramaturaMaxDuplexG}g) — calculado em 2 passadas manuais`,
+      );
+    }
+  }
+
+  // Regras de Formato Máximo e Banner em folha plana
+  if (
+    checMaq &&
+    substrate.formato_tipo === "folha" &&
+    plano.larguraCm > 0 &&
+    plano.alturaCm > 0 &&
+    !semImpr
+  ) {
+    const pW = plano.larguraCm * 10;
+    const pH = plano.alturaCm * 10;
+    const pMin = Math.min(pW, pH);
+    const pMax = Math.max(pW, pH);
+    const stdW = Math.max(100, machine.formato_max_w_mm || 330);
+    const stdH = Math.max(100, machine.formato_max_h_mm || 488);
+    const stdSmall = Math.min(stdW, stdH);
+    const stdLarge = Math.max(stdW, stdH);
+
+    if (pMin > stdSmall + 0.5 || pMax > stdLarge + 0.5) {
+      const banner = resolveMachineBannerConfig(machine);
+      const bSmall = Math.min(banner.bannerMaxWMm, banner.bannerMaxHMm);
+      const bLarge = Math.max(banner.bannerMaxWMm, banner.bannerMaxHMm);
+      const cabeNoBanner = banner.aceitaBanner && pMin <= bSmall + 0.5 && pMax <= bLarge + 0.5;
+      if (!cabeNoBanner) {
+        const msg = `Peça (${plano.larguraCm}×${plano.alturaCm}cm) excede o formato máximo da máquina`;
+        alertasTecnicos.push(msg);
+        incompativelMotivo = incompativelMotivo ?? msg;
+      } else if (
+        banner.bannerGramaturaMaxG > 0 &&
+        substrate.gramatura_g > 0 &&
+        substrate.gramatura_g > banner.bannerGramaturaMaxG
+      ) {
+        const msg = `Formato Banner aceita no máximo ${banner.bannerGramaturaMaxG}g (substrato atual: ${substrate.gramatura_g}g)`;
+        alertasTecnicos.push(msg);
+        incompativelMotivo = incompativelMotivo ?? msg;
+      }
     }
   }
 
@@ -627,6 +709,7 @@ export function evaluatePlanoTechnicalRules(
     valorMinimoProducao,
     precoFixoAcerto,
     lombadaMm,
+    requer2PassadasManuais,
     alertasTecnicos,
     incompativelMotivo,
   };
@@ -663,25 +746,18 @@ function applyMachineBillingRules(
   return { horas, custoMaquinaRkw };
 }
 
-function isMachineCompatibleWithSubstrate(m: MachineRecord, s: SubstrateRecord): boolean {
-  if (!m.ativo) return false;
-  if (
-    m.categoria === "acabamento_equip" ||
-    m.categoria === "guilhotina_dobradeira" ||
-    m.categoria === "router_cnc" ||
-    m.categoria === "laser" ||
-    m.tipo_alimentacao === "corte_cnc" ||
-    m.nome.toLowerCase().includes("router")
-  ) {
-    return false;
-  }
-  if (s.formato_tipo === "bobina") {
-    return m.tipo_alimentacao === "bobina_rolo";
-  }
-  if (s.formato_tipo === "chapa") {
-    return m.tipo_alimentacao === "mesa_rigida";
-  }
-  return m.tipo_alimentacao === "folha_plana";
+function isMachineCompatibleWithSubstrate(
+  m: MachineRecord,
+  s: SubstrateRecord,
+  plano?: OrcamentoPlanoDraft,
+): boolean {
+  return isMachineCompatibleWithPlano({
+    machine: m,
+    substrate: s,
+    cores: plano?.cores,
+    larguraCm: plano?.larguraCm,
+    alturaCm: plano?.alturaCm,
+  }).ok;
 }
 
 /** Extrai a lista de densidades (DENS) cadastradas para uma máquina (IMPRES -> DENS). */
@@ -960,12 +1036,25 @@ function resolveConsumableValues(
   return { tipoInsumo: tipo, base: 0, extra: 0, modoAtivo };
 }
 
-function toMachineGeom(m: MachineRecord): MaquinaGeometriaInput {
+function toMachineGeom(m: MachineRecord, s?: SubstrateRecord): MaquinaGeometriaInput {
+  let maxW = Math.max(100, m.formato_max_w_mm || 330);
+  let maxH = Math.max(100, m.formato_max_h_mm || 488);
+  if (s && s.formato_tipo === "folha") {
+    const banner = resolveMachineBannerConfig(m);
+    const dentroGramaturaBanner =
+      banner.bannerGramaturaMaxG === 0 ||
+      s.gramatura_g === 0 ||
+      s.gramatura_g <= banner.bannerGramaturaMaxG;
+    if (banner.aceitaBanner && dentroGramaturaBanner) {
+      maxW = Math.max(maxW, banner.bannerMaxWMm);
+      maxH = Math.max(maxH, banner.bannerMaxHMm);
+    }
+  }
   return {
     nome: m.nome,
     tipoAlimentacao: m.tipo_alimentacao,
-    formatoMaxWMm: Math.max(100, m.formato_max_w_mm || 330),
-    formatoMaxHMm: Math.max(100, m.formato_max_h_mm || 488),
+    formatoMaxWMm: maxW,
+    formatoMaxHMm: maxH,
     formatoMinWMm: Math.max(0, m.formato_min_w_mm || 0),
     formatoMinHMm: Math.max(0, m.formato_min_h_mm || 0),
     pincaMm: Math.max(0, m.pinca_mm || 0),
@@ -1120,7 +1209,7 @@ function evaluateSingleMachineOnPlano(params: {
   const wMm = Math.max(10, plano.larguraCm * 10);
   const hMm = Math.max(10, plano.alturaCm * 10);
   const subGeom = toSubstrateGeom(substrate, params.allowManualHoursAndCut ? plano : undefined);
-  const maqGeom = toMachineGeom(machine);
+  const maqGeom = toMachineGeom(machine, substrate);
   const consumables = resolveConsumableValues(
     machine,
     plano.cores,
@@ -1769,6 +1858,7 @@ function evaluateSingleMachineOnPlano(params: {
           baseClique,
           clickVtb,
           numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
+          requer2PassadasManuais: techRules.requer2PassadasManuais,
         },
         cand,
         {
@@ -1822,6 +1912,7 @@ function evaluateSingleMachineOnPlano(params: {
       numVias: plano.numVias ?? null,
       folhasPorBloco: plano.folhasPorBloco ?? null,
       numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
+      requer2PassadasManuais: techRules.requer2PassadasManuais,
     },
     bestNesting,
     {
@@ -1863,6 +1954,7 @@ function evaluateSingleMachineOnPlano(params: {
             baseClique,
             clickVtb,
             numeroModelos: Math.max(1, Math.round(plano.numeroModelos ?? 1)),
+            requer2PassadasManuais: techRules.requer2PassadasManuais,
           },
           bestNesting,
           { montagemManualOverride: plano.montagemManualOverride, horasMaquinaOverride: null }
@@ -2690,28 +2782,15 @@ export function calcularComparadorMaquinasPlano(params: {
   finishes?: FinishRecord[];
   selectedMachineCode: string | null;
 }): PlanoComparadorMaquinaRow[] {
-  const exigeImpressao = !isSemImpressao(params.plano.cores);
-  const exigeCor = exigeImpressao && !params.plano.cores.startsWith("1");
-
-  const candidates = params.machines.filter((m) => {
-    if (!isMachineCompatibleWithSubstrate(m, params.substrate)) return false;
-    if (
-      exigeImpressao &&
-      (m.categoria === "acabamento_equip" ||
-        m.categoria === "guilhotina_dobradeira" ||
-        (m.categoria === "router_cnc" && params.substrate.formato_tipo === "folha"))
-    ) {
-      return false;
-    }
-    if (exigeCor) {
-      const ins = (m.custo_insumo_json ?? {}) as Record<string, unknown>;
-      const pm = (m.parametros_especificos_json ?? {}) as Record<string, unknown>;
-      if (ins.somente_pb === true || pm.modo_cor === "pb") {
-        return false;
-      }
-    }
-    return true;
-  });
+  const candidates = params.machines.filter((m) =>
+    isMachineCompatibleWithPlano({
+      machine: m,
+      substrate: params.substrate,
+      cores: params.plano.cores,
+      larguraCm: params.plano.larguraCm,
+      alturaCm: params.plano.alturaCm,
+    }).ok,
+  );
   const list =
     candidates.length > 0
       ? candidates
@@ -2730,7 +2809,7 @@ export function calcularComparadorMaquinasPlano(params: {
     const code = m.preset_origem_codigo || m.id;
     const isSel = params.selectedMachineCode === code || params.selectedMachineCode === m.id;
     const tech = evaluatePlanoTechnicalRules(params.substrate, m, params.plano);
-    const maqGeom = toMachineGeom(m);
+    const maqGeom = toMachineGeom(m, params.substrate);
     const cutOptions =
       params.substrate.formato_tipo === "folha"
         ? calcularOpcoesNesting(subGeom, maqGeom, {
@@ -3135,8 +3214,10 @@ export function calcularItemOrcamento(
 
         let machineForCand = explicitMachine;
         if (!machineForCand) {
-          const compat = catalog.machines.filter((m) =>
-            isMachineCompatibleWithSubstrate(m, subCand)
+          const compat = catalog.machines.filter(
+            (m) =>
+              isMachineCompatibleWithSubstrate(m, subCand, plano) &&
+              !evaluatePlanoTechnicalRules(subCand, m, plano).incompativelMotivo,
           );
           const fallbackForSub =
             subCand.formato_tipo === "chapa" ? NO_PRINT_CHAPA_MACHINE : FALLBACK_MACHINE;
@@ -3195,8 +3276,10 @@ export function calcularItemOrcamento(
         opcoesTestadas[winIdx]!.escolhido = true;
       }
     } else {
-      const compatMachines = catalog.machines.filter((m) =>
-        isMachineCompatibleWithSubstrate(m, substrate)
+      const compatMachines = catalog.machines.filter(
+        (m) =>
+          isMachineCompatibleWithSubstrate(m, substrate, plano) &&
+          !evaluatePlanoTechnicalRules(substrate, m, plano).incompativelMotivo,
       );
       if (!explicitMachine) {
         const fallbackForSub =

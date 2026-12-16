@@ -717,7 +717,7 @@ function CadastrosWorkspaceInner() {
   }, [finishes, q, showInactive]);
 
   return (
-    <div className="mx-auto max-w-[1520px] space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
       <div className="flex flex-col gap-4">
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-3.5 text-sm"
@@ -1456,7 +1456,7 @@ function CadastrosWorkspaceInner() {
           }}
         >
           <div
-            className="crm-modal-panel w-full max-w-2xl rounded-2xl border p-6 shadow-2xl"
+            className="crm-modal-panel max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border p-6 shadow-2xl"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
             onClick={(e) => e.stopPropagation()}
           >

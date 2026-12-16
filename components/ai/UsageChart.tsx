@@ -40,8 +40,8 @@ function formatTokens(n: number): string {
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <h3 className="mb-4 text-sm font-medium text-muted-foreground">{title}</h3>
+    <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+      <h3 className="mb-4 text-sm font-semibold text-foreground">{title}</h3>
       {children}
     </div>
   );
@@ -57,10 +57,12 @@ function EmptyChart() {
 }
 
 const tooltipStyle = {
-  borderRadius: "8px",
+  borderRadius: "10px",
   fontSize: "12px",
-  border: "1px solid var(--color-border)",
+  border: "1px solid var(--color-border-strong)",
   background: "var(--color-surface)",
+  color: "var(--color-text)",
+  boxShadow: "var(--shadow-md)",
 };
 
 export function UsageChart({ payload }: Props) {
@@ -120,7 +122,7 @@ export function UsageChart({ payload }: Props) {
               <Line
                 type="monotone"
                 dataKey="value"
-                stroke="hsl(142 76% 36%)"
+                stroke="#0f766e"
                 strokeWidth={2}
                 dot={false}
               />
@@ -162,7 +164,7 @@ export function UsageChart({ payload }: Props) {
               <Line
                 type="monotone"
                 dataKey="value"
-                stroke="hsl(262 83% 58%)"
+                stroke="#1e40af"
                 strokeWidth={2}
                 dot={false}
               />
@@ -216,7 +218,7 @@ export function UsageChart({ payload }: Props) {
                 type="monotone"
                 dataKey="p50"
                 name={t("a maioria responde em")}
-                stroke="hsl(199 89% 48%)"
+                stroke="#0284c7"
                 strokeWidth={2}
                 dot={false}
               />
@@ -224,7 +226,7 @@ export function UsageChart({ payload }: Props) {
                 type="monotone"
                 dataKey="p95"
                 name={t("pior caso comum")}
-                stroke="hsl(0 84% 60%)"
+                stroke="#dc2626"
                 strokeWidth={2}
                 dot={false}
               />

@@ -207,7 +207,7 @@ export function ComprasWorkspaceView() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
       {/* Cabeçalho da Página */}
       <div
         className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"

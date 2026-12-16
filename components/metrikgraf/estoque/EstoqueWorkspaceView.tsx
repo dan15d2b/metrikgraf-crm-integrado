@@ -342,7 +342,7 @@ export function EstoqueWorkspaceView() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
       <div className="crm-stagger-grid grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SpotlightCard className="rounded-xl border p-5">
           <div className="text-[13px] font-semibold" style={{ color: "var(--crm-text-muted)" }}>

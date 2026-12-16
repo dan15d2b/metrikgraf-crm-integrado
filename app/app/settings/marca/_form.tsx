@@ -157,7 +157,13 @@ const CLASSE_DO_TOM: Record<Tom, string> = {
 };
 
 interface TemaSistemaPreset {
-  readonly id: "claro-grafite" | "claro-azul" | "escuro-preto" | "escuro-azul";
+  readonly id:
+    | "marinho-executivo"
+    | "cinza-branco"
+    | "mensageiro-clean"
+    | "azul-aco"
+    | "carvao-noite"
+    | "grafite-escuro";
   readonly nome: string;
   readonly descricao: string;
   readonly mode: "light" | "dark";
@@ -173,60 +179,88 @@ interface TemaSistemaPreset {
 
 const TEMAS_DO_SISTEMA: readonly TemaSistemaPreset[] = [
   {
-    id: "claro-grafite",
-    nome: "Claro Grafite",
-    descricao: "Fundo branco limpo com predominância preta/grafite",
+    id: "marinho-executivo",
+    nome: "Azul Marinho & Branco",
+    descricao: "Menu azul marinho profundo, fundo cinza claro e cards brancos limpos.",
     mode: "light",
-    accent_hex: "#18181b",
-    accent_dark_hex: "#e4e4e7",
-    sidebar_color: "#0f172a",
-    sidebar_dark_color: "#09090b",
-    previewBg: "#f4f6fa",
+    accent_hex: "#1e3a8a",
+    accent_dark_hex: "#60a5fa",
+    sidebar_color: "#0f1e36",
+    sidebar_dark_color: "#0b1118",
+    previewBg: "#f1f4f8",
     previewSurface: "#ffffff",
-    previewSidebar: "#0f172a",
-    previewAccent: "#18181b",
+    previewSidebar: "#0f1e36",
+    previewAccent: "#1e3a8a",
   },
   {
-    id: "claro-azul",
-    nome: "Claro Azul",
-    descricao: "Fundo branco com destaque azul corporativo",
+    id: "cinza-branco",
+    nome: "Branco & Cinza Executivo",
+    descricao: "Visual leve e claro por completo, com barras suaves e destaque grafite.",
+    mode: "light",
+    accent_hex: "#1e293b",
+    accent_dark_hex: "#94a3b8",
+    sidebar_color: "#f8fafc",
+    sidebar_dark_color: "#121a24",
+    previewBg: "#eef2f6",
+    previewSurface: "#ffffff",
+    previewSidebar: "#f8fafc",
+    previewAccent: "#1e293b",
+  },
+  {
+    id: "mensageiro-clean",
+    nome: "Mensageiro Clean (Azul/Cinza)",
+    descricao: "Distribuição inspirada no WhatsApp Web: painéis claros e foco azul petróleo.",
+    mode: "light",
+    accent_hex: "#0f4c81",
+    accent_dark_hex: "#38bdf8",
+    sidebar_color: "#f0f4f8",
+    sidebar_dark_color: "#111b21",
+    previewBg: "#eaedf2",
+    previewSurface: "#ffffff",
+    previewSidebar: "#f0f4f8",
+    previewAccent: "#0f4c81",
+  },
+  {
+    id: "azul-aco",
+    nome: "Azul Aço & Ardósia",
+    descricao: "Barra lateral marinho-ardósia com azul corporativo equilibrado.",
     mode: "light",
     accent_hex: "#1d4ed8",
     accent_dark_hex: "#60a5fa",
-    sidebar_color: "#0f172a",
-    sidebar_dark_color: "#0b1120",
-    previewBg: "#f4f6fa",
+    sidebar_color: "#13293d",
+    sidebar_dark_color: "#0c1420",
+    previewBg: "#f1f5f9",
     previewSurface: "#ffffff",
-    previewSidebar: "#0f172a",
+    previewSidebar: "#13293d",
     previewAccent: "#1d4ed8",
   },
   {
-    id: "escuro-preto",
-    nome: "Escuro Preto",
-    descricao: "Modo escuro limpo em preto e grafite",
-    mode: "dark",
-    accent_hex: "#18181b",
-    accent_dark_hex: "#94a3b8",
-    sidebar_color: "#09090b",
-    sidebar_dark_color: "#09090b",
-    previewBg: "#0b0d12",
-    previewSurface: "#141821",
-    previewSidebar: "#09090b",
-    previewAccent: "#94a3b8",
-  },
-  {
-    id: "escuro-azul",
-    nome: "Escuro Azul",
-    descricao: "Modo escuro com destaque azul sóbrio",
+    id: "carvao-noite",
+    nome: "Carvão & Azul Marinho",
+    descricao: "Modo escuro sóbrio em cinza-carvão com destaque azul corporativo.",
     mode: "dark",
     accent_hex: "#1d4ed8",
     accent_dark_hex: "#3b82f6",
-    sidebar_color: "#0b1120",
-    sidebar_dark_color: "#0b1120",
-    previewBg: "#0b1120",
-    previewSurface: "#131c31",
-    previewSidebar: "#0b1120",
+    sidebar_color: "#0b141a",
+    sidebar_dark_color: "#0b141a",
+    previewBg: "#0b141a",
+    previewSurface: "#121c24",
+    previewSidebar: "#091016",
     previewAccent: "#3b82f6",
+  },
+  {
+    id: "grafite-escuro",
+    nome: "Cinza Escuro & Grafite",
+    descricao: "Modo escuro neutro de baixo brilho em cinza chumbo e ardósia.",
+    mode: "dark",
+    accent_hex: "#334155",
+    accent_dark_hex: "#94a3b8",
+    sidebar_color: "#090d14",
+    sidebar_dark_color: "#090d14",
+    previewBg: "#0b1118",
+    previewSurface: "#121a24",
+    previewSidebar: "#090d14",
+    previewAccent: "#94a3b8",
   },
 ];
 
@@ -380,12 +414,16 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalaca
 
   const temaAtivoId = useMemo(() => {
     const curAccent = hexLimpo.toLowerCase();
+    const curSidebar = sidebarColorLimpo.toLowerCase();
     const match = TEMAS_DO_SISTEMA.find(
-      (item) => item.mode === resolvedTheme && item.accent_hex.toLowerCase() === curAccent,
+      (item) =>
+        item.mode === resolvedTheme &&
+        item.accent_hex.toLowerCase() === curAccent &&
+        (!curSidebar || item.sidebar_color.toLowerCase() === curSidebar),
     );
     if (match) return match.id;
-    return resolvedTheme === "dark" ? "escuro-azul" : "claro-azul";
-  }, [hexLimpo, resolvedTheme]);
+    return resolvedTheme === "dark" ? "carvao-noite" : "marinho-executivo";
+  }, [hexLimpo, sidebarColorLimpo, resolvedTheme]);
 
   function selecionarTema(preset: TemaSistemaPreset) {
     setHex(preset.accent_hex);
@@ -523,7 +561,7 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, contaResend, instalaca
             <Label className="text-sm font-semibold">{t("Tema visual do sistema")}</Label>
             <p className="mt-0.5 text-xs text-text-muted">
               {t(
-                "Escolha um dos 4 temas prontos (claro ou escuro). Todas as telas seguem automaticamente o tema selecionado.",
+                "Escolha um dos 6 temas executivos (azul marinho, branco/cinza ou modo escuro). Todas as telas seguem o tema escolhido.",
               )}
             </p>
           </div>

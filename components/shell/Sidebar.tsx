@@ -48,7 +48,7 @@ export function SidebarContent({
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
   const { user, activeOrg } = useAuth();
-  const isLightBgDark = propIsLightBgDark ?? eFundoEscuro(activeOrg?.marca?.sidebarColor || "#1e0850");
+  const isLightBgDark = propIsLightBgDark ?? eFundoEscuro(activeOrg?.marca?.sidebarColor || "#0f1e36");
   /**
    * O menu não prefetcha sozinho (#3170): um render RSC por link do menu (19
    * destinos × as duas instâncias, lateral e móvel), e eles disputam o servidor
@@ -157,7 +157,7 @@ export function SidebarContent({
       <div
         className={cn(
           "flex h-14 items-center border-b px-4",
-          isLightBgDark ? "border-indigo-900/30 dark:border-border" : "border-slate-200 dark:border-border",
+          isLightBgDark ? "border-white/10 dark:border-border" : "border-slate-200 dark:border-border",
           collapsed ? "justify-center" : "justify-start",
         )}
       >
@@ -263,7 +263,7 @@ export function SidebarContent({
       {/* Issue #2722 — no trilho recolhido (64px) não cabe controle ao lado
           do símbolo: ele vira uma faixa imediatamente abaixo da marca. */}
       {showCollapseControl && collapsed && (
-        <div className={cn("border-b px-2 py-1", isLightBgDark ? "border-indigo-900/30 dark:border-border" : "border-slate-200 dark:border-border")}>
+        <div className={cn("border-b px-2 py-1", isLightBgDark ? "border-white/10 dark:border-border" : "border-slate-200 dark:border-border")}>
           <BotaoDeRecolher
             collapsed
             isPending={isPending}
@@ -349,7 +349,7 @@ export function SidebarContent({
                     aria-expanded={aberto}
                     className={cn(
                       "flex w-full items-center justify-between rounded-md px-3 py-1 text-xs font-semibold tracking-wider uppercase transition-colors dark:text-muted-foreground dark:hover:bg-accent/40 dark:hover:text-foreground",
-                      isLightBgDark ? "text-indigo-200/70 hover:text-white" : "text-slate-500 hover:text-slate-900",
+                      isLightBgDark ? "text-slate-300/80 hover:text-white" : "text-slate-500 hover:text-slate-900",
                     )}
                   >
                     {t(group.label)}
@@ -358,7 +358,7 @@ export function SidebarContent({
                       weight="bold"
                       className={cn(
                         "shrink-0 transition-transform dark:text-text-subtle",
-                        isLightBgDark ? "text-indigo-300/70" : "text-slate-400",
+                        isLightBgDark ? "text-slate-300/70" : "text-slate-400",
                         !aberto && "-rotate-90",
                       )}
                       aria-hidden
@@ -387,10 +387,10 @@ export function SidebarContent({
                             "relative flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
                             isActive
                               ? isLightBgDark
-                                ? "bg-white text-indigo-900 shadow-sm font-bold dark:bg-accent dark:text-accent-foreground"
-                                : "bg-slate-900 text-white shadow-xs font-bold dark:bg-accent dark:text-accent-foreground"
+                                ? "bg-white text-slate-900 shadow-sm font-semibold dark:bg-accent dark:text-accent-foreground"
+                                : "bg-slate-900 text-white shadow-xs font-semibold dark:bg-accent dark:text-accent-foreground"
                               : isLightBgDark
-                                ? "text-indigo-200/80 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
+                                ? "text-slate-200/85 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
                                 : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground",
                             collapsed && "justify-center px-2 py-2 my-0.5 rounded-lg",
                           )}
@@ -423,10 +423,10 @@ export function SidebarContent({
                           "flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
                           pathname === group.hub.href
                             ? isLightBgDark
-                              ? "bg-white text-indigo-900 shadow-sm font-bold dark:bg-accent dark:text-accent-foreground"
-                              : "bg-slate-900 text-white shadow-xs font-bold dark:bg-accent dark:text-accent-foreground"
+                              ? "bg-white text-slate-900 shadow-sm font-semibold dark:bg-accent dark:text-accent-foreground"
+                              : "bg-slate-900 text-white shadow-xs font-semibold dark:bg-accent dark:text-accent-foreground"
                             : isLightBgDark
-                              ? "text-indigo-200/80 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
+                              ? "text-slate-200/85 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
                               : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground",
                           collapsed && "justify-center px-2",
                         )}
@@ -444,7 +444,7 @@ export function SidebarContent({
       </nav>
       <div className={cn(
         "border-t px-2 py-1 dark:border-border",
-        isLightBgDark ? "border-indigo-900/30" : "border-slate-200"
+        isLightBgDark ? "border-white/10" : "border-slate-200"
       )}>
         {rodape && (
           <Link
@@ -457,10 +457,10 @@ export function SidebarContent({
               "mb-0.5 flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
               pathname.startsWith(rodape.href)
                 ? isLightBgDark
-                  ? "bg-white text-indigo-900 shadow-sm font-bold dark:bg-accent dark:text-accent-foreground"
-                  : "bg-slate-900 text-white shadow-xs font-bold dark:bg-accent dark:text-accent-foreground"
+                  ? "bg-white text-slate-900 shadow-sm font-semibold dark:bg-accent dark:text-accent-foreground"
+                  : "bg-slate-900 text-white shadow-xs font-semibold dark:bg-accent dark:text-accent-foreground"
                 : isLightBgDark
-                  ? "text-indigo-200/80 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
+                  ? "text-slate-200/85 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
                   : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground",
               collapsed && "justify-center px-2 py-2 my-0.5 rounded-lg",
             )}
@@ -484,10 +484,10 @@ export function SidebarContent({
               "mb-0.5 flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition-[background-color,color,transform] duration-fast ease-out",
               pathname.startsWith(ajuda.href)
                 ? isLightBgDark
-                  ? "bg-white text-indigo-900 shadow-sm font-bold dark:bg-accent dark:text-accent-foreground"
-                  : "bg-slate-900 text-white shadow-xs font-bold dark:bg-accent dark:text-accent-foreground"
+                  ? "bg-white text-slate-900 shadow-sm font-semibold dark:bg-accent dark:text-accent-foreground"
+                  : "bg-slate-900 text-white shadow-xs font-semibold dark:bg-accent dark:text-accent-foreground"
                 : isLightBgDark
-                  ? "text-indigo-200/80 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
+                  ? "text-slate-200/85 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
                   : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground",
               collapsed && "justify-center px-2 py-2 my-0.5 rounded-lg",
             )}
@@ -541,7 +541,7 @@ function BotaoDeRecolher({
       className={cn(
         "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs transition-colors",
         isLightBgDark
-          ? "text-indigo-200/80 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
+          ? "text-slate-200/85 hover:bg-white/10 hover:text-white dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground"
           : "text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-accent/50 dark:hover:text-foreground",
         (collapsed || soIcone) && "justify-center px-2",
       )}
@@ -563,7 +563,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const customColor = activeOrg?.marca?.sidebarColor;
   const customDarkColor = activeOrg?.marca?.sidebarDarkColor;
 
-  const lightBg = customColor || "#1e0850";
+  const lightBg = customColor || "#0f1e36";
   const darkBg = customDarkColor || (customColor && eFundoEscuro(customColor) ? customColor : null);
   const isLightBgDark = eFundoEscuro(lightBg);
 
@@ -579,7 +579,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
         "bg-[var(--sidebar-custom-bg)]",
         darkBg ? "dark:bg-[var(--sidebar-custom-dark-bg)]" : "dark:bg-card dark:text-foreground dark:border-border",
         isLightBgDark
-          ? "text-white border-indigo-950/40"
+          ? "text-white border-white/10"
           : "text-slate-800 border-slate-200",
       )}
     >

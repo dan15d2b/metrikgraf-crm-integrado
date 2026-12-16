@@ -60,6 +60,13 @@ import {
   PillNav,
   SpotlightCard,
 } from "@/components/metrikgraf/ui/MotionPrimitives";
+import {
+  TREMOR_AXIS_TICK,
+  TREMOR_CHART_COLORS,
+  TREMOR_GRID_PROPS,
+  TREMOR_TOOLTIP_STYLE,
+  TremorKpiCard,
+} from "@/components/metrikgraf/ui/TremorPrimitives";
 import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
 import { Button } from "@/components/ui/button";
 import {
@@ -559,7 +566,7 @@ export function FinanceiroWorkspaceView({
   const receberCount = lancamentos.filter((l) => l.tipo === "receber").length;
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
       {/* Cabeçalho da Página */}
       <div
         className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 shadow-xs sm:p-5"
@@ -656,7 +663,7 @@ export function FinanceiroWorkspaceView({
             <span>{t("Saldo Caixa Realizado")}</span>
             <Wallet className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
           </div>
-          <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
+          <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
             <CountUp value={metrics.saldoRealizado} prefix="R$ " decimals={2} />
           </div>
           <div className="mt-1.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
@@ -673,7 +680,7 @@ export function FinanceiroWorkspaceView({
             <ArrowDownCircle className="h-4 w-4" style={{ color: "var(--crm-accent)" }} />
           </div>
           <div
-            className="mt-2 font-mono text-2xl font-extrabold tabular-nums"
+            className="mt-2 text-2xl font-bold tracking-tight tabular-nums"
             style={{ color: "var(--crm-accent)" }}
           >
             <CountUp value={metrics.receberAberto} prefix="R$ " decimals={2} />
@@ -692,7 +699,7 @@ export function FinanceiroWorkspaceView({
             <ArrowUpCircle className="h-4 w-4" style={{ color: "var(--crm-coral-fg)" }} />
           </div>
           <div
-            className="mt-2 font-mono text-2xl font-extrabold tabular-nums"
+            className="mt-2 text-2xl font-bold tracking-tight tabular-nums"
             style={{ color: "var(--crm-coral-fg)" }}
           >
             <CountUp value={metrics.pagarAberto} prefix="R$ " decimals={2} />
@@ -713,7 +720,7 @@ export function FinanceiroWorkspaceView({
             <AlertTriangle className="h-4 w-4" style={{ color: "var(--crm-amber-fg)" }} />
           </div>
           <div
-            className="mt-2 font-mono text-2xl font-extrabold tabular-nums"
+            className="mt-2 text-2xl font-bold tracking-tight tabular-nums"
             style={{
               color:
                 metrics.alertasCount > 0 ? "var(--crm-amber-fg)" : "var(--crm-text)",
@@ -972,7 +979,7 @@ export function FinanceiroWorkspaceView({
               <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
                 {t("Entradas Liquidadas")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold" style={{ color: "var(--crm-accent)" }}>
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: "var(--crm-accent)" }}>
                 {formatBRL(metrics.receberPago)}
               </div>
             </div>
@@ -986,7 +993,7 @@ export function FinanceiroWorkspaceView({
               <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
                 {t("Saídas Liquidadas")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold" style={{ color: "var(--crm-coral-fg)" }}>
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums" style={{ color: "var(--crm-coral-fg)" }}>
                 {formatBRL(metrics.pagarPago)}
               </div>
             </div>
@@ -1000,7 +1007,7 @@ export function FinanceiroWorkspaceView({
               <div className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
                 {t("Saldo Projetado (Realizado + Aberto)")}
               </div>
-              <div className="mt-2 font-mono text-2xl font-extrabold">
+              <div className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
                 {formatBRL(metrics.saldoProjetado)}
               </div>
             </div>
@@ -1295,136 +1302,56 @@ export function FinanceiroWorkspaceView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <Card className="rounded-xl border-emerald-200/80 bg-gradient-to-br from-emerald-50/50 to-emerald-100/20 shadow-xs dark:border-emerald-900/60 dark:from-emerald-950/20 dark:to-transparent">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                  {t("Faturado no Mês")}
-                </CardTitle>
-                <PhosphorCheckCircle
-                  size={20}
-                  weight="fill"
-                  className="text-emerald-600 dark:text-emerald-400"
-                />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-black text-emerald-950 dark:text-emerald-50">
-                  {formatBRL(metricas.faturamentoMesAtualCents / 100)}
-                </div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                  {metricas.variacaoMoMPercent >= 0 ? (
-                    <span className="flex items-center font-bold text-emerald-600 dark:text-emerald-400">
-                      <TrendUp size={14} weight="bold" className="mr-0.5" />+
-                      {metricas.variacaoMoMPercent}%
-                    </span>
-                  ) : (
-                    <span className="flex items-center font-bold text-rose-600 dark:text-rose-400">
-                      <TrendDown size={14} weight="bold" className="mr-0.5" />
-                      {metricas.variacaoMoMPercent}%
-                    </span>
-                  )}
-                  <span className="font-medium text-muted-foreground">
-                    {t("vs mês anterior")}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <TremorKpiCard
+              title={t("Faturado no Mês")}
+              value={formatBRL(metricas.faturamentoMesAtualCents / 100)}
+              tone="positive"
+              icon={<PhosphorCheckCircle size={18} weight="fill" className="text-emerald-600 dark:text-emerald-400" />}
+              badge={
+                metricas.variacaoMoMPercent >= 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <TrendUp size={13} weight="bold" className="mr-0.5" />+
+                    {metricas.variacaoMoMPercent}%
                   </span>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {metricas.pedidosFechadosMesAtualCount}{" "}
-                  {t("pedidos concluídos no mês")}
-                </p>
-              </CardContent>
-            </Card>
+                ) : (
+                  <span className="inline-flex items-center rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                    <TrendDown size={13} weight="bold" className="mr-0.5" />
+                    {metricas.variacaoMoMPercent}%
+                  </span>
+                )
+              }
+              subtitle={`${metricas.pedidosFechadosMesAtualCount} ${t("pedidos concluídos no mês")}`}
+            />
 
-            <Card className="rounded-xl border-blue-200/80 bg-gradient-to-br from-blue-50/50 to-blue-100/20 shadow-xs dark:border-blue-900/60 dark:from-blue-950/20 dark:to-transparent">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-300">
-                  {t("Em Produção")}
-                </CardTitle>
-                <PhosphorPackage
-                  size={20}
-                  weight="fill"
-                  className="text-blue-600 dark:text-blue-400"
-                />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-black text-blue-950 dark:text-blue-50">
-                  {formatBRL(metricas.emProducaoCents / 100)}
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-blue-700 dark:text-blue-300">
-                  {t("Receita aprovada na fábrica")}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {metricas.emProducaoCount} {t("ordens de serviço ativas")}
-                </p>
-              </CardContent>
-            </Card>
+            <TremorKpiCard
+              title={t("Em Produção")}
+              value={formatBRL(metricas.emProducaoCents / 100)}
+              tone="accent"
+              icon={<PhosphorPackage size={18} weight="fill" className="text-primary" />}
+              subtitle={`${metricas.emProducaoCount} ${t("ordens de serviço ativas")}`}
+            />
 
-            <Card className="rounded-xl border-amber-200/80 bg-gradient-to-br from-amber-50/50 to-amber-100/20 shadow-xs dark:border-amber-900/60 dark:from-amber-950/20 dark:to-transparent">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                  {t("Orçamentos Abertos")}
-                </CardTitle>
-                <FileText className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-black text-amber-950 dark:text-amber-50">
-                  {formatBRL(metricas.propostasAbertasCents / 100)}
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                  {t("Pipeline de orçamentos enviados")}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {metricas.propostasAbertasCount} {t("propostas em negociação")}
-                </p>
-              </CardContent>
-            </Card>
+            <TremorKpiCard
+              title={t("Orçamentos Abertos")}
+              value={formatBRL(metricas.propostasAbertasCents / 100)}
+              icon={<FileText className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
+              subtitle={`${metricas.propostasAbertasCount} ${t("propostas em negociação")}`}
+            />
 
-            <Card className="rounded-xl border-indigo-200/80 bg-gradient-to-br from-indigo-50/50 to-indigo-100/20 shadow-xs dark:border-indigo-900/60 dark:from-indigo-950/20 dark:to-transparent">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
-                  {t("Ticket Médio")}
-                </CardTitle>
-                <CurrencyDollar
-                  size={20}
-                  weight="fill"
-                  className="text-indigo-600 dark:text-indigo-400"
-                />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-black text-indigo-950 dark:text-indigo-50">
-                  {formatBRL(metricas.ticketMedioCents / 100)}
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300">
-                  {t("Média por pedido fechado")}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {t("Baseado nas ordens ativas e concluídas")}
-                </p>
-              </CardContent>
-            </Card>
+            <TremorKpiCard
+              title={t("Ticket Médio")}
+              value={formatBRL(metricas.ticketMedioCents / 100)}
+              icon={<CurrencyDollar size={18} weight="fill" className="text-muted-foreground" />}
+              subtitle={t("Média por pedido fechado")}
+            />
 
-            <Card className="rounded-xl border-purple-200/80 bg-gradient-to-br from-purple-50/50 to-purple-100/20 shadow-xs dark:border-purple-900/60 dark:from-purple-950/20 dark:to-transparent">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-wider text-purple-800 dark:text-purple-300">
-                  {t("Projeção Próx. Mês")}
-                </CardTitle>
-                <ChartLineUp
-                  size={20}
-                  weight="fill"
-                  className="text-purple-600 dark:text-purple-400"
-                />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-black text-purple-950 dark:text-purple-50">
-                  {formatBRL(metricas.projecaoProximoMesCents / 100)}
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-purple-700 dark:text-purple-300">
-                  {t("Cenário Realista (Run-rate + 35% conv.)")}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {t("Conservador")}: {formatBRL(metricas.projecaoConservadoraCents / 100)}
-                </p>
-              </CardContent>
-            </Card>
+            <TremorKpiCard
+              title={t("Projeção Próx. Mês")}
+              value={formatBRL(metricas.projecaoProximoMesCents / 100)}
+              icon={<ChartLineUp size={18} weight="fill" className="text-primary" />}
+              subtitle={`${t("Conservador")}: ${formatBRL(metricas.projecaoConservadoraCents / 100)}`}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -1442,25 +1369,21 @@ export function FinanceiroWorkspaceView({
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={dadosGraficoMensal}
-                      margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+                      margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                      <XAxis dataKey="name" tickLine={false} tick={{ fontSize: 12 }} />
+                      <CartesianGrid {...TREMOR_GRID_PROPS} />
+                      <XAxis dataKey="name" tickLine={false} axisLine={false} tick={TREMOR_AXIS_TICK} />
                       <YAxis
                         tickLine={false}
                         axisLine={false}
-                        tick={{ fontSize: 12 }}
+                        tick={TREMOR_AXIS_TICK}
                         tickFormatter={(v) =>
                           `R$ ${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`
                         }
                       />
                       <Tooltip
                         formatter={(val) => [formatBRL(Number(val ?? 0)), ""]}
-                        contentStyle={{
-                          borderRadius: "8px",
-                          fontSize: "12px",
-                          border: "1px solid #e2e8f0",
-                        }}
+                        contentStyle={TREMOR_TOOLTIP_STYLE}
                       />
                       <Legend
                         iconType="circle"
@@ -1469,13 +1392,13 @@ export function FinanceiroWorkspaceView({
                       <Bar
                         dataKey="faturado"
                         name={t("Faturado (R$)")}
-                        fill="#10b981"
+                        fill={TREMOR_CHART_COLORS.navy}
                         radius={[4, 4, 0, 0]}
                       />
                       <Bar
                         dataKey="producao"
                         name={t("Em Produção (R$)")}
-                        fill="#3b82f6"
+                        fill={TREMOR_CHART_COLORS.steel}
                         radius={[4, 4, 0, 0]}
                       />
                     </BarChart>
@@ -1498,31 +1421,27 @@ export function FinanceiroWorkspaceView({
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart
                       data={dadosGraficoDiario}
-                      margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+                      margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
                     >
                       <defs>
                         <linearGradient id="corFaturamento" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                          <stop offset="5%" stopColor={TREMOR_CHART_COLORS.navy} stopOpacity={0.28} />
+                          <stop offset="95%" stopColor={TREMOR_CHART_COLORS.navy} stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                      <XAxis dataKey="name" tickLine={false} tick={{ fontSize: 12 }} />
+                      <CartesianGrid {...TREMOR_GRID_PROPS} />
+                      <XAxis dataKey="name" tickLine={false} axisLine={false} tick={TREMOR_AXIS_TICK} />
                       <YAxis
                         tickLine={false}
                         axisLine={false}
-                        tick={{ fontSize: 12 }}
+                        tick={TREMOR_AXIS_TICK}
                         tickFormatter={(v) =>
                           `R$ ${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`
                         }
                       />
                       <Tooltip
                         formatter={(val) => [formatBRL(Number(val ?? 0)), ""]}
-                        contentStyle={{
-                          borderRadius: "8px",
-                          fontSize: "12px",
-                          border: "1px solid #e2e8f0",
-                        }}
+                        contentStyle={TREMOR_TOOLTIP_STYLE}
                       />
                       <Legend
                         iconType="circle"
@@ -1532,8 +1451,8 @@ export function FinanceiroWorkspaceView({
                         type="monotone"
                         dataKey="acumulado"
                         name={t("Acumulado (R$)")}
-                        stroke="#10b981"
-                        strokeWidth={2.5}
+                        stroke={TREMOR_CHART_COLORS.navy}
+                        strokeWidth={2.25}
                         fillOpacity={1}
                         fill="url(#corFaturamento)"
                       />
@@ -1541,7 +1460,7 @@ export function FinanceiroWorkspaceView({
                         type="monotone"
                         dataKey="projecao"
                         name={t("Ritmo Projetado (R$)")}
-                        stroke="#94a3b8"
+                        stroke={TREMOR_CHART_COLORS.slate}
                         strokeDasharray="4 4"
                         strokeWidth={2}
                         dot={false}
@@ -1554,13 +1473,13 @@ export function FinanceiroWorkspaceView({
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Card className="rounded-xl border-purple-200/80 shadow-xs lg:col-span-1 dark:border-purple-900/60">
+            <Card className="rounded-xl shadow-xs lg:col-span-1">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <ChartLineUp
                     size={20}
                     weight="bold"
-                    className="text-purple-600 dark:text-purple-400"
+                    className="text-primary"
                   />
                   <CardTitle className="text-base font-bold">
                     {t("Projeção para o Próximo Mês")}
@@ -1573,13 +1492,13 @@ export function FinanceiroWorkspaceView({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+                <div className="rounded-xl border border-border bg-muted/40 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-200">
-                      <ShieldCheck size={16} weight="fill" className="text-slate-500" />
+                    <span className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
+                      <ShieldCheck size={16} weight="fill" className="text-muted-foreground" />
                       {t("Cenário Conservador")}
                     </span>
-                    <span className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    <span className="text-sm font-bold text-foreground tabular-nums">
                       {formatBRL(metricas.projecaoConservadoraCents / 100)}
                     </span>
                   </div>
@@ -1590,30 +1509,30 @@ export function FinanceiroWorkspaceView({
                   </p>
                 </div>
 
-                <div className="rounded-xl border-2 border-purple-300 bg-purple-50/70 p-4 dark:border-purple-800 dark:bg-purple-950/40">
+                <div className="rounded-xl border border-primary/50 bg-primary/5 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[13px] font-black text-purple-900 dark:text-purple-200">
+                    <span className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
                       <Scales
                         size={16}
                         weight="fill"
-                        className="text-purple-600 dark:text-purple-400"
+                        className="text-primary"
                       />
                       {t("Cenário Realista (Recomendado)")}
                     </span>
-                    <span className="text-base font-black text-purple-950 dark:text-purple-100">
+                    <span className="text-base font-bold text-primary tabular-nums">
                       {formatBRL(metricas.projecaoProximoMesCents / 100)}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-purple-900/80 dark:text-purple-300">
+                  <p className="mt-1.5 text-xs text-muted-foreground">
                     {t(
                       "Run-rate da fábrica mantido + conversão média de 35% das propostas em aberto.",
                     )}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-emerald-300 bg-emerald-50/60 p-4 dark:border-emerald-800 dark:bg-emerald-950/40">
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-[13px] font-bold text-emerald-900 dark:text-emerald-200">
+                    <span className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
                       <RocketLaunch
                         size={16}
                         weight="fill"
@@ -1621,7 +1540,7 @@ export function FinanceiroWorkspaceView({
                       />
                       {t("Cenário Otimista")}
                     </span>
-                    <span className="text-sm font-black text-emerald-950 dark:text-emerald-100">
+                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {formatBRL(metricas.projecaoOtimistaCents / 100)}
                     </span>
                   </div>
@@ -1637,7 +1556,7 @@ export function FinanceiroWorkspaceView({
             <Card className="rounded-xl shadow-xs lg:col-span-2">
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  <Tag size={20} weight="bold" className="text-blue-600 dark:text-blue-400" />
+                  <Tag size={20} weight="bold" className="text-primary" />
                   <CardTitle className="text-base font-bold">
                     {t("Faturamento por Tipo de Material")}
                   </CardTitle>
@@ -1657,12 +1576,12 @@ export function FinanceiroWorkspaceView({
                   ) : (
                     metricas.categoriasMaterial.map((cat, index) => {
                       const coresBarra = [
-                        "bg-emerald-500",
-                        "bg-blue-500",
-                        "bg-indigo-500",
-                        "bg-purple-500",
-                        "bg-amber-500",
-                        "bg-rose-500",
+                        "bg-blue-700",
+                        "bg-sky-600",
+                        "bg-slate-600",
+                        "bg-teal-700",
+                        "bg-amber-600",
+                        "bg-slate-400",
                       ];
                       const cor = coresBarra[index % coresBarra.length] ?? "bg-primary";
 

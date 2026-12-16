@@ -403,7 +403,7 @@ export function OsWorkspaceView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1620px] space-y-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1640px] space-y-5">
       {/* Cabeçalho compacto da Página */}
       <div
         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-xs"
@@ -515,9 +515,9 @@ export function OsWorkspaceView({
       </div>
 
       {/* Workspace Principal: Quadro/Lista à Esquerda + Inspetor Detalhes & Caixa à Direita */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
         {viewMode === "quadro" ? (
-          <div className="overflow-x-auto pb-2">
+          <div className="min-w-0 overflow-x-auto pb-2">
             <div className="flex min-w-max gap-3.5">
               {OS_KANBAN_COLUMNS.map((col) => {
                 const cards = filteredOrdens.filter((o) => o.etapaKanban === col.id);
@@ -537,7 +537,7 @@ export function OsWorkspaceView({
                       e.preventDefault();
                       handleDropOnColumn(col.id);
                     }}
-                    className="flex h-[calc(100dvh-235px)] min-h-[420px] max-h-[780px] w-[272px] shrink-0 flex-col rounded-xl border p-3 transition-colors duration-150"
+                    className="flex h-[calc(100dvh-225px)] min-h-[340px] max-h-[780px] w-[268px] shrink-0 flex-col rounded-xl border p-3 transition-colors duration-150 sm:w-[272px]"
                     style={{
                       backgroundColor: isOver
                         ? "var(--crm-accent-soft)"
@@ -677,7 +677,7 @@ export function OsWorkspaceView({
           </div>
         ) : (
           <section
-            className="overflow-hidden rounded-xl border shadow-xs"
+            className="min-w-0 overflow-hidden rounded-xl border shadow-xs"
             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
           >
             <div className="overflow-x-auto">

@@ -605,7 +605,7 @@ export function Ge4PlanoTechGrid({
               aria-label="Cores Frente e Verso"
               value={normalizedCores}
               onChange={(e) => onChangePlano((pl) => ({ ...pl, cores: e.target.value }))}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-[13px] font-semibold text-slate-900 outline-none focus:border-sky-500"
+              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-[13px] font-semibold text-slate-900 outline-hidden focus:border-sky-500"
             >
               <option value="4x0">4x0 (Só Frente)</option>
               <option value="4x4">4x4 (Frente e Verso)</option>
@@ -617,6 +617,20 @@ export function Ge4PlanoTechGrid({
           </div>
         </div>
       </div>
+
+      {planoCalc?.alertasTecnicos && planoCalc.alertasTecnicos.length > 0 && (
+        <div
+          role="status"
+          className="rounded-lg border px-3 py-2 text-xs font-medium"
+          style={{
+            borderColor: "var(--crm-amber)",
+            backgroundColor: "var(--crm-amber-soft)",
+            color: "var(--crm-amber-fg)",
+          }}
+        >
+          {planoCalc.alertasTecnicos.join(" • ")}
+        </div>
+      )}
 
       {/* ESPECIALIZAÇÃO CONTEXTUAL: CHAPA RETALHO | BLOCOS VIAS | REVISTA CADERNOS */}
       {(isChapa || isBloco || isEditorial) && (

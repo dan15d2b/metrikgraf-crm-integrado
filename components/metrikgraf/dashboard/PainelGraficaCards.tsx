@@ -83,7 +83,7 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
           </Link>
         </div>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="font-mono text-2xl font-extrabold tabular-nums">
+          <span className="text-2xl font-bold tracking-tight tabular-nums">
             {data.ordensServico.ativas}
           </span>
           {data.ordensServico.atrasadas > 0 ? (
@@ -97,7 +97,7 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
         </div>
         <div className="mt-2 text-xs text-text-muted">
           {t("Em produção:")}{" "}
-          <span className="font-mono font-semibold text-foreground">
+          <span className="font-semibold text-foreground tabular-nums">
             {formatBRL(data.ordensServico.valorEmProducao)}
           </span>
         </div>
@@ -126,7 +126,7 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
               <li key={maq.id} className="text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-semibold">{maq.nome}</span>
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-text-muted">
+                  <span className="shrink-0 text-xs tabular-nums text-text-muted">
                     {formatNumberBR(maq.horasAlocadas, 1, 1)}h ({formatNumberBR(maq.ocupacaoPct, 0, 1)}%)
                   </span>
                 </div>
@@ -160,10 +160,10 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
           </Link>
         </div>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="font-mono text-2xl font-extrabold tabular-nums">
+          <span className="text-2xl font-bold tracking-tight tabular-nums">
             {data.orcamentos.emAbertoCount}
           </span>
-          <span className="font-mono text-[13px] font-semibold text-foreground">
+          <span className="text-[13px] font-semibold text-foreground tabular-nums">
             {formatBRL(data.orcamentos.valorEmAberto)}
           </span>
         </div>
@@ -202,12 +202,12 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
               </Link>
             </div>
             <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-mono text-2xl font-extrabold tabular-nums">
+              <span className="text-2xl font-bold tracking-tight tabular-nums">
                 {formatBRL(data.financeiro.saldoMes)}
               </span>
               <span className="text-xs font-medium text-text-muted">
                 {t("Margem média:")}{" "}
-                <span className="font-mono font-semibold text-foreground">
+                <span className="font-semibold text-foreground tabular-nums">
                   {formatNumberBR(data.financeiro.margemMediaPct, 1, 1)}%
                 </span>
               </span>
