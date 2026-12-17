@@ -20,6 +20,8 @@ import {
 import {
   buildOrdemServicoFromOrcamento,
   computeOsFinanceiro,
+  groupOsProducaoPorItem,
+  resolveOsItens,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { validateKanbanTransition } from "@/lib/metrikgraf/validators/ordensServico";
 
@@ -226,5 +228,124 @@ describe("Ordens de Serviço (Conversão, Caixa Múltiplo e Trava de Sinal)", ()
       produtos: DEFAULT_PRODUTOS_SEED,
     });
     expect(osBanner.snapshotProducao.planos[0]!.sangriaMm).toBe(50);
+  });
+
+  it("gera O.S. multi-item com imposição real, folhas reais e separação completa por item", () => {
+    const orcamentos = buildDefaultOrcamentosSeed({
+      clientes: DEFAULT_CLIENTES_SEED,
+      produtos: DEFAULT_PRODUTOS_SEED,
+      catalog,
+      configFinanceira: DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+    });
+    const folderOrc = orcamentos.find((o) => o.numeroSequencial === 1001)!;
+    const baseItem = folderOrc.itens[0]!;
+
+    const item1 = {
+      ...baseItem,
+      id: "itm-menu-1",
+      tituloServico: "Menus - Papel Telado",
+      quantidade: 164,
+      unidadeComercial: "Un",
+      prazoDiasUteis: 2,
+      planos: [
+        {
+          ...baseItem.planos[0]!,
+          id: "pln-menu-1",
+          nome: "Plano #1",
+          larguraCm: 20,
+          alturaCm: 10,
+          cores: "4x0",
+        },
+      ],
+    };
+
+    const item2 = {
+      ...baseItem,
+      id: "itm-cartao-2",
+      tituloServico: "Cartão",
+      quantidade: 120,
+      unidadeComercial: "Un",
+      prazoDiasUteis: 1,
+      planos: [
+        {
+          ...baseItem.planos[0]!,
+          id: "pln-cartao-1",
+          nome: "Plano #1",
+          larguraCm: 5,
+          alturaCm: 5,
+          cores: "4x0",
+        },
+      ],
+    };
+
+    const multiOrc = {
+      ...folderOrc,
+      itens: [item1, item2],
+    };
+
+    const os = buildOrdemServicoFromOrcamento({
+      orcamento: multiOrc,
+      selectedItemIndexes: [0, 1],
+      catalog,
+      configFinanceira: DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
+      clientes: DEFAULT_CLIENTES_SEED,
+      produtos: DEFAULT_PRODUTOS_SEED,
+      nextSeq: 1099,
+    });
+
+    // Não deve somar 164 + 120 = 284 Un nem perder a lista separada de itens
+    expect(os.quantidade).toBe(2);
+    expect(os.unidadeComercial).toBe("Itens");
+    expect(os.tipoOrcamentoNome).toBe("2 Itens");
+
+    const itens = resolveOsItens({
+      tituloServico: os.tituloServico,
+      tipoOrcamentoNome: os.tipoOrcamentoNome,
+      quantidade: os.quantidade,
+      unidadeComercial: os.unidadeComercial,
+      valorTotal: os.valorTotal,
+      snapshotProducao: os.snapshotProducao,
+    });
+    expect(itens).toHaveLength(2);
+    expect(itens[0]!.tituloServico).toBe("Menus - Papel Telado");
+    expect(itens[0]!.quantidade).toBe(164);
+    expect(itens[1]!.tituloServico).toBe("Cartão");
+    expect(itens[1]!.quantidade).toBe(120);
+    expect(itens[0]!.valorTotal + itens[1]!.valorTotal).toBeCloseTo(os.valorTotal, 2);
+
+    // Imposição e folhas REAIS em ambos os itens (não pode zerar nem cair em 1x1)
+    expect(os.snapshotProducao.planos).toHaveLength(2);
+    const plMenu = os.snapshotProducao.planos[0]!;
+    const plCartao = os.snapshotProducao.planos[1]!;
+    expect(plMenu.itemId).toBe("itm-menu-1");
+    expect(plMenu.numeroItem).toBe(1);
+    expect(plMenu.effectiveUp).toBeGreaterThan(1);
+    expect(plMenu.folhasBrutasMaquina).toBeGreaterThan(0);
+    expect(plMenu.folhasInteirasEstoque).toBeGreaterThan(0);
+
+    expect(plCartao.itemId).toBe("itm-cartao-2");
+    expect(plCartao.numeroItem).toBe(2);
+    expect(plCartao.effectiveUp).toBeGreaterThan(plMenu.effectiveUp);
+    expect(plCartao.folhasBrutasMaquina).toBeGreaterThan(0);
+    expect(plCartao.folhasInteirasEstoque).toBeGreaterThan(0);
+
+    // Agrupamento de produção por item não mistura planos nem roteiro
+    const { grupos, semItem } = groupOsProducaoPorItem({
+      tituloServico: os.tituloServico,
+      tipoOrcamentoNome: os.tipoOrcamentoNome,
+      quantidade: os.quantidade,
+      unidadeComercial: os.unidadeComercial,
+      valorTotal: os.valorTotal,
+      snapshotProducao: os.snapshotProducao,
+    });
+    expect(grupos).toHaveLength(2);
+    expect(semItem.planos).toHaveLength(0);
+    expect(semItem.roteiro).toHaveLength(0);
+    expect(grupos[0]!.planos).toHaveLength(1);
+    expect(grupos[0]!.planos[0]!.comercialWCm).toBe(20);
+    expect(grupos[1]!.planos).toHaveLength(1);
+    expect(grupos[1]!.planos[0]!.comercialWCm).toBe(5);
+    expect(grupos[0]!.roteiro.every((r) => r.itemId === "itm-menu-1")).toBe(true);
+    expect(grupos[1]!.roteiro.every((r) => r.itemId === "itm-cartao-2")).toBe(true);
   });
 });

@@ -66,8 +66,29 @@ export const OsEstruturaMetalonSnapshotSchema = z.object({
 });
 export type OsEstruturaMetalonSnapshot = z.infer<typeof OsEstruturaMetalonSnapshotSchema>;
 
+export const OsItemSnapshotSchema = z.object({
+  itemId: z.string().min(1),
+  numeroItem: z.number().int().min(1).default(1),
+  tituloServico: z.string().min(1),
+  tipoOrcamentoNome: z.string().default("Produção Gráfica"),
+  quantidade: z.number().finite().positive().default(1),
+  unidadeComercial: z.string().default("Un"),
+  valorUnitario: z.number().finite().nonnegative().default(0),
+  valorTotal: z.number().finite().nonnegative().default(0),
+  prazoDiasUteis: z.number().int().min(1).optional().nullable().default(null),
+  especificacaoResumo: z.string().default(""),
+  acabamentosResumo: z.string().default(""),
+  observacoes: z.string().optional().nullable().default(null),
+});
+export type OsItemSnapshot = z.infer<typeof OsItemSnapshotSchema>;
+
 export const OsPlanoSnapshotSchema = z.object({
   planoId: z.string().min(1),
+  itemId: z.string().optional().nullable(),
+  numeroItem: z.number().int().min(1).optional().nullable(),
+  itemTitulo: z.string().optional().nullable(),
+  itemQuantidade: z.number().finite().positive().optional().nullable(),
+  itemUnidade: z.string().optional().nullable(),
   nome: z.string().min(1),
   cores: z.string().default("4x4"),
   densidade: z.string().default("Media"),
@@ -110,6 +131,9 @@ export type OsPlanoSnapshot = z.infer<typeof OsPlanoSnapshotSchema>;
 
 export const OsRoteiroEtapaSchema = z.object({
   id: z.string().min(1),
+  itemId: z.string().optional().nullable(),
+  numeroItem: z.number().int().min(1).optional().nullable(),
+  itemTitulo: z.string().optional().nullable(),
   etapa: z.string().min(1),
   planoNome: z.string().min(1),
   equipamentoProcesso: z.string().min(1),
@@ -120,12 +144,17 @@ export const OsRoteiroEtapaSchema = z.object({
 export type OsRoteiroEtapa = z.infer<typeof OsRoteiroEtapaSchema>;
 
 export const OsInsumoExtraSnapshotSchema = z.object({
+  itemId: z.string().optional().nullable(),
+  numeroItem: z.number().int().min(1).optional().nullable(),
+  itemTitulo: z.string().optional().nullable(),
   nome: z.string().min(1),
   quantidade: z.number().finite().nonnegative(),
   unidade: z.string().default("un"),
 });
+export type OsInsumoExtraSnapshot = z.infer<typeof OsInsumoExtraSnapshotSchema>;
 
 export const OsSnapshotProducaoSchema = z.object({
+  itens: z.array(OsItemSnapshotSchema).default([]),
   planos: z.array(OsPlanoSnapshotSchema).default([]),
   roteiro: z.array(OsRoteiroEtapaSchema).default([]),
   insumosExtras: z.array(OsInsumoExtraSnapshotSchema).default([]),
@@ -177,6 +206,7 @@ export const OrdemServicoCreateSchema = z.object({
   instrucoesTecnicas: z.string().optional().nullable(),
   checklist: z.array(OsChecklistItemSchema).default([]),
   snapshotProducao: OsSnapshotProducaoSchema.default({
+    itens: [],
     planos: [],
     roteiro: [],
     insumosExtras: [],

@@ -37,6 +37,7 @@ export interface TenantEmpresaInfo {
   cnpj: string;
   inscricaoEstadual: string;
   telefoneWhatsapp: string;
+  email?: string | null;
   enderecoCompleto: string;
   logoUrl: string | null;
 }

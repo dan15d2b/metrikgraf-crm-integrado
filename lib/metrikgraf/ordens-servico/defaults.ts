@@ -4,6 +4,7 @@ import {
   calcularOrcamentoCompleto,
   type CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
+import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import type {
   ConfigFinanceiraCompleta,
   OrcamentoRecord,
@@ -18,6 +19,8 @@ import {
   type OsClienteSnapshot,
   type OsEstruturaMetalonSnapshot,
   type OsEtapaKanban,
+  type OsInsumoExtraSnapshot,
+  type OsItemSnapshot,
   type OsPagamentoInput,
   type OsPlanoSnapshot,
   type OsRoteiroEtapa,
@@ -82,9 +85,10 @@ export interface OrdemServicoRecord {
   checklist: OsChecklistItem[];
   estoqueBaixadoEm?: string | null;
   snapshotProducao: {
+    itens?: OsItemSnapshot[];
     planos: OsPlanoSnapshot[];
     roteiro: OsRoteiroEtapa[];
-    insumosExtras: Array<{ nome: string; quantidade: number; unidade: string }>;
+    insumosExtras: OsInsumoExtraSnapshot[];
   };
   pagamentos: OsPagamentoRecord[];
   documentosFiscais?: OsDocumentoFiscalResumo[];
@@ -366,9 +370,159 @@ function buildInstrucaoAlmoxarifado(params: {
   return `Retirar ${params.folhasInteirasEstoque} fls inteiras (${params.stockWCm}×${params.stockHCm} cm) → cortar em ${params.folhasBrutasMaquina} fls (${params.formatoCorteLabel} • ${formatNumberBR(params.cutWCm, 1, 1)}×${formatNumberBR(params.cutHCm, 1, 1)} cm)`;
 }
 
+function formatCoresResumoOs(cores?: string | null): string {
+  const c = (cores ?? "").trim();
+  if (!c) return "";
+  if (c.toLowerCase() === "sem_impressao") return "Sem impressão";
+  if (/cores?$/i.test(c)) return c;
+  return `${c} cores`;
+}
+
+export function resolveOsItens(
+  os: Pick<
+    OrdemServicoRecord,
+    "tituloServico" | "tipoOrcamentoNome" | "quantidade" | "unidadeComercial" | "valorTotal" | "snapshotProducao"
+  >,
+): OsItemSnapshot[] {
+  const persisted = os.snapshotProducao?.itens;
+  if (Array.isArray(persisted) && persisted.length > 0) {
+    return persisted;
+  }
+
+  const planos = os.snapshotProducao?.planos ?? [];
+  const especs = planos
+    .map((pl) => {
+      const parts = [
+        `${formatNumberBR(pl.comercialWCm, 0, 1)}×${formatNumberBR(pl.comercialHCm, 0, 1)} cm`,
+        formatCoresResumoOs(pl.cores),
+        pl.substratoNome && pl.substratoNome !== "Substrato não especificado" ? pl.substratoNome : "",
+      ].filter(Boolean);
+      return planos.length > 1 ? `${pl.nome}: ${parts.join(" • ")}` : parts.join(" • ");
+    })
+    .filter(Boolean)
+    .join(" | ");
+
+  const acabNames = Array.from(
+    new Set(
+      (os.snapshotProducao?.roteiro ?? [])
+        .filter((r) => /acabamento/i.test(r.etapa))
+        .map((r) => r.equipamentoProcesso.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  const qty = Math.max(1, Number(os.quantidade || 1));
+  const total = Math.max(0, Number(os.valorTotal || 0));
+  return [
+    {
+      itemId: "item-legacy-1",
+      numeroItem: 1,
+      tituloServico: sanitizeTextoSemTerceirizacao(os.tituloServico, "Serviço Gráfico"),
+      tipoOrcamentoNome: sanitizeTextoSemTerceirizacao(os.tipoOrcamentoNome, "Produção Gráfica"),
+      quantidade: qty,
+      unidadeComercial: os.unidadeComercial || "Un",
+      valorUnitario: Math.round((total / qty) * 100) / 100,
+      valorTotal: Math.round(total * 100) / 100,
+      prazoDiasUteis: null,
+      especificacaoResumo: especs,
+      acabamentosResumo: acabNames.join(", "),
+      observacoes: null,
+    },
+  ];
+}
+
+export interface OsItemProducaoGrupo {
+  item: OsItemSnapshot;
+  planos: OsPlanoSnapshot[];
+  roteiro: OsRoteiroEtapa[];
+  insumosExtras: OsInsumoExtraSnapshot[];
+}
+
+export function groupOsProducaoPorItem(
+  os: Pick<
+    OrdemServicoRecord,
+    "tituloServico" | "tipoOrcamentoNome" | "quantidade" | "unidadeComercial" | "valorTotal" | "snapshotProducao"
+  >,
+): {
+  grupos: OsItemProducaoGrupo[];
+  semItem: {
+    planos: OsPlanoSnapshot[];
+    roteiro: OsRoteiroEtapa[];
+    insumosExtras: OsInsumoExtraSnapshot[];
+  };
+} {
+  const itens = resolveOsItens(os);
+  const allPlanos = os.snapshotProducao?.planos ?? [];
+  const allRoteiro = os.snapshotProducao?.roteiro ?? [];
+  const allInsumos = os.snapshotProducao?.insumosExtras ?? [];
+
+  if (itens.length <= 1) {
+    return {
+      grupos: itens.map((item) => ({
+        item,
+        planos: allPlanos,
+        roteiro: allRoteiro,
+        insumosExtras: allInsumos,
+      })),
+      semItem: { planos: [], roteiro: [], insumosExtras: [] },
+    };
+  }
+
+  const matchedPlanoIds = new Set<number>();
+  const matchedRotIds = new Set<number>();
+  const matchedInsIds = new Set<number>();
+
+  const grupos: OsItemProducaoGrupo[] = itens.map((item) => {
+    const planos: OsPlanoSnapshot[] = [];
+    allPlanos.forEach((pl, idx) => {
+      if (matchedPlanoIds.has(idx)) return;
+      const byId = Boolean(pl.itemId && pl.itemId === item.itemId);
+      const byNum = !pl.itemId && pl.numeroItem != null && pl.numeroItem === item.numeroItem;
+      if (byId || byNum) {
+        matchedPlanoIds.add(idx);
+        planos.push(pl);
+      }
+    });
+
+    const roteiro: OsRoteiroEtapa[] = [];
+    allRoteiro.forEach((rot, idx) => {
+      if (matchedRotIds.has(idx)) return;
+      const byId = Boolean(rot.itemId && rot.itemId === item.itemId);
+      const byNum = !rot.itemId && rot.numeroItem != null && rot.numeroItem === item.numeroItem;
+      if (byId || byNum) {
+        matchedRotIds.add(idx);
+        roteiro.push(rot);
+      }
+    });
+
+    const insumosExtras: OsInsumoExtraSnapshot[] = [];
+    allInsumos.forEach((ins, idx) => {
+      if (matchedInsIds.has(idx)) return;
+      const byId = Boolean(ins.itemId && ins.itemId === item.itemId);
+      const byNum = !ins.itemId && ins.numeroItem != null && ins.numeroItem === item.numeroItem;
+      if (byId || byNum) {
+        matchedInsIds.add(idx);
+        insumosExtras.push(ins);
+      }
+    });
+
+    return { item, planos, roteiro, insumosExtras };
+  });
+
+  return {
+    grupos,
+    semItem: {
+      planos: allPlanos.filter((_, idx) => !matchedPlanoIds.has(idx)),
+      roteiro: allRoteiro.filter((_, idx) => !matchedRotIds.has(idx)),
+      insumosExtras: allInsumos.filter((_, idx) => !matchedInsIds.has(idx)),
+    },
+  };
+}
+
 export function buildOrdemServicoFromOrcamento(params: {
   orcamento: OrcamentoRecord;
   itemIndex?: number;
+  selectedItemIndexes?: number[];
   catalog: CatalogoCalculo;
   configFinanceira: ConfigFinanceiraCompleta;
   clientes?: ClienteRecord[];
@@ -380,214 +534,394 @@ export function buildOrdemServicoFromOrcamento(params: {
   marcarSinalPago?: boolean;
 }): Omit<OrdemServicoRecord, "id" | "criadoEm" | "atualizadoEm"> {
   const { orcamento, catalog, configFinanceira } = params;
-  const itemIdx = Math.min(Math.max(0, params.itemIndex ?? 0), Math.max(0, orcamento.itens.length - 1));
-  const itemDraft = orcamento.itens[itemIdx]!;
+  const resolvedIndexes: number[] = (() => {
+    if (orcamento.itens.length === 0) return [];
+    if (Array.isArray(params.selectedItemIndexes) && params.selectedItemIndexes.length > 0) {
+      const clean = Array.from(
+        new Set(
+          params.selectedItemIndexes
+            .map((i) => Math.trunc(i))
+            .filter((i) => i >= 0 && i < orcamento.itens.length),
+        ),
+      ).sort((a, b) => a - b);
+      if (clean.length > 0) return clean;
+    }
+    if (params.itemIndex !== undefined) {
+      return [Math.min(Math.max(0, Math.trunc(params.itemIndex)), orcamento.itens.length - 1)];
+    }
+    const inc = orcamento.itens
+      .map((it, idx) => (it.incluirNaProposta !== false ? idx : -1))
+      .filter((idx) => idx >= 0);
+    return inc.length > 0 ? inc : [0];
+  })();
+
   const calculado = calcularOrcamentoCompleto(orcamento, catalog, configFinanceira);
-  const calcItem = calculado.itens[itemIdx]!;
 
   const matchedClient = params.clientes?.find(
     (c) =>
       c.id === orcamento.cliente.clienteId ||
       (orcamento.cliente.cpfCnpj && c.cpf_cnpj === orcamento.cliente.cpfCnpj),
   );
-  const matchedTipo = params.produtos?.find((t) => t.id === itemDraft.tipoOrcamentoId);
 
-  const planos: OsPlanoSnapshot[] = itemDraft.planos.map((planoDraft, idx) => {
-    const calcPlano = calcItem.planos[idx];
-    const pInput = calcPlano?.painelInput;
-    const tel = pInput
-      ? calcularTelemetriaPainelVisual(
-          pInput,
-          planoDraft.cutMode,
-          planoDraft.manualCutParts,
-          planoDraft.manualCutWCm,
-          planoDraft.manualCutHCm,
-          planoDraft.rotatedManual,
-          planoDraft.chapaConfig,
-        )
-      : null;
+  const itensSnapshot: OsItemSnapshot[] = [];
+  const planos: OsPlanoSnapshot[] = [];
+  const roteiro: OsRoteiroEtapa[] = [];
+  const insumosExtras: OsInsumoExtraSnapshot[] = [];
+  const seenPlanoIds = new Set<string>();
+  const seenRotIds = new Set<string>();
 
-    const substratoTipo = calcPlano?.substratoTipo ?? "folha";
-    const stockWCm = pInput?.stockWidthCm ?? 66;
-    const stockHCm = pInput?.stockHeightCm ?? 96;
-    const folhasInteiras = calcPlano?.folhasInteirasEstoque ?? tel?.fullStockSheets ?? 0;
-    const folhasMaq = calcPlano?.folhasBrutasMaquina ?? tel?.grossMachineSheets ?? 0;
-    const formatoCorteLabel = calcPlano?.formatoCorteLabel ?? tel?.cutLabel ?? "Automático";
-    const resolvedCutWCm = calcPlano?.corteMaqWCm ?? tel?.cutWCm ?? stockWCm;
-    const resolvedCutHCm = calcPlano?.corteMaqHCm ?? tel?.cutHCm ?? stockHCm;
-    const cutParts = Math.max(1, calcPlano?.formatoCorteN ?? tel?.cutParts ?? 1);
-    const cols = Math.max(1, calcPlano?.colunas ?? tel?.cols ?? 1);
-    const rows = Math.max(1, calcPlano?.linhas ?? tel?.rows ?? 1);
-    const effectiveUp = Math.max(1, calcPlano?.pecasPorFolha ?? tel?.effectiveUp ?? cols * rows);
-    const bandejasQtd = tel?.chapaRes?.bandejas.length ?? itemDraft.quantidade;
-    const metrosLin = calcPlano?.metrosLinearesBobina ?? 0;
-    const metrosM2 = calcPlano?.metrosQuadradosTotais ?? 0;
+  const singleSelectedOfSingleQuote =
+    resolvedIndexes.length === 1 && orcamento.itens.length === 1;
 
-    const estruturaMetalon: OsEstruturaMetalonSnapshot | null = planoDraft.metalonConfig?.enabled
-      ? (() => {
-          const met = computarEstruturaMetalon(
-            planoDraft.larguraCm,
-            planoDraft.alturaCm,
-            itemDraft.quantidade,
-            planoDraft.metalonConfig,
-          );
-          return {
-            perfilLabel: met.perfilLabel,
-            larguraCm: met.larguraCm,
-            alturaCm: met.alturaCm,
-            larguraPlacaCm: met.larguraPlacaCm,
-            alturaPlacaCm: met.alturaPlacaCm,
-            profundidadeCm: met.profundidadeCm,
-            recuoPerimetralCm: met.recuoPerimetralCm,
-            totalMontantesVerticaisPorQuadro: met.totalMontantesVerticaisPorQuadro,
-            comprimentoMontanteCm: met.comprimentoMontanteCm,
-            posicoesVerticaisCm: met.posicoesVerticaisCm,
-            posicoesHorizontaisCm: met.posicoesHorizontaisCm,
-            vaoVerticalCm: met.vaoVerticalCm,
-            metrosLinearesTotais: met.metrosLinearesTotais,
-            pesoTotalKg: met.pesoTotalKg,
-            totalBarrasEstoque: met.totalBarrasEstoque,
-            aproveitamentoBarrasPct: met.aproveitamentoBarrasPct,
-            custoMaterialMetalon: met.custoMaterialMetalon,
-            barrasPlanoCorte: met.barrasPlanoCorte,
-          };
-        })()
-      : null;
+  for (let orderPos = 0; orderPos < resolvedIndexes.length; orderPos++) {
+    const itemIdx = resolvedIndexes[orderPos]!;
+    const numeroItem = orderPos + 1;
+    const itemDraft = orcamento.itens[itemIdx]!;
+    const calcItem = calculado.itens[itemIdx];
+    const matchedTipo = params.produtos?.find((t) => t.id === itemDraft.tipoOrcamentoId);
 
-    return {
-      planoId: planoDraft.id,
-      nome: planoDraft.nome,
-      cores: planoDraft.cores,
-      densidade: planoDraft.densidade,
-      substratoId: calcPlano?.substrate?.id ?? null,
-      substratoVariationId: null,
-      substratoNome: pInput?.substratoNome ?? "Substrato cadastrado",
-      substratoTipo,
-      substratoLarguraCm: stockWCm,
-      substratoAlturaCm: stockHCm,
-      comercialWCm: planoDraft.larguraCm,
-      comercialHCm: planoDraft.alturaCm,
-      prodWCm: tel?.grossWCm ?? Math.round((planoDraft.larguraCm + itemDraft.sangriaMm / 5) * 100) / 100,
-      prodHCm: tel?.grossHCm ?? Math.round((planoDraft.alturaCm + itemDraft.sangriaMm / 5) * 100) / 100,
-      sangriaMm: itemDraft.sangriaMm,
-      paginasOuVias: planoDraft.paginasOuVias,
-      ehPaginado: planoDraft.ehPaginado,
-      formatoCorteLabel,
-      folhasInteirasEstoque: folhasInteiras,
-      folhasBrutasMaquina: folhasMaq,
-      cutParts,
-      cutWCm: resolvedCutWCm,
-      cutHCm: resolvedCutHCm,
-      feedWCm: resolvedCutWCm,
-      feedHCm: resolvedCutHCm,
-      cols,
-      rows,
-      effectiveUp,
-      rotated: tel?.rotated ?? false,
-      gripperMm: pInput?.gripperMm ?? 12,
-      maquinaNome: calcPlano?.machine?.nome ?? "Equipamento padrão",
-      maquinaCodigo: planoDraft.maquinaCodigo ?? null,
-      machineVelocidadeLabel: calcPlano?.machineVelocidadeLabel ?? "",
-      tempoMin: Math.round((calcPlano?.tempoMinAplicado ?? 0) * 10) / 10,
-      metrosLinearesBobina: metrosLin,
-      metrosQuadradosTotais: metrosM2,
-      instrucaoAlmoxarifado: buildInstrucaoAlmoxarifado({
+    const tituloItemClean = sanitizeTextoSemTerceirizacao(itemDraft.tituloServico, "Serviço Gráfico");
+    const tipoItemRaw = itemDraft.ehTerceirizado
+      ? tituloItemClean
+      : (matchedTipo?.nome ?? itemDraft.tipoOrcamentoNome ?? itemDraft.planos[0]?.nome ?? "Produção Gráfica");
+    const tipoItemClean = sanitizeTextoSemTerceirizacao(tipoItemRaw, "Produção Gráfica");
+
+    const itemPlanos: OsPlanoSnapshot[] = itemDraft.planos.map((planoDraft, idx) => {
+      const calcPlano = calcItem?.planos[idx];
+      const pInput = calcPlano?.painelInput;
+      const tel = pInput
+        ? calcularTelemetriaPainelVisual(
+            pInput,
+            planoDraft.cutMode,
+            planoDraft.manualCutParts,
+            planoDraft.manualCutWCm,
+            planoDraft.manualCutHCm,
+            planoDraft.rotatedManual,
+            planoDraft.chapaConfig,
+          )
+        : null;
+
+      const substratoTipo = calcPlano?.substratoTipo ?? "folha";
+      const stockWCm = pInput?.stockWidthCm ?? calcPlano?.folhaMaeWCm ?? 66;
+      const stockHCm = pInput?.stockHeightCm ?? calcPlano?.folhaMaeHCm ?? 96;
+      const folhasInteiras = calcPlano?.folhasInteirasEstoque ?? tel?.fullStockSheets ?? 0;
+      const folhasMaq = calcPlano?.folhasBrutasMaquina ?? tel?.grossMachineSheets ?? 0;
+      const formatoCorteLabel = calcPlano?.formatoCorteLabel ?? tel?.cutLabel ?? "Automático";
+      const resolvedCutWCm = calcPlano?.corteMaqWCm ?? tel?.cutWCm ?? stockWCm;
+      const resolvedCutHCm = calcPlano?.corteMaqHCm ?? tel?.cutHCm ?? stockHCm;
+      const cutParts = Math.max(1, calcPlano?.formatoCorteN ?? tel?.cutParts ?? 1);
+      const cols = Math.max(1, calcPlano?.colunas ?? tel?.cols ?? 1);
+      const rows = Math.max(1, calcPlano?.linhas ?? tel?.rows ?? 1);
+      const effectiveUp = Math.max(1, calcPlano?.pecasPorFolha ?? tel?.effectiveUp ?? cols * rows);
+      const bandejasQtd = tel?.chapaRes?.bandejas.length ?? itemDraft.quantidade;
+      const metrosLin = calcPlano?.metrosLinearesBobina ?? 0;
+      const metrosM2 = calcPlano?.metrosQuadradosTotais ?? 0;
+
+      const estruturaMetalon: OsEstruturaMetalonSnapshot | null = planoDraft.metalonConfig?.enabled
+        ? (() => {
+            const met = computarEstruturaMetalon(
+              planoDraft.larguraCm,
+              planoDraft.alturaCm,
+              itemDraft.quantidade,
+              planoDraft.metalonConfig,
+            );
+            return {
+              perfilLabel: met.perfilLabel,
+              larguraCm: met.larguraCm,
+              alturaCm: met.alturaCm,
+              larguraPlacaCm: met.larguraPlacaCm,
+              alturaPlacaCm: met.alturaPlacaCm,
+              profundidadeCm: met.profundidadeCm,
+              recuoPerimetralCm: met.recuoPerimetralCm,
+              totalMontantesVerticaisPorQuadro: met.totalMontantesVerticaisPorQuadro,
+              comprimentoMontanteCm: met.comprimentoMontanteCm,
+              posicoesVerticaisCm: met.posicoesVerticaisCm,
+              posicoesHorizontaisCm: met.posicoesHorizontaisCm,
+              vaoVerticalCm: met.vaoVerticalCm,
+              metrosLinearesTotais: met.metrosLinearesTotais,
+              pesoTotalKg: met.pesoTotalKg,
+              totalBarrasEstoque: met.totalBarrasEstoque,
+              aproveitamentoBarrasPct: met.aproveitamentoBarrasPct,
+              custoMaterialMetalon: met.custoMaterialMetalon,
+              barrasPlanoCorte: met.barrasPlanoCorte,
+            };
+          })()
+        : null;
+
+      let uniquePlanoId = planoDraft.id;
+      if (seenPlanoIds.has(uniquePlanoId)) {
+        uniquePlanoId = `${itemDraft.id}-${planoDraft.id}`;
+      }
+      seenPlanoIds.add(uniquePlanoId);
+
+      const subNomeResolved =
+        pInput?.substratoNome ??
+        calcPlano?.substrate?.nome ??
+        planoDraft.substratoNome ??
+        "Substrato cadastrado";
+      const maqNomeResolved =
+        calcPlano?.machine?.nome ?? planoDraft.maquinaNome ?? "Equipamento padrão";
+
+      return {
+        planoId: uniquePlanoId,
+        itemId: itemDraft.id,
+        numeroItem,
+        itemTitulo: tituloItemClean,
+        itemQuantidade: itemDraft.quantidade,
+        itemUnidade: itemDraft.unidadeComercial,
+        nome: planoDraft.nome,
+        cores: planoDraft.cores,
+        densidade: planoDraft.densidade,
+        substratoId: calcPlano?.substrate?.id ?? null,
+        substratoVariationId: null,
+        substratoNome: subNomeResolved,
         substratoTipo,
+        substratoLarguraCm: stockWCm,
+        substratoAlturaCm: stockHCm,
+        comercialWCm: planoDraft.larguraCm,
+        comercialHCm: planoDraft.alturaCm,
+        prodWCm:
+          tel?.grossWCm ??
+          Math.round((planoDraft.larguraCm + itemDraft.sangriaMm / 5) * 100) / 100,
+        prodHCm:
+          tel?.grossHCm ??
+          Math.round((planoDraft.alturaCm + itemDraft.sangriaMm / 5) * 100) / 100,
+        sangriaMm: itemDraft.sangriaMm,
+        paginasOuVias: planoDraft.paginasOuVias,
+        ehPaginado: planoDraft.ehPaginado,
+        formatoCorteLabel,
         folhasInteirasEstoque: folhasInteiras,
         folhasBrutasMaquina: folhasMaq,
-        formatoCorteLabel,
+        cutParts,
         cutWCm: resolvedCutWCm,
         cutHCm: resolvedCutHCm,
-        stockWCm,
-        stockHCm,
-        bandejasQtd,
-        metrosLineares: metrosLin,
-        metrosQuadrados: metrosM2,
-      }),
-      estruturaMetalon,
-    };
-  });
-
-  const roteiro: OsRoteiroEtapa[] = [];
-  for (const pl of planos) {
-    const tiragemTexto =
-      pl.substratoTipo === "bobina"
-        ? `${formatNumberBR(pl.metrosLinearesBobina, 2, 2)} m`
-        : pl.substratoTipo === "chapa"
-          ? `${pl.folhasInteirasEstoque} chapa(s)`
-          : `${pl.folhasBrutasMaquina.toLocaleString("pt-BR")} fls`;
-    const densidadeTexto = pl.densidade === "Media" ? "Média" : pl.densidade;
-    roteiro.push({
-      id: `rot-imp-${pl.planoId}`,
-      etapa:
-        pl.cores === "sem_impressao"
-          ? pl.substratoTipo === "chapa"
-            ? "Corte CNC / Usinagem"
-            : "Corte / Preparação"
-          : "Impressão",
-      planoNome: pl.nome,
-      equipamentoProcesso: pl.maquinaNome,
-      tiragemText: tiragemTexto,
-      tempoMin: Math.max(5, Math.round(pl.tempoMin)),
-      parametros:
-        pl.cores === "sem_impressao"
-          ? `Sem Impressão • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`
-          : `${pl.cores} cores • Densidade ${densidadeTexto} • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`,
+        feedWCm: resolvedCutWCm,
+        feedHCm: resolvedCutHCm,
+        cols,
+        rows,
+        effectiveUp,
+        rotated: tel?.rotated ?? false,
+        gripperMm: pInput?.gripperMm ?? 12,
+        maquinaNome: maqNomeResolved,
+        maquinaCodigo: planoDraft.maquinaCodigo ?? null,
+        machineVelocidadeLabel: calcPlano?.machineVelocidadeLabel ?? "",
+        tempoMin: Math.round((calcPlano?.tempoMinAplicado ?? 0) * 10) / 10,
+        metrosLinearesBobina: metrosLin,
+        metrosQuadradosTotais: metrosM2,
+        instrucaoAlmoxarifado: buildInstrucaoAlmoxarifado({
+          substratoTipo,
+          folhasInteirasEstoque: folhasInteiras,
+          folhasBrutasMaquina: folhasMaq,
+          formatoCorteLabel,
+          cutWCm: resolvedCutWCm,
+          cutHCm: resolvedCutHCm,
+          stockWCm,
+          stockHCm,
+          bandejasQtd,
+          metrosLineares: metrosLin,
+          metrosQuadrados: metrosM2,
+        }),
+        estruturaMetalon,
+      };
     });
 
-    if (pl.estruturaMetalon) {
-      const m = pl.estruturaMetalon;
-      roteiro.push({
-        id: `rot-met-${pl.planoId}`,
-        etapa: "Serralheria / Solda",
+    planos.push(...itemPlanos);
+
+    const pushRot = (rot: OsRoteiroEtapa) => {
+      let id = rot.id;
+      if (seenRotIds.has(id)) {
+        id = `${id}-it${numeroItem}`;
+      }
+      seenRotIds.add(id);
+      roteiro.push({ ...rot, id });
+    };
+
+    for (const pl of itemPlanos) {
+      const tiragemTexto =
+        pl.substratoTipo === "bobina"
+          ? `${formatNumberBR(pl.metrosLinearesBobina, 2, 2)} m`
+          : pl.substratoTipo === "chapa"
+            ? `${pl.folhasInteirasEstoque} chapa(s)`
+            : `${pl.folhasBrutasMaquina.toLocaleString("pt-BR")} fls`;
+      const densidadeTexto = pl.densidade === "Media" ? "Média" : pl.densidade;
+      pushRot({
+        id: `rot-imp-${pl.planoId}`,
+        itemId: itemDraft.id,
+        numeroItem,
+        itemTitulo: tituloItemClean,
+        etapa:
+          pl.cores === "sem_impressao"
+            ? pl.substratoTipo === "chapa"
+              ? "Corte CNC / Usinagem"
+              : "Corte / Preparação"
+            : "Impressão",
         planoNome: pl.nome,
-        equipamentoProcesso: `Quadro ${m.perfilLabel}`,
-        tiragemText: `${m.totalBarrasEstoque} barra(s) 6,00m (${formatNumberBR(m.pesoTotalKg, 1, 1)} kg)`,
-        tempoMin: Math.max(45, Math.round(m.metrosLinearesTotais * 5)),
-        parametros: `${m.totalMontantesVerticaisPorQuadro} montantes verticais (vão ${formatNumberBR(m.vaoVerticalCm, 1, 1)} cm) • quadro ${formatNumberBR(m.larguraCm, 1, 1)}×${formatNumberBR(m.alturaCm, 1, 1)} cm`,
+        equipamentoProcesso: pl.maquinaNome,
+        tiragemText: tiragemTexto,
+        tempoMin: Math.max(5, Math.round(pl.tempoMin)),
+        parametros:
+          pl.cores === "sem_impressao"
+            ? `Sem Impressão • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`
+            : `${formatCoresResumoOs(pl.cores)} • Densidade ${densidadeTexto} • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`,
+      });
+
+      if (pl.estruturaMetalon) {
+        const m = pl.estruturaMetalon;
+        pushRot({
+          id: `rot-met-${pl.planoId}`,
+          itemId: itemDraft.id,
+          numeroItem,
+          itemTitulo: tituloItemClean,
+          etapa: "Serralheria / Solda",
+          planoNome: pl.nome,
+          equipamentoProcesso: `Quadro ${m.perfilLabel}`,
+          tiragemText: `${m.totalBarrasEstoque} barra(s) 6,00m (${formatNumberBR(m.pesoTotalKg, 1, 1)} kg)`,
+          tempoMin: Math.max(45, Math.round(m.metrosLinearesTotais * 5)),
+          parametros: `${m.totalMontantesVerticaisPorQuadro} montantes verticais (vão ${formatNumberBR(m.vaoVerticalCm, 1, 1)} cm) • quadro ${formatNumberBR(m.larguraCm, 1, 1)}×${formatNumberBR(m.alturaCm, 1, 1)} cm`,
+        });
+      }
+    }
+
+    const acabNamesForResumo: string[] = [];
+    for (const acCalc of calcItem?.acabamentos ?? []) {
+      if (!acCalc.checked) continue;
+      const acDraft = itemDraft.acabamentos.find((a) => a.id === acCalc.id);
+      const finishCat = catalog.finishes.find(
+        (f) => f.preset_origem_codigo === acDraft?.acabamentoCodigo,
+      );
+      const usesSheet = acCalc.unidadeCalculo === "folha" || acCalc.unidadeCalculo === "chapa";
+
+      // Resolve planos específicos do acabamento (quando vinculado a um ou mais planos)
+      const targetPlanoIds = new Set<string>([
+        ...(Array.isArray(acDraft?.planoIds) ? acDraft.planoIds : []),
+        ...(acDraft?.planoId ? [acDraft.planoId] : []),
+      ]);
+      const matchedItemPlanos =
+        targetPlanoIds.size > 0
+          ? itemPlanos.filter((_, pIdx) => {
+              const rawPl = itemDraft.planos[pIdx];
+              return rawPl ? targetPlanoIds.has(rawPl.id) : false;
+            })
+          : itemPlanos;
+      const effectivePlanos = matchedItemPlanos.length > 0 ? matchedItemPlanos : itemPlanos;
+      const baseFl =
+        effectivePlanos.reduce((s, p) => s + (p.folhasBrutasMaquina || 0), 0) ||
+        itemDraft.quantidade;
+      const planoNomeAlvo =
+        effectivePlanos.length === 1
+          ? effectivePlanos[0]!.nome
+          : effectivePlanos.length < itemPlanos.length
+            ? effectivePlanos.map((p) => p.nome).join(", ")
+            : itemPlanos.length > 1
+              ? "Todos os planos"
+              : (itemPlanos[0]?.nome ?? "Plano #1");
+
+      const velHora = finishCat?.velocidade_hora ?? acDraft?.velocidadeHoraAuto ?? 0;
+      const setupMin = finishCat?.tempo_setup_min ?? acDraft?.tempoSetupMinAuto ?? 0;
+      const estRunMin = velHora > 0 ? ((usesSheet ? baseFl : itemDraft.quantidade) / velHora) * 60 : 0;
+      const estTempoMin =
+        acCalc.tempoMin !== undefined && acCalc.tempoMin > 0
+          ? Math.max(1, Math.round(acCalc.tempoMin))
+          : Math.max(5, Math.round(setupMin + estRunMin));
+
+      const acNomeClean = sanitizeTextoSemTerceirizacao(acCalc.nome, "Acabamento");
+      if (acNomeClean && !acabNamesForResumo.includes(acNomeClean)) {
+        acabNamesForResumo.push(acNomeClean);
+      }
+
+      pushRot({
+        id: `rot-acab-${itemDraft.id}-${acCalc.id}`,
+        itemId: itemDraft.id,
+        numeroItem,
+        itemTitulo: tituloItemClean,
+        etapa: acCalc.tipoF5 === "3os" ? "Serviço Terceirizado" : "Acabamento",
+        planoNome: planoNomeAlvo,
+        equipamentoProcesso: acCalc.nome,
+        tiragemText: `${(usesSheet ? baseFl : itemDraft.quantidade).toLocaleString("pt-BR")} ${usesSheet ? "fls" : itemDraft.unidadeComercial}`,
+        tempoMin: estTempoMin,
+        parametros: acDraft?.fornecedorObs?.trim()
+          ? acDraft.fornecedorObs.trim()
+          : acCalc.detalhe || `Padrão técnico (${acCalc.categoria})`,
       });
     }
-  }
 
-  for (const acCalc of calcItem.acabamentos) {
-    if (!acCalc.checked) continue;
-    const acDraft = itemDraft.acabamentos.find((a) => a.id === acCalc.id);
-    const finishCat = catalog.finishes.find(
-      (f) => f.preset_origem_codigo === acDraft?.acabamentoCodigo,
-    );
-    const usesSheet = acCalc.unidadeCalculo === "folha" || acCalc.unidadeCalculo === "chapa";
-    const baseFl = planos[0]?.folhasBrutasMaquina ?? itemDraft.quantidade;
-    const velHora = finishCat?.velocidade_hora ?? acDraft?.velocidadeHoraAuto ?? 0;
-    const setupMin = finishCat?.tempo_setup_min ?? acDraft?.tempoSetupMinAuto ?? 0;
-    const estRunMin = velHora > 0 ? ((usesSheet ? baseFl : itemDraft.quantidade) / velHora) * 60 : 0;
-    const estTempoMin =
-      acCalc.tempoMin !== undefined && acCalc.tempoMin > 0
-        ? Math.max(1, Math.round(acCalc.tempoMin))
-        : Math.max(5, Math.round(setupMin + estRunMin));
+    for (const m of itemDraft.insumosAvulsos) {
+      insumosExtras.push({
+        itemId: itemDraft.id,
+        numeroItem,
+        itemTitulo: tituloItemClean,
+        nome: m.nome,
+        quantidade: m.quantidade,
+        unidade: m.unidade,
+      });
+    }
+    for (const ln of calcItem?.f5Linhas ?? []) {
+      if (ln.tipo === "MP" && ln.planoNumero === null && ln.quantidade > 0) {
+        insumosExtras.push({
+          itemId: itemDraft.id,
+          numeroItem,
+          itemTitulo: tituloItemClean,
+          nome: ln.descricao,
+          quantidade: ln.quantidade,
+          unidade: ln.unidade,
+        });
+      }
+    }
 
-    roteiro.push({
-      id: `rot-acab-${acCalc.id}`,
-      etapa: acCalc.tipoF5 === "3os" ? "Serviço Terceirizado" : "Acabamento",
-      planoNome: itemDraft.planos.length > 1 ? "Todos os planos" : (planos[0]?.nome ?? "Plano #1"),
-      equipamentoProcesso: acCalc.nome,
-      tiragemText: `${(usesSheet ? baseFl : itemDraft.quantidade).toLocaleString("pt-BR")} ${usesSheet ? "fls" : itemDraft.unidadeComercial}`,
-      tempoMin: estTempoMin,
-      parametros: acDraft?.fornecedorObs?.trim()
-        ? acDraft.fornecedorObs.trim()
-        : acCalc.detalhe || `Padrão técnico (${acCalc.categoria})`,
+    const especParts = itemPlanos
+      .map((pl) => {
+        const segs = [
+          `${formatNumberBR(pl.comercialWCm, 0, 1)}×${formatNumberBR(pl.comercialHCm, 0, 1)} cm`,
+          formatCoresResumoOs(pl.cores),
+          pl.substratoNome,
+        ].filter(Boolean);
+        return itemPlanos.length > 1 ? `${pl.nome}: ${segs.join(" • ")}` : segs.join(" • ");
+      })
+      .filter(Boolean);
+
+    const valorTotalItem = singleSelectedOfSingleQuote
+      ? Math.round(calculado.valorFinalComTaxas * 100) / 100
+      : Math.round((calcItem?.valorVendaItemComTaxas ?? 0) * 100) / 100;
+    const valorUnitarioItem =
+      Math.round((valorTotalItem / Math.max(1, itemDraft.quantidade)) * 100) / 100;
+
+    itensSnapshot.push({
+      itemId: itemDraft.id,
+      numeroItem,
+      tituloServico: tituloItemClean,
+      tipoOrcamentoNome: tipoItemClean,
+      quantidade: itemDraft.quantidade,
+      unidadeComercial: itemDraft.unidadeComercial,
+      valorUnitario: valorUnitarioItem,
+      valorTotal: valorTotalItem,
+      prazoDiasUteis: itemDraft.prazoDiasUteis ?? null,
+      especificacaoResumo: especParts.join(" | "),
+      acabamentosResumo: acabNamesForResumo.join(", "),
+      observacoes: itemDraft.observacoesComerciais?.trim() || null,
     });
   }
 
-  const ratioItem =
-    calculado.valorFinalComTaxas > 0 && calculado.itens.length > 1
-      ? calcItem.valorVendaItemComTaxas / calculado.valorFinalComTaxas
-      : 1;
+  const firstItemDraft = orcamento.itens[resolvedIndexes[0] ?? 0]!;
+  const isMultiItem = itensSnapshot.length > 1;
+  const maxPrazoDias =
+    resolvedIndexes.reduce(
+      (mx, idx) => Math.max(mx, Math.trunc(Number(orcamento.itens[idx]?.prazoDiasUteis) || 0)),
+      0,
+    ) || 4;
+  const somaItensSelecionados =
+    Math.round(itensSnapshot.reduce((acc, it) => acc + it.valorTotal, 0) * 100) / 100;
+  const allQuoteItemsSelected = resolvedIndexes.length === orcamento.itens.length;
   const valorItemOs =
-    calculado.itens.length > 1
-      ? Math.round(calcItem.valorVendaItemComTaxas * 100) / 100
-      : Math.round(calculado.valorFinalComTaxas * 100) / 100;
+    singleSelectedOfSingleQuote || allQuoteItemsSelected
+      ? Math.round(calculado.valorFinalComTaxas * 100) / 100
+      : somaItensSelecionados;
+
+  const ratioSelecao =
+    calculado.valorFinalComTaxas > 0
+      ? Math.min(1, valorItemOs / calculado.valorFinalComTaxas)
+      : 1;
   const valorEntradaPrevisto = calculado.exigeEntrada
-    ? Math.round(calculado.valorEntrada * ratioItem * 100) / 100
+    ? Math.round(calculado.valorEntrada * ratioSelecao * 100) / 100
     : 0;
   const valorSaldoPrevisto = Math.max(0, Math.round((valorItemOs - valorEntradaPrevisto) * 100) / 100);
 
@@ -634,7 +968,7 @@ export function buildOrdemServicoFromOrcamento(params: {
         taxaRepassada: false,
         valorLiquido: computeValorLiquidoPagamento(valorSaldoPrevisto, taxaPrevista, false),
         status: "pendente",
-        dataVencimento: addBusinessDaysIso(itemDraft.prazoDiasUteis).slice(0, 10),
+        dataVencimento: addBusinessDaysIso(maxPrazoDias).slice(0, 10),
         pagoEm: null,
         observacao: "Receber na liberação / entrega",
         criadoEm: nowIso,
@@ -669,12 +1003,25 @@ export function buildOrdemServicoFromOrcamento(params: {
     });
   }
 
+  const anyInstalacao = resolvedIndexes.some((idx) => orcamento.itens[idx]?.instalacao?.ativo);
+  const instrucoesItens = resolvedIndexes
+    .map((idx, pos) => {
+      const txt = orcamento.itens[idx]?.instrucoesTecnicasInternas?.trim();
+      if (!txt) return "";
+      const title = itensSnapshot[pos]?.tituloServico ?? `Item ${pos + 1}`;
+      return isMultiItem ? `[Item ${String(pos + 1).padStart(2, "0")} — ${title}] ${txt}` : txt;
+    })
+    .filter(Boolean);
+  const instrucoesFinal = [orcamento.instrucoesTecnicasInternas?.trim() ?? "", ...instrucoesItens]
+    .filter(Boolean)
+    .join("\n");
+
   return {
     numeroSequencial: params.nextSeq,
     codigoExibicao: formatCodigoOs(params.nextSeq),
     orcamentoId: orcamento.id,
     orcamentoCodigo: orcamento.codigoExibicao,
-    orcamentoItemId: itemDraft.id,
+    orcamentoItemId: isMultiItem ? null : firstItemDraft.id,
     leadId: orcamento.leadId ?? null,
     contactId: orcamento.contactId ?? null,
     alertaNegocioPerdido: false,
@@ -683,14 +1030,18 @@ export function buildOrdemServicoFromOrcamento(params: {
       telefoneEmpresa: matchedClient?.telefone_empresa ?? null,
     },
     vendedorNome: orcamento.vendedorNome,
-    tituloServico: itemDraft.tituloServico,
-    tipoOrcamentoNome: matchedTipo?.nome ?? itemDraft.planos[0]?.nome ?? "Produção Gráfica",
-    quantidade: itemDraft.quantidade,
-    unidadeComercial: itemDraft.unidadeComercial,
-    prazoEntrega: addBusinessDaysIso(itemDraft.prazoDiasUteis),
+    tituloServico: isMultiItem
+      ? itensSnapshot.map((i) => i.tituloServico).join(" + ")
+      : (itensSnapshot[0]?.tituloServico ?? firstItemDraft.tituloServico),
+    tipoOrcamentoNome: isMultiItem
+      ? `${itensSnapshot.length} Itens`
+      : (itensSnapshot[0]?.tipoOrcamentoNome ?? "Produção Gráfica"),
+    quantidade: isMultiItem ? itensSnapshot.length : firstItemDraft.quantidade,
+    unidadeComercial: isMultiItem ? "Itens" : firstItemDraft.unidadeComercial,
+    prazoEntrega: addBusinessDaysIso(maxPrazoDias),
     modalidadeEntrega:
       params.modalidadeEntrega ??
-      (itemDraft.instalacao.ativo ? "Instalação em Campo / Fachada" : "Retirada no Balcão"),
+      (anyInstalacao ? "Instalação em Campo / Fachada" : "Retirada no Balcão"),
     localEntrega: orcamento.cliente.enderecoCompleto ?? null,
     etapaKanban: params.etapaInicial ?? "aguardando_arte",
     statusArte: params.statusArteInicial ?? "pendente",
@@ -700,25 +1051,13 @@ export function buildOrdemServicoFromOrcamento(params: {
     formaPagamentoPrevista: orcamento.formaPagamento,
     valorTotal: valorItemOs,
     valorEntradaPrevisto,
-    instrucoesTecnicas: orcamento.instrucoesTecnicasInternas ?? "",
+    instrucoesTecnicas: instrucoesFinal,
     checklist: DEFAULT_OS_CHECKLIST.map((c) => ({ ...c })),
     snapshotProducao: {
+      itens: itensSnapshot,
       planos,
       roteiro,
-      insumosExtras: [
-        ...itemDraft.insumosAvulsos.map((m) => ({
-          nome: m.nome,
-          quantidade: m.quantidade,
-          unidade: m.unidade,
-        })),
-        ...(calcItem.f5Linhas ?? [])
-          .filter((ln) => ln.tipo === "MP" && ln.planoNumero === null && ln.quantidade > 0)
-          .map((ln) => ({
-            nome: ln.descricao,
-            quantidade: ln.quantidade,
-            unidade: ln.unidade,
-          })),
-      ],
+      insumosExtras,
     },
     pagamentos,
     documentosFiscais: [],

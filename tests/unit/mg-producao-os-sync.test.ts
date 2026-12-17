@@ -824,8 +824,8 @@ describe("Task 6 — Produção Unificada, Imposição A4, Baixa Idempotente e S
         onChangeVia: vi.fn(),
       }),
     );
-    expect(screen.getByText(/Corte Estoque \/ Guilhotina \(Folha Inteira\)/i)).toBeTruthy();
-    expect(screen.getByText(/Imposição em Máquina \(Pinça & Peças\)/i)).toBeTruthy();
+    expect(screen.getByText(/1\. FOLHA MÃE \/ CORTE/i)).toBeTruthy();
+    expect(screen.getByText(/2\. FOLHA NA MÁQUINA/i)).toBeTruthy();
 
     // ProducaoOsClient consome apiClient desempacotando { data }
     hoisted.apiClientGet.mockResolvedValue({

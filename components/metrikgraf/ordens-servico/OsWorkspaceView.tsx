@@ -53,9 +53,11 @@ import {
 } from "@/lib/ui/workspace-tabs";
 import {
   computeOsFinanceiro,
+  groupOsProducaoPorItem,
   MODALIDADES_ENTREGA_OPTIONS,
   OS_ARTE_META,
   OS_KANBAN_COLUMNS,
+  resolveOsItens,
   type OrdemServicoRecord,
   type OsDocumentoFiscalResumo,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
@@ -252,7 +254,9 @@ export function OsWorkspaceView({
         ...(companyIdOverride ? { company_id: companyIdOverride } : {}),
         valor_total: Math.max(0.01, valorBase),
         data_vencimento: os.prazoEntrega.slice(0, 10),
-        descricao_itens: `${os.quantidade} ${os.unidadeComercial} — ${os.tituloServico}`,
+        descricao_itens: resolveOsItens(os)
+          .map((it) => `${it.quantidade} ${it.unidadeComercial} — ${it.tituloServico}`)
+          .join("; "),
         os_id: os.id,
         os_codigo: os.codigoExibicao,
       });
@@ -756,13 +760,38 @@ export function OsWorkspaceView({
                               {os.cliente.nomeRazao}
                             </div>
 
-                            <div
-                              className="mt-1 line-clamp-2 text-[14px] leading-snug"
-                              style={{ color: "var(--crm-text-muted)" }}
-                            >
-                              {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial} •{" "}
-                              {displayTitle}
-                            </div>
+                            {(() => {
+                              const osItens = resolveOsItens(os);
+                              if (osItens.length > 1) {
+                                return (
+                                  <div className="mt-1 space-y-0.5 text-[13px] leading-snug" style={{ color: "var(--crm-text-muted)" }}>
+                                    <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-accent)" }}>
+                                      {osItens.length} {t("itens")}
+                                    </div>
+                                    {osItens.slice(0, 3).map((it) => (
+                                      <div key={it.itemId} className="truncate">
+                                        {String(it.numeroItem).padStart(2, "0")}. {it.tituloServico} ({it.quantidade.toLocaleString("pt-BR")} {it.unidadeComercial})
+                                      </div>
+                                    ))}
+                                    {osItens.length > 3 && (
+                                      <div className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
+                                        +{osItens.length - 3} {t("outro(s) item(ns)")}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+                              const single = osItens[0];
+                              return (
+                                <div
+                                  className="mt-1 line-clamp-2 text-[14px] leading-snug"
+                                  style={{ color: "var(--crm-text-muted)" }}
+                                >
+                                  {(single?.quantidade ?? os.quantidade).toLocaleString("pt-BR")}{" "}
+                                  {single?.unidadeComercial ?? os.unidadeComercial} • {displayTitle}
+                                </div>
+                              );
+                            })()}
 
                             {machineLabel && (
                               <div
@@ -870,10 +899,36 @@ export function OsWorkspaceView({
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-semibold">{displayTitle}</div>
-                          <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
-                            {os.quantidade.toLocaleString("pt-BR")} {os.unidadeComercial}
-                          </div>
+                          {(() => {
+                            const osItens = resolveOsItens(os);
+                            if (osItens.length > 1) {
+                              return (
+                                <div className="space-y-0.5">
+                                  <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--crm-accent)" }}>
+                                    {osItens.length} {t("itens")}
+                                  </div>
+                                  {osItens.map((it) => (
+                                    <div key={it.itemId} className="text-xs font-medium">
+                                      {String(it.numeroItem).padStart(2, "0")}. {it.tituloServico}{" "}
+                                      <span style={{ color: "var(--crm-text-muted)" }}>
+                                        ({it.quantidade.toLocaleString("pt-BR")} {it.unidadeComercial})
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            }
+                            const single = osItens[0];
+                            return (
+                              <>
+                                <div className="font-semibold">{displayTitle}</div>
+                                <div className="mt-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                                  {(single?.quantidade ?? os.quantidade).toLocaleString("pt-BR")}{" "}
+                                  {single?.unidadeComercial ?? os.unidadeComercial}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <select
@@ -969,16 +1024,23 @@ export function OsWorkspaceView({
                     <h2 className="crm-heading truncate text-base font-bold tracking-tight">
                       {activeOs.codigoExibicao} — {t("Detalhes & Caixa")}
                     </h2>
-                    <span
-                      className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
-                      style={{
-                        backgroundColor: "var(--crm-accent-soft)",
-                        borderColor: "var(--crm-accent)",
-                        color: "var(--crm-accent)",
-                      }}
-                    >
-                      {t("Qtd:")} {activeOs.quantidade.toLocaleString("pt-BR")} {activeOs.unidadeComercial}
-                    </span>
+                    {(() => {
+                      const activeItens = resolveOsItens(activeOs);
+                      return (
+                        <span
+                          className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+                          style={{
+                            backgroundColor: "var(--crm-accent-soft)",
+                            borderColor: "var(--crm-accent)",
+                            color: "var(--crm-accent)",
+                          }}
+                        >
+                          {activeItens.length > 1
+                            ? `${activeItens.length} ${t("itens")}`
+                            : `${t("Qtd:")} ${(activeItens[0]?.quantidade ?? activeOs.quantidade).toLocaleString("pt-BR")} ${activeItens[0]?.unidadeComercial ?? activeOs.unidadeComercial}`}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <p className="truncate text-[13px] font-medium" style={{ color: "var(--crm-text-muted)" }}>
                     {activeOs.cliente.nomeRazao} •{" "}
@@ -986,6 +1048,25 @@ export function OsWorkspaceView({
                       {sanitizeOsTitle(activeOs.tituloServico)}
                     </span>
                   </p>
+                  {(() => {
+                    const activeItens = resolveOsItens(activeOs);
+                    if (activeItens.length <= 1) return null;
+                    return (
+                      <div className="mt-1 space-y-0.5 text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                        {activeItens.map((it) => (
+                          <div key={it.itemId} className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              <strong className="font-mono">{String(it.numeroItem).padStart(2, "0")}.</strong>{" "}
+                              {it.tituloServico}
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] font-semibold">
+                              {it.quantidade.toLocaleString("pt-BR")} {it.unidadeComercial}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <p className="truncate text-xs" style={{ color: "var(--crm-text-subtle)" }}>
                     {t("Máq.:")} {activeOs.snapshotProducao.planos[0]?.maquinaNome ?? t("Equipamento padrão")}
                   </p>
@@ -1449,52 +1530,76 @@ export function OsWorkspaceView({
               {effectiveTab === "producao" && (
                 <div className="space-y-3.5 text-[13px]">
                   <div
-                    className="space-y-2.5 rounded-xl border p-3.5"
+                    className="space-y-3 rounded-xl border p-3.5"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   >
                     <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-amber-fg)" }}>
-                      <span>{t("Almoxarifado & Corte")}</span>
+                      <span>{t("Almoxarifado & Corte por Item")}</span>
                       <AlertTriangle className="h-4 w-4" />
                     </div>
-                    {activeOs.snapshotProducao.planos.map((pl) => (
-                      <div key={pl.planoId} className="space-y-2.5 rounded-xl border p-3" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold">{pl.nome}</div>
-                            <div className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
-                              {pl.substratoNome}
+                    {(() => {
+                      const { grupos } = groupOsProducaoPorItem(activeOs);
+                      return grupos.map(({ item, planos: itemPlanos }) => (
+                        <div key={item.itemId} className="space-y-2">
+                          {grupos.length > 1 && (
+                            <div
+                              className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-bold"
+                              style={{
+                                backgroundColor: "var(--crm-accent-soft)",
+                                borderColor: "var(--crm-accent)",
+                                color: "var(--crm-accent)",
+                              }}
+                            >
+                              <span className="truncate">
+                                {t("ITEM")} {String(item.numeroItem).padStart(2, "0")} — {item.tituloServico}
+                              </span>
+                              <span className="shrink-0 font-mono">
+                                {item.quantidade.toLocaleString("pt-BR")} {item.unidadeComercial}
+                              </span>
                             </div>
-                          </div>
-                          <span className="font-mono text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                            {pl.effectiveUp} {t("pçs/lado")}
-                          </span>
-                        </div>
-                        <div className="font-mono text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
-                          {pl.instrucaoAlmoxarifado}
-                        </div>
+                          )}
+                          {itemPlanos.map((pl) => (
+                            <div key={pl.planoId} className="space-y-2.5 rounded-xl border p-3" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <div className="font-bold">{pl.nome}</div>
+                                  <div className="text-xs" style={{ color: "var(--crm-text-muted)" }}>
+                                    {pl.substratoNome}
+                                  </div>
+                                </div>
+                                <span className="font-mono text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                                  {pl.effectiveUp} {t("pçs/lado")}
+                                </span>
+                              </div>
+                              <div className="font-mono text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
+                                {pl.instrucaoAlmoxarifado}
+                              </div>
 
-                        {/* Imposição Técnica Dupla (Estoque / Corte + Máquina) */}
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {pl.substratoTipo === "folha" && (
-                            <div className="rounded-lg border border-slate-200 bg-white p-1.5">
-                              <OsStockCutSvgA4 plano={pl} />
+                              {/* Imposição Técnica Dupla (Estoque / Corte + Máquina) */}
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                {pl.substratoTipo === "folha" && (
+                                  <div className="rounded-lg border border-slate-200 bg-white p-1.5">
+                                    <OsStockCutSvgA4 plano={pl} />
+                                  </div>
+                                )}
+                                <div
+                                  className={`rounded-lg border border-slate-200 bg-white p-1.5 ${
+                                    pl.substratoTipo !== "folha" && !pl.estruturaMetalon ? "sm:col-span-2" : ""
+                                  }`}
+                                >
+                                  <OsImpositionSvgA4 plano={pl} />
+                                </div>
+                                {pl.substratoTipo !== "folha" && pl.estruturaMetalon && (
+                                  <div className="rounded-lg border border-slate-200 bg-white p-1.5">
+                                    <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          )}
-                          <div
-                            className={`rounded-lg border border-slate-200 bg-white p-1.5 ${
-                              pl.substratoTipo !== "folha" && !pl.estruturaMetalon ? "sm:col-span-2" : ""
-                            }`}
-                          >
-                            <OsImpositionSvgA4 plano={pl} />
-                          </div>
-                          {pl.substratoTipo !== "folha" && pl.estruturaMetalon && (
-                            <div className="rounded-lg border border-slate-200 bg-white p-1.5">
-                              <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
-                            </div>
-                          )}
+                          ))}
                         </div>
-                      </div>
-                    ))}
+                      ));
+                    })()}
                   </div>
 
                   <div className="space-y-2">
@@ -1600,7 +1705,7 @@ export function OsWorkspaceView({
 
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                      {t("Instruções Técnicas Internas (F9)")}
+                      {t("Instruções Técnicas Internas")}
                     </label>
                     <textarea
                       key={activeOs.id}

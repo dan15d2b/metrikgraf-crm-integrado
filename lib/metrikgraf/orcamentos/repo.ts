@@ -12,6 +12,7 @@ import {
 } from "@/lib/metrikgraf/cadastros/repo";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
+import { formatEmpresaEnderecoCompleto } from "@/lib/metrikgraf/config-geral/defaults";
 import type { SemaforoMargem } from "@/lib/metrikgraf/engine";
 import {
   calcularOrcamentoCompleto,
@@ -775,22 +776,41 @@ export async function loadOrcamentosContextoOrg(
       .filter(Boolean)
       .join(" • ");
 
+  const empCfg = configFinanceira.empresa_grafica_json;
+  const enderecoEmpCfg = empCfg ? formatEmpresaEnderecoCompleto(empCfg) : "";
+  const telefoneEmpCfg = [empCfg?.telefone, empCfg?.whatsapp]
+    .map((v) => (v ? String(v).trim() : ""))
+    .filter(Boolean)
+    .join(" / ");
+  const emailEmpCfg =
+    (empCfg?.email ? String(empCfg.email).trim() : "") ||
+    (integRow?.email_comercial ? String(integRow.email_comercial).trim() : "");
+
   const tenantEmpresa: TenantEmpresaInfo = {
     ...DEFAULT_TENANT_EMPRESA,
     id: organizationId,
     nomeFantasia:
-      (orgRow?.display_name ? String(orgRow.display_name) : null) ??
+      (empCfg?.nome_fantasia ? String(empCfg.nome_fantasia).trim() : "") ||
+      (empCfg?.razao_social ? String(empCfg.razao_social).trim() : "") ||
+      (orgRow?.display_name ? String(orgRow.display_name).trim() : "") ||
       DEFAULT_TENANT_EMPRESA.nomeFantasia,
     razaoSocial:
-      (orgRow?.legal_name ? String(orgRow.legal_name) : null) ??
+      (empCfg?.razao_social ? String(empCfg.razao_social).trim() : "") ||
+      (orgRow?.legal_name ? String(orgRow.legal_name).trim() : "") ||
       DEFAULT_TENANT_EMPRESA.razaoSocial,
-    cnpj: (orgRow?.cnpj ? String(orgRow.cnpj) : null) ?? DEFAULT_TENANT_EMPRESA.cnpj,
+    cnpj:
+      (empCfg?.cnpj ? String(empCfg.cnpj).trim() : "") ||
+      (orgRow?.cnpj ? String(orgRow.cnpj).trim() : "") ||
+      DEFAULT_TENANT_EMPRESA.cnpj,
     inscricaoEstadual:
-      (integRow?.inscricao_estadual ? String(integRow.inscricao_estadual) : null) ?? "ISENTO",
-    telefoneWhatsapp:
-      (integRow?.email_comercial ? String(integRow.email_comercial) : null) ??
-      DEFAULT_TENANT_EMPRESA.telefoneWhatsapp,
-    enderecoCompleto: enderecoInteg || DEFAULT_TENANT_EMPRESA.enderecoCompleto,
+      (empCfg?.inscricao_estadual ? String(empCfg.inscricao_estadual).trim() : "") ||
+      (integRow?.inscricao_estadual ? String(integRow.inscricao_estadual).trim() : "") ||
+      "ISENTO",
+    telefoneWhatsapp: telefoneEmpCfg || DEFAULT_TENANT_EMPRESA.telefoneWhatsapp,
+    email: emailEmpCfg || null,
+    enderecoCompleto: enderecoEmpCfg || enderecoInteg || DEFAULT_TENANT_EMPRESA.enderecoCompleto,
+    logoUrl:
+      (empCfg?.logo_url ? String(empCfg.logo_url).trim() : "") || DEFAULT_TENANT_EMPRESA.logoUrl,
   };
 
   if (contactsRes.error) throwOrcPgError(contactsRes.error, "listar contatos do CRM");

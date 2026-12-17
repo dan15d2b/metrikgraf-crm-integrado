@@ -86,10 +86,12 @@ function buildSnapshotProducao(
   rawItems: Array<Record<string, unknown>>,
   rawPlanosDb: Array<Record<string, unknown>>,
 ): {
+  itens: Array<Record<string, unknown>>;
   planos: Array<Record<string, unknown>>;
   roteiro: Array<Record<string, unknown>>;
   insumosExtras: Array<Record<string, unknown>>;
 } {
+  const itensSnapshot: Array<Record<string, unknown>> = [];
   const planosSnapshot: Array<Record<string, unknown>> = [];
   const roteiro: Array<Record<string, unknown>> = [];
   const insumosExtras: Array<Record<string, unknown>> = [];
@@ -99,8 +101,27 @@ function buildSnapshotProducao(
     const it = rawItems[i]!;
     const itDados = parseJsonObj(it.dados_json ?? it);
     const itemId = String(it.id ?? itDados.id ?? `itm-${i + 1}`);
+    const numeroItem = i + 1;
+    const itemTitulo = sanitizeTextoSemTerceirizacao(
+      String(it.titulo_servico ?? itDados.tituloServico ?? `Serviço #${numeroItem}`),
+      `Serviço #${numeroItem}`,
+    );
+    const tipoItem = sanitizeTextoSemTerceirizacao(
+      String(
+        itDados.ehTerceirizado
+          ? itemTitulo
+          : (itDados.tipoOrcamentoNome ?? it.tipo_orcamento_nome ?? "Produção Gráfica"),
+      ),
+      "Produção Gráfica",
+    );
     const qty = Math.max(1, Number(it.quantidade ?? itDados.quantidade ?? 1));
     const unidade = String(it.unidade_comercial ?? itDados.unidadeComercial ?? "Un");
+    const valorTotalItem = Math.max(
+      0,
+      Math.round(Number(it.valor_total ?? itDados.valorTotal ?? 0) * 100) / 100,
+    );
+    const valorUnitarioItem = Math.round((valorTotalItem / qty) * 100) / 100;
+    const prazoItemRaw = Math.trunc(Number(it.prazo_dias_uteis ?? itDados.prazoDiasUteis ?? 0));
     const sangriaMm = Number(it.sangria_mm ?? itDados.sangriaMm ?? 3);
 
     const jsonPlanos = Array.isArray(itDados.planos) ? (itDados.planos as Array<Record<string, unknown>>) : [];
@@ -110,6 +131,7 @@ function buildSnapshotProducao(
         ? matchingDbPlanos.map((p) => ({ ...p, ...parseJsonObj(p.dados_json) }))
         : jsonPlanos;
 
+    const especParts: string[] = [];
     for (let pIdx = 0; pIdx < sourcePlanos.length; pIdx++) {
       const pl = sourcePlanos[pIdx]!;
       const plNome = String(pl.nome ?? `Plano #${pIdx + 1}`);
@@ -122,11 +144,19 @@ function buildSnapshotProducao(
         : null;
       const maqNome = perfilLabel ? `${maqNomeBase} (${perfilLabel})` : maqNomeBase;
       const subNome = String(pl.substratoNome ?? pl.substrato_nome ?? "Substrato não especificado");
+      const coresStr = String(pl.cores ?? "4x4");
+
+      especParts.push(`${wCm}×${hCm} cm • ${coresStr} • ${subNome}`);
 
       planosSnapshot.push({
         planoId: String(pl.id ?? `${itemId}-pln-${pIdx + 1}`),
+        itemId,
+        numeroItem,
+        itemTitulo,
+        itemQuantidade: qty,
+        itemUnidade: unidade,
         nome: plNome,
-        cores: String(pl.cores ?? "4x4"),
+        cores: coresStr,
         densidade: String(pl.densidade ?? "Media"),
         substratoId: typeof pl.substrato_id === "string" ? pl.substrato_id : null,
         substratoVariationId: typeof pl.substratoCodigo === "string" ? pl.substratoCodigo : null,
@@ -166,27 +196,35 @@ function buildSnapshotProducao(
 
       roteiro.push({
         id: `rot-${itemId}-${pIdx + 1}`,
+        itemId,
+        numeroItem,
+        itemTitulo,
         etapa: "Impressão / Produção",
         planoNome: plNome,
         equipamentoProcesso: maqNome,
         tiragemText: `${qty} ${unidade}`,
         tempoMin: 0,
-        parametros: `${wCm}×${hCm} cm (${String(pl.cores ?? "4x4")}) • ${subNome}`,
+        parametros: `${wCm}×${hCm} cm (${coresStr}) • ${subNome}`,
       });
     }
 
     const acabamentos = Array.isArray(itDados.acabamentos)
       ? (itDados.acabamentos as Array<Record<string, unknown>>)
       : [];
+    const acabNomes: string[] = [];
     for (let aIdx = 0; aIdx < acabamentos.length; aIdx++) {
       const ac = acabamentos[aIdx]!;
       if (ac.checked === false) continue;
       const nomeAc = String(ac.nome ?? "").trim();
       if (!nomeAc) continue;
+      acabNomes.push(sanitizeTextoSemTerceirizacao(nomeAc, "Acabamento"));
       roteiro.push({
         id: `rot-acb-${itemId}-${aIdx + 1}`,
+        itemId,
+        numeroItem,
+        itemTitulo,
         etapa: "Acabamento",
-        planoNome: String(it.titulo_servico ?? itDados.tituloServico ?? "Serviço"),
+        planoNome: itemTitulo,
         equipamentoProcesso: nomeAc,
         tiragemText: `${qty} ${unidade}`,
         tempoMin: 0,
@@ -199,17 +237,39 @@ function buildSnapshotProducao(
       : [];
     for (const ins of insumos) {
       const nome = String(ins.nome ?? "").trim();
-      if (!nome || seenInsumo.has(nome)) continue;
-      seenInsumo.add(nome);
+      const dedupKey = `${itemId}::${nome}`;
+      if (!nome || seenInsumo.has(dedupKey)) continue;
+      seenInsumo.add(dedupKey);
       insumosExtras.push({
+        itemId,
+        numeroItem,
+        itemTitulo,
         nome,
         quantidade: Math.max(0, Number(ins.quantidade ?? 1)),
         unidade: String(ins.unidade ?? "un"),
       });
     }
+
+    itensSnapshot.push({
+      itemId,
+      numeroItem,
+      tituloServico: itemTitulo,
+      tipoOrcamentoNome: tipoItem,
+      quantidade: qty,
+      unidadeComercial: unidade,
+      valorUnitario: valorUnitarioItem,
+      valorTotal: valorTotalItem,
+      prazoDiasUteis: prazoItemRaw >= 1 ? prazoItemRaw : null,
+      especificacaoResumo: especParts.join(" | "),
+      acabamentosResumo: acabNomes.join(", "),
+      observacoes: typeof itDados.observacoesComerciais === "string" && itDados.observacoesComerciais.trim()
+        ? itDados.observacoesComerciais.trim()
+        : null,
+    });
   }
 
   return {
+    itens: itensSnapshot,
     planos: planosSnapshot,
     roteiro,
     insumosExtras,
@@ -349,17 +409,25 @@ export async function criarOsDeOrcamento(
         ? Math.min(Math.max(0, Math.trunc(opcoes.itemIndex ?? 0)), mappedOrc.itens.length - 1)
         : 0;
 
+  const effectiveSelectedIndexes: number[] = (() => {
+    if (normalizedSelectedIndexes.length > 0) return normalizedSelectedIndexes;
+    if (opcoes.itemIndex !== undefined) return [itemIdx];
+    const inc = mappedOrc.itens
+      .map((it, idx) => (it.incluirNaProposta !== false ? idx : -1))
+      .filter((idx) => idx >= 0);
+    return inc.length > 0 ? inc : mappedOrc.itens.map((_, idx) => idx);
+  })();
+
   let builtFromEngine: ReturnType<typeof buildOrdemServicoFromOrcamento> | null = null;
   if (mappedOrc.itens.length > 0) {
-    const dbItemForIdx = dbItensRows[itemIdx];
-    const dbItemIdForIdx =
-      dbItemForIdx && typeof dbItemForIdx.id === "string" ? dbItemForIdx.id : null;
-    const matchingPlanRows = dbItemIdForIdx
-      ? rawPlanosDb.filter((p) => String(p.orcamento_item_id ?? "") === dbItemIdForIdx)
-      : [];
-
     const hydratedItens = mappedOrc.itens.map((it, idx) => {
-      if (idx !== itemIdx) return it;
+      const dbItemForIdx = dbItensRows[idx];
+      const dbItemIdForIdx =
+        dbItemForIdx && typeof dbItemForIdx.id === "string" ? dbItemForIdx.id : null;
+      const matchingPlanRows = dbItemIdForIdx
+        ? rawPlanosDb.filter((p) => String(p.orcamento_item_id ?? "") === dbItemIdForIdx)
+        : [];
+
       return {
         ...it,
         planos: it.planos.map((pl, pIdx) => {
@@ -401,7 +469,7 @@ export async function criarOsDeOrcamento(
 
     builtFromEngine = buildOrdemServicoFromOrcamento({
       orcamento: { ...mappedOrc, itens: hydratedItens },
-      itemIndex: itemIdx,
+      selectedItemIndexes: effectiveSelectedIndexes,
       catalog,
       configFinanceira,
       nextSeq: 1,
@@ -411,26 +479,28 @@ export async function criarOsDeOrcamento(
   }
 
   const selectedRawItemsList =
-    normalizedSelectedIndexes.length > 0
-      ? normalizedSelectedIndexes.map((idx) => rawItems[idx]).filter((x): x is Record<string, unknown> => Boolean(x))
+    effectiveSelectedIndexes.length > 0 && rawItems.length > 0
+      ? effectiveSelectedIndexes
+          .map((idx) => rawItems[idx])
+          .filter((x): x is Record<string, unknown> => Boolean(x))
       : rawItems[itemIdx]
         ? [rawItems[itemIdx]!]
         : rawItems.slice(0, 1);
 
   const selectedRawItem = selectedRawItemsList[0] ?? rawItems[itemIdx] ?? rawItems[0];
   const selectedRawDados = parseJsonObj(selectedRawItem?.dados_json ?? selectedRawItem);
-  const multiSelectedTitles =
-    selectedRawItemsList.length > 1
-      ? selectedRawItemsList
-          .map((it) => {
-            const d = parseJsonObj(it.dados_json ?? it);
-            return sanitizeTextoSemTerceirizacao(
-              String(it.titulo_servico ?? d.tituloServico ?? "Serviço"),
-              "Serviço",
-            );
-          })
-          .join(" + ")
-      : null;
+  const isMultiSelected = selectedRawItemsList.length > 1;
+  const multiSelectedTitles = isMultiSelected
+    ? selectedRawItemsList
+        .map((it) => {
+          const d = parseJsonObj(it.dados_json ?? it);
+          return sanitizeTextoSemTerceirizacao(
+            String(it.titulo_servico ?? d.tituloServico ?? "Serviço"),
+            "Serviço",
+          );
+        })
+        .join(" + ")
+    : null;
 
   const tituloServico = sanitizeTextoSemTerceirizacao(
     multiSelectedTitles ||
@@ -442,29 +512,27 @@ export async function criarOsDeOrcamento(
       ),
     "Produção Gráfica",
   );
-  const tipoOrcamentoNome = sanitizeTextoSemTerceirizacao(
-    String(
-      selectedRawDados.ehTerceirizado
-        ? tituloServico
-        : (selectedRawDados.tipoOrcamentoNome ??
-            selectedRawItem?.tipo_orcamento_nome ??
-            builtFromEngine?.tipoOrcamentoNome ??
-            "Produção Gráfica"),
-    ),
-    "Produção Gráfica",
-  );
-  const quantidade =
-    selectedRawItemsList.length > 1
-      ? selectedRawItemsList.reduce(
-          (sum, it) =>
-            sum + Math.max(1, Number(it.quantidade ?? parseJsonObj(it.dados_json ?? it).quantidade ?? 1)),
-          0,
-        )
-      : builtFromEngine?.quantidade ??
-        Math.max(1, Number(selectedRawItem?.quantidade ?? selectedRawDados.quantidade ?? 1));
-  const unidadeComercial =
-    builtFromEngine?.unidadeComercial ??
-    String(selectedRawItem?.unidade_comercial ?? selectedRawDados.unidadeComercial ?? "Un");
+  const tipoOrcamentoNome = isMultiSelected
+    ? `${selectedRawItemsList.length} Itens`
+    : sanitizeTextoSemTerceirizacao(
+        String(
+          selectedRawDados.ehTerceirizado
+            ? tituloServico
+            : (selectedRawDados.tipoOrcamentoNome ??
+                selectedRawItem?.tipo_orcamento_nome ??
+                builtFromEngine?.tipoOrcamentoNome ??
+                "Produção Gráfica"),
+        ),
+        "Produção Gráfica",
+      );
+  const quantidade = isMultiSelected
+    ? selectedRawItemsList.length
+    : (builtFromEngine?.quantidade ??
+      Math.max(1, Number(selectedRawItem?.quantidade ?? selectedRawDados.quantidade ?? 1)));
+  const unidadeComercial = isMultiSelected
+    ? "Itens"
+    : (builtFromEngine?.unidadeComercial ??
+      String(selectedRawItem?.unidade_comercial ?? selectedRawDados.unidadeComercial ?? "Un"));
 
   const includedRawForPrazo =
     normalizedSelectedIndexes.length > 0
@@ -532,22 +600,40 @@ export async function criarOsDeOrcamento(
   const valorEntradaPrevisto =
     opcoes.valorEntradaPrevisto !== undefined
       ? Math.max(0, Math.min(valorTotal, Math.round(opcoes.valorEntradaPrevisto * 100) / 100))
-      : mappedOrc.itens.length > 1 && builtFromEngine
-        ? builtFromEngine.valorEntradaPrevisto
-        : condicaoPagamento === "sinal_50_50"
-          ? Math.round(valorTotal * 50) / 100
-          : condicaoPagamento === "entrada_personalizada"
-            ? entradaValorOverrideRaw !== null && Number.isFinite(entradaValorOverrideRaw)
-              ? Math.max(0, Math.min(valorTotal, Math.round(entradaValorOverrideRaw * 100) / 100))
-              : Math.round(valorTotal * entradaPct) / 100
-            : condicaoPagamento === "a_vista"
-              ? valorTotal
-              : 0;
+      : condicaoPagamento === "sinal_50_50"
+        ? Math.round(valorTotal * 50) / 100
+        : condicaoPagamento === "entrada_personalizada"
+          ? entradaValorOverrideRaw !== null && Number.isFinite(entradaValorOverrideRaw)
+            ? Math.max(0, Math.min(valorTotal, Math.round(entradaValorOverrideRaw * 100) / 100))
+            : Math.round(valorTotal * entradaPct) / 100
+          : condicaoPagamento === "a_vista"
+            ? valorTotal
+            : 0;
 
-  const snapshotProducaoJson =
-    selectedRawItemsList.length > 1
-      ? buildSnapshotProducao(selectedRawItemsList, rawPlanosDb)
-      : builtFromEngine?.snapshotProducao ?? buildSnapshotProducao(selectedRawItemsList, rawPlanosDb);
+  const snapshotProducaoJson = (() => {
+    if (!builtFromEngine?.snapshotProducao) {
+      return buildSnapshotProducao(selectedRawItemsList, rawPlanosDb);
+    }
+    const baseSnap = builtFromEngine.snapshotProducao;
+    const syncedItens = (baseSnap.itens ?? []).map((itSnap, pos) => {
+      const rawIt = selectedRawItemsList[pos];
+      if (!rawIt) return itSnap;
+      const rawVal = Number(rawIt.valor_total ?? parseJsonObj(rawIt.dados_json ?? rawIt).valorTotal ?? 0);
+      if (Number.isFinite(rawVal) && rawVal > 0) {
+        const rounded = Math.round(rawVal * 100) / 100;
+        return {
+          ...itSnap,
+          valorTotal: rounded,
+          valorUnitario: Math.round((rounded / Math.max(1, itSnap.quantidade)) * 100) / 100,
+        };
+      }
+      return itSnap;
+    });
+    return {
+      ...baseSnap,
+      itens: syncedItens,
+    };
+  })();
   const checklistJson =
     builtFromEngine?.checklist ?? [
       { id: "chk-arte", texto: "Conferir arquivo e fechamento de arte", concluido: false },
@@ -629,9 +715,10 @@ export async function criarOsDeOrcamento(
         valor_total: valorTotal,
         valor_entrada_previsto: valorEntradaPrevisto,
         instrucoes_tecnicas:
-          typeof orcRow.instrucoes_tecnicas_internas === "string"
+          builtFromEngine?.instrucoesTecnicas ||
+          (typeof orcRow.instrucoes_tecnicas_internas === "string"
             ? orcRow.instrucoes_tecnicas_internas
-            : "",
+            : ""),
         checklist_json: checklistJson,
         snapshot_producao_json: snapshotProducaoJson,
         ordem_coluna: 0,

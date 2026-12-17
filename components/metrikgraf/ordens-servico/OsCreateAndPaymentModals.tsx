@@ -534,7 +534,7 @@ export function NovaOsModal({
         valorEntradaPrevisto: 0,
         instrucoesTecnicas: activeOrc.instrucoesTecnicasInternas ?? "",
         checklist: DEFAULT_OS_CHECKLIST.map((c) => ({ ...c })),
-        snapshotProducao: { planos: [], roteiro: [], insumosExtras: [] },
+        snapshotProducao: { itens: [], planos: [], roteiro: [], insumosExtras: [] },
         pagamentos: [],
       };
       const entradaPersonalizada = parseBrlStr(entradaOverrideStr, activeOrc.valorTotalCalculado);
@@ -608,6 +608,22 @@ export function NovaOsModal({
       instrucoesTecnicas: manualObs.trim(),
       checklist: DEFAULT_OS_CHECKLIST.map((c) => ({ ...c })),
       snapshotProducao: {
+        itens: [
+          {
+            itemId: "manual-item-1",
+            numeroItem: 1,
+            tituloServico: manualTitulo.trim(),
+            tipoOrcamentoNome: manualTipo.trim() || "Produção Gráfica",
+            quantidade: Math.max(1, manualQty),
+            unidadeComercial: manualUnidade,
+            valorUnitario: Math.round((manualValorTotal / Math.max(1, manualQty)) * 100) / 100,
+            valorTotal: manualValorTotal,
+            prazoDiasUteis: manualPrazoDias,
+            especificacaoResumo: "",
+            acabamentosResumo: "",
+            observacoes: manualObs.trim() || null,
+          },
+        ],
         planos: [
           {
             planoId: "manual-1",
@@ -1071,7 +1087,7 @@ export function NovaOsModal({
 
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                  {t("Instruções Técnicas Internas (F9)")}
+                  {t("Instruções Técnicas Internas")}
                 </label>
                 <textarea
                   rows={2}

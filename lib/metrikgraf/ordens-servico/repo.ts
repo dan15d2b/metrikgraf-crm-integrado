@@ -221,7 +221,7 @@ export function mapOrdemServicoRow(
       : null,
     snapshotProducao: snapParsed.success
       ? snapParsed.data
-      : { planos: [], roteiro: [], insumosExtras: [] },
+      : { itens: [], planos: [], roteiro: [], insumosExtras: [] },
     pagamentos,
     documentosFiscais,
     ordemColuna: Number(r.ordem_coluna ?? 0),

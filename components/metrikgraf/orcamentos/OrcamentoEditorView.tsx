@@ -189,6 +189,78 @@ function formatDateBrShort(iso?: string | null): string {
   return `${dd}/${mm}/${yy}-${hh}:${mi}`;
 }
 
+/** Input inteiro livre para dias úteis (permite apagar com Backspace e digitar normalmente). */
+function PrazoDiasInput({
+  value,
+  min = 1,
+  max = 365,
+  onChangeValue,
+  className = "",
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  onChangeValue: (n: number) => void;
+  className?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(String(value));
+
+  const commit = () => {
+    setEditing(false);
+    const digits = text.replace(/\D+/g, "");
+    if (!digits) {
+      setText(String(value));
+      return;
+    }
+    const parsed = parseInt(digits, 10);
+    if (!Number.isFinite(parsed)) {
+      setText(String(value));
+      return;
+    }
+    const clamped = Math.max(min, Math.min(max, parsed));
+    setText(String(clamped));
+    if (clamped !== value) {
+      onChangeValue(clamped);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      value={editing ? text : String(value)}
+      onFocus={(e) => {
+        setText(String(value));
+        setEditing(true);
+        e.currentTarget.select();
+      }}
+      onChange={(e) => {
+        const onlyDigits = e.target.value.replace(/\D+/g, "").slice(0, 3);
+        setText(onlyDigits);
+        if (onlyDigits) {
+          const parsed = parseInt(onlyDigits, 10);
+          if (Number.isFinite(parsed) && parsed >= min && parsed <= max && parsed !== value) {
+            onChangeValue(parsed);
+          }
+        }
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          setText(String(value));
+          setEditing(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className={className}
+    />
+  );
+}
+
 /** Input controlado por string local (nunca trava Backspace nem concatena números). */
 function SafeTextInput({
   value,
@@ -2808,14 +2880,11 @@ export function OrcamentoEditorView({
                 Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
               </span>
               <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2">
-                <input
-                  type="number"
+                <PrazoDiasInput
+                  value={activeItem.prazoDiasUteis ?? 4}
                   min={1}
                   max={365}
-                  value={activeItem.prazoDiasUteis ?? 4}
-                  onChange={(e) => {
-                    const n = parseInt(e.target.value, 10);
-                    if (!Number.isFinite(n) || n < 1 || n > 365) return;
+                  onChangeValue={(n) => {
                     const nextItens = draft.itens.map((it, idx) =>
                       idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
                     );
@@ -2838,7 +2907,9 @@ export function OrcamentoEditorView({
                   }}
                   className="w-11 bg-transparent text-right font-mono text-xs font-bold text-slate-900 outline-none"
                 />
-                <span className="ml-1 text-[11px] text-slate-500">dias úteis</span>
+                <span className="ml-1 text-[11px] text-slate-500">
+                  {(activeItem.prazoDiasUteis ?? 4) === 1 ? "dia útil" : "dias úteis"}
+                </span>
               </div>
             </label>
           </div>

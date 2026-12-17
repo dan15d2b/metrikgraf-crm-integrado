@@ -15,6 +15,7 @@ import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRul
 import { DEFAULT_TENANT_EMPRESA } from "@/lib/metrikgraf/orcamentos/defaults";
 import {
   computeOsFinanceiro,
+  resolveOsItens,
   type OrdemServicoRecord,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { renderOsClientePdfBuffer } from "@/lib/metrikgraf/ordens-servico/osClientePdfBuffer";
@@ -224,11 +225,25 @@ export async function enviarOsClienteWhatsApp(
       })
     : "A confirmar";
 
+  const itensOs = resolveOsItens(os);
   const titulo = sanitizeTextoSemTerceirizacao(os.tituloServico, "Serviço Gráfico");
+  const linhasItensWhatsapp =
+    itensOs.length > 1
+      ? [
+          `• Itens do pedido (${itensOs.length} serviços):`,
+          ...itensOs.map(
+            (it) =>
+              `  ${String(it.numeroItem).padStart(2, "0")}. *${sanitizeTextoSemTerceirizacao(it.tituloServico, "Serviço Gráfico")}* — ${it.quantidade.toLocaleString("pt-BR")} ${it.unidadeComercial}${it.valorTotal > 0 ? ` (${formatBRL(it.valorTotal)})` : ""}`,
+          ),
+        ]
+      : [
+          `• Serviço: *${itensOs[0]?.tituloServico ?? titulo}* (${(itensOs[0]?.quantidade ?? os.quantidade).toLocaleString("pt-BR")} ${itensOs[0]?.unidadeComercial ?? os.unidadeComercial})`,
+        ];
+
   const mensagemResumo = [
     `Olá ${os.cliente.solicitanteNome || os.cliente.nomeRazao}!`,
-    `Seu pedido foi confirmado na *${os.codigoExibicao}*:*`,
-    `• Serviço: *${titulo}* (${os.quantidade.toLocaleString("pt-BR")} ${os.unidadeComercial})`,
+    `Seu pedido foi confirmado na *${os.codigoExibicao}*:`,
+    ...linhasItensWhatsapp,
     `• Entrega prevista: *${prazoFmt}* (${os.modalidadeEntrega})`,
     `• Total: *${formatBRL(fin.valorTotal)}* | Pago: *${formatBRL(fin.totalPagoBruto)}* | Saldo: *${formatBRL(fin.saldoRestante)}*`,
     `• Condição: ${os.condicaoPagamentoTexto}`,
@@ -237,8 +252,7 @@ export async function enviarOsClienteWhatsApp(
     `Ao retirar, informe o código *${os.codigoExibicao}* no balcão.`,
   ]
     .filter(Boolean)
-    .join("\n")
-    .replace(":*", ":");
+    .join("\n");
 
   try {
     const safeCode = os.codigoExibicao.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -258,6 +272,7 @@ export async function enviarOsClienteWhatsApp(
         tituloServico: titulo,
         quantidade: os.quantidade,
         unidadeComercial: os.unidadeComercial,
+        itens: itensOs,
         valorTotal: fin.valorTotal,
         valorPago: fin.totalPagoBruto,
         saldoRestante: fin.saldoRestante,

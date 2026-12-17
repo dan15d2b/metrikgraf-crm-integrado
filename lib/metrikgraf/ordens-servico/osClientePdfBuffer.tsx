@@ -3,6 +3,7 @@ import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@
 import { formatBRL } from "@/lib/metrikgraf/format";
 import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import type { OrcamentoPdfEmpresaInfo } from "@/lib/metrikgraf/orcamentos/orcamentoPdfBuffer";
+import type { OsItemSnapshot } from "@/lib/metrikgraf/validators/ordensServico";
 
 export interface OsClientePdfInput {
   codigoOs: string;
@@ -15,6 +16,7 @@ export interface OsClientePdfInput {
   tituloServico: string;
   quantidade: number;
   unidadeComercial: string;
+  itens?: OsItemSnapshot[];
   valorTotal: number;
   valorPago: number;
   saldoRestante: number;
@@ -138,32 +140,50 @@ const styles = StyleSheet.create({
     borderWidth: 0.9,
     borderColor: "#cbd5e1",
     borderRadius: 4,
-    padding: 10,
+    overflow: "hidden",
     backgroundColor: "#ffffff",
   },
-  serviceRow: {
+  itemsTableHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    backgroundColor: "#0f172a",
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  itemsTableHeadCell: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: "#ffffff",
+    textTransform: "uppercase",
+  },
+  itemsTableRow: {
+    flexDirection: "row",
+    paddingVertical: 6,
+    paddingHorizontal: 8,
     borderBottomWidth: 0.6,
     borderBottomColor: "#e2e8f0",
-    paddingBottom: 7,
-    marginBottom: 7,
+    alignItems: "flex-start",
   },
-  serviceTitle: {
-    fontSize: 11,
+  colIdx: { width: "8%" },
+  colDesc: { width: "54%", paddingRight: 6 },
+  colQty: { width: "18%", textAlign: "right" },
+  colTotal: { width: "20%", textAlign: "right" },
+  itemTitle: {
+    fontSize: 9.5,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    maxWidth: "74%",
   },
-  serviceQty: {
-    fontSize: 10.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-    backgroundColor: "#f1f5f9",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 3,
+  itemSub: {
+    fontSize: 7.8,
+    color: "#475569",
+    marginTop: 1.5,
+  },
+  deliveryStrip: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+    padding: 9,
+    backgroundColor: "#f8fafc",
   },
   finGrid: {
     flexDirection: "row",
@@ -219,6 +239,25 @@ function OsClientePdfDocument({ d }: { d: OsClientePdfInput }): React.ReactEleme
       : "#0f172a";
 
   const titulo = sanitizeTextoSemTerceirizacao(d.tituloServico, "Serviço Gráfico");
+  const itensList: OsItemSnapshot[] =
+    Array.isArray(d.itens) && d.itens.length > 0
+      ? d.itens
+      : [
+          {
+            itemId: "single",
+            numeroItem: 1,
+            tituloServico: titulo,
+            tipoOrcamentoNome: "Produção Gráfica",
+            quantidade: Math.max(1, d.quantidade || 1),
+            unidadeComercial: d.unidadeComercial || "Un",
+            valorUnitario: Math.round((d.valorTotal / Math.max(1, d.quantidade || 1)) * 100) / 100,
+            valorTotal: d.valorTotal,
+            prazoDiasUteis: null,
+            especificacaoResumo: "",
+            acabamentosResumo: "",
+            observacoes: null,
+          },
+        ];
 
   return (
     <Document title={`Comprovante O.S. ${d.codigoOs}`} author={d.empresa.nomeFantasia}>
@@ -279,15 +318,43 @@ function OsClientePdfDocument({ d }: { d: OsClientePdfInput }): React.ReactEleme
           ) : null}
         </View>
 
-        <Text style={styles.sectionTitle}>Serviço Contratado & Prazo de Entrega</Text>
+        <Text style={styles.sectionTitle}>
+          {itensList.length > 1
+            ? `Itens do Pedido (${itensList.length} serviços) & Prazo de Entrega`
+            : "Serviço Contratado & Prazo de Entrega"}
+        </Text>
         <View style={styles.serviceBox}>
-          <View style={styles.serviceRow}>
-            <Text style={styles.serviceTitle}>{titulo}</Text>
-            <Text style={styles.serviceQty}>
-              {d.quantidade.toLocaleString("pt-BR")} {d.unidadeComercial}
-            </Text>
+          <View style={[styles.itemsTableHeader, { backgroundColor: accent }]}>
+            <Text style={[styles.itemsTableHeadCell, styles.colIdx]}>Item</Text>
+            <Text style={[styles.itemsTableHeadCell, styles.colDesc]}>Serviço / Especificação</Text>
+            <Text style={[styles.itemsTableHeadCell, styles.colQty]}>Qtde</Text>
+            <Text style={[styles.itemsTableHeadCell, styles.colTotal]}>Valor</Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+          {itensList.map((it) => (
+            <View key={it.itemId} style={styles.itemsTableRow}>
+              <Text style={[styles.itemTitle, styles.colIdx]}>
+                {String(it.numeroItem).padStart(2, "0")}
+              </Text>
+              <View style={styles.colDesc}>
+                <Text style={styles.itemTitle}>
+                  {sanitizeTextoSemTerceirizacao(it.tituloServico, "Serviço Gráfico")}
+                </Text>
+                {it.especificacaoResumo ? (
+                  <Text style={styles.itemSub}>{it.especificacaoResumo}</Text>
+                ) : null}
+                {it.acabamentosResumo ? (
+                  <Text style={styles.itemSub}>Acabamentos: {it.acabamentosResumo}</Text>
+                ) : null}
+              </View>
+              <Text style={[styles.itemTitle, styles.colQty]}>
+                {it.quantidade.toLocaleString("pt-BR")} {it.unidadeComercial}
+              </Text>
+              <Text style={[styles.itemTitle, styles.colTotal]}>
+                {it.valorTotal > 0 ? formatBRL(it.valorTotal) : "—"}
+              </Text>
+            </View>
+          ))}
+          <View style={styles.deliveryStrip}>
             <View>
               <Text style={styles.fieldLabel}>Previsão / Data de Entrega</Text>
               <Text style={styles.fieldValue}>{d.prazoEntrega}</Text>
@@ -301,7 +368,7 @@ function OsClientePdfDocument({ d }: { d: OsClientePdfInput }): React.ReactEleme
             </View>
           </View>
           {d.observacoesCliente ? (
-            <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 0.6, borderTopColor: "#e2e8f0" }}>
+            <View style={{ paddingHorizontal: 9, paddingBottom: 8, backgroundColor: "#f8fafc" }}>
               <Text style={styles.fieldLabel}>Observações</Text>
               <Text style={{ fontSize: 8.5, color: "#334155", marginTop: 2 }}>{d.observacoesCliente}</Text>
             </View>
