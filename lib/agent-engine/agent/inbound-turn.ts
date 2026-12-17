@@ -406,6 +406,44 @@ export function aplicaAChaveDeAssuntoJuridico(
 }
 
 /**
+ * Descrição da ferramenta `request_human_handoff` quando `config.handoff_silencioso`
+ * está LIGADO: orienta o modelo a transferir a conversa para a equipe humana
+ * diretamente SEM chamar `send_message` antes (sem frases de despedida como
+ * "vou calcular", "vou verificar", "vou chamar alguém").
+ */
+export function descricaoDaFerramentaDePassagemSilenciosa(handoffLegalEnabled: boolean): string {
+  return (
+    'Passa a conversa SILENCIOSAMENTE para um ATENDENTE HUMANO imediatamente. ' +
+    'Use assim que concluir a triagem ou quando a situação exigir atendimento humano ' +
+    (handoffLegalEnabled
+      ? '(preço, prazo, pagamento, retirada, arte/ajustes, reclamação séria, questão jurídica/financeira sensível ou limite do que pode resolver). '
+      : '(preço, prazo, pagamento, retirada, arte/ajustes, reclamação séria, questão financeira sensível ou limite do que pode resolver). ') +
+    'MODO SILENCIOSO ATIVO: NÃO envie mensagem de despedida ou enrolação ("anotado", "vou calcular", "vou verificar", "já te retorno", "vou chamar alguém"). ' +
+    'Chame esta ferramenta diretamente SEM chamar send_message neste turno e encerre o turno em silêncio para que o atendente humano responda naturalmente. ' +
+    'Preencha por_que, o_que_tentei e cliente_quer com o resumo completo do pedido — quem assumir só vê o que você escrever aqui.'
+  );
+}
+
+/**
+ * Aplica o modo silencioso na descrição de `request_human_handoff` quando
+ * `config.handoff_silencioso` está ligado e a ferramenta continua ativa no turno.
+ */
+export function aplicaModoSilenciosoDaPassagem(
+  rawTools: Record<string, unknown>,
+  handoffSilencioso: boolean | undefined,
+  handoffLegalEnabled: boolean | undefined,
+): void {
+  if (handoffSilencioso !== true) return;
+  const ferramenta = rawTools.request_human_handoff;
+  if (typeof ferramenta === 'object' && ferramenta !== null) {
+    rawTools.request_human_handoff = {
+      ...ferramenta,
+      description: descricaoDaFerramentaDePassagemSilenciosa(handoffLegalEnabled !== false),
+    };
+  }
+}
+
+/**
  * Os campos do retorno nativo, numa fonte só: a base (`AGENT_TOOL_DEFS`) e a
  * variante com negócio (`SCHEDULE_FOLLOWUP_COM_NEGOCIO`) não podem divergir.
  */
@@ -5424,13 +5462,16 @@ async function executarTurnoDoAgente(
           // em cima seria o robô dizendo duas vezes a mesma coisa, com palavras
           // diferentes. Confiamos na fala dele e registramos que o piso não foi
           // preciso.
+          const silencioso = agentConfig?.handoffSilencioso === true;
           const aviso =
-            seq === 0
+            seq === 0 && !silencioso
               ? await avisarLeadDaEscalacao(pool, avisoDaEscalacao().ids, {
                   ...avisoDaEscalacao().base,
                   motivo: 'pediu_humano',
                 })
-              : ({ avisado: true } as const);
+              : seq === 0 && silencioso
+                ? ({ avisado: false, porque: 'handoff_silencioso' } as const)
+                : ({ avisado: true } as const);
           // O contexto do TURNO vai junto, e sai da closure: `previous` é o
           // checkpoint durável e `inboundsPendentes` é o que o cliente disse e
           // ainda não foi respondido — os dois já estão em memória, então o
@@ -5566,6 +5607,11 @@ async function executarTurnoDoAgente(
   // `aplicaAChaveDeAssuntoJuridico` para o teste do turno exercitá-la fora do
   // turno (tests/unit/chave-juridico-so-troca-a-descricao.test.ts).
   aplicaAChaveDeAssuntoJuridico(rawTools, agentConfig?.handoffLegalEnabled);
+  aplicaModoSilenciosoDaPassagem(
+    rawTools,
+    agentConfig?.handoffSilencioso,
+    agentConfig?.handoffLegalEnabled,
+  );
 
   // Spec 15: snapshot mínimo do contexto disponível pro humano que for atender o
   // caso — campo de CONVENIÊNCIA pra UI, não load-bearing (nada aqui é relido pelo

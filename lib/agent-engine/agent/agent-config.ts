@@ -53,6 +53,12 @@ export interface PublishedAgentConfig {
    * Consumidor: `inbound-turn.ts` (a descrição da ferramenta de passagem).
    */
   handoffLegalEnabled?: boolean;
+  /**
+   * `ai_agents.config.handoff_silencioso`: quando `true`, `request_human_handoff`
+   * chamado sem mensagem prévia (`seq === 0`) silencia o bot e transfere para
+   * a fila humana SEM enviar frase de despedida ao cliente. Padrão: `false`.
+   */
+  handoffSilencioso?: boolean;
   proposalAiDraftEnabled: boolean;
   splitMessages: boolean;
   splitMaxChars: number;
@@ -261,6 +267,7 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     rag_top_k?: unknown;
     rag_similarity_threshold?: unknown;
     mcp_externo_no_atendimento?: unknown;
+    handoff_silencioso?: unknown;
   };
   const ragTopK =
     typeof cfg.rag_top_k === 'number' &&
@@ -296,6 +303,7 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     handoffKeywords: palavrasDePassagem(r.handoff_keywords),
     handoffToolEnabled: r.handoff_tool_enabled,
     handoffLegalEnabled: r.handoff_legal_enabled,
+    handoffSilencioso: cfg.handoff_silencioso === true,
     proposalAiDraftEnabled: r.proposal_ai_draft_enabled,
     splitMessages: r.split_messages,
     splitMaxChars: r.split_max_chars,

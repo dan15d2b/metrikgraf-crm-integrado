@@ -54,6 +54,7 @@ import { ToolPicker, useCatalogoDeFerramentas } from "./ToolPicker";
 import { RolagemDeChegada, type Chegada } from "@/lib/ui/rolagem-de-chegada";
 import { TriggerEditor, type TriggerValue } from "./TriggerEditor";
 import { HandoffKeywordsInput } from "./HandoffKeywordsInput";
+import { HandoffSilencioso } from "./HandoffSilencioso";
 import { LimiarDeSentimento } from "./LimiarDeSentimento";
 import { FollowupFlowPicker } from "./FollowupFlowPicker";
 import {
@@ -1672,6 +1673,14 @@ export function AgentForm(props: Props) {
               Mesma chave que o worker já lia, agora com porta pública — issue
               #2209. Grava em `ai_agents.config.sentiment_threshold`, por isso
               só em edição, como o cartão dos comandos do celular. */}
+          {isEdit && (
+            <HandoffSilencioso
+              agentId={props.agent.id}
+              inicial={(props.agent.config ?? {}).handoff_silencioso}
+              disabled={disabled || !form.handoff_tool_enabled}
+            />
+          )}
+
           {isEdit && (
             <LimiarDeSentimento
               agentId={props.agent.id}

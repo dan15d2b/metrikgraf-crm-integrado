@@ -175,6 +175,13 @@ export const agentConfigSchema = z.object({
    * `lib/agent-engine/agent/modo-de-conhecimento.ts`.
    */
   knowledge_mode: z.enum(["busca", "leitura_direta"]).default("busca"),
+  /**
+   * Quando `true`, ao acionar `request_human_handoff` sem ter enviado mensagem
+   * no turno (`seq === 0`), o motor transfere a conversa para a fila humana
+   * silenciosamente (sem enviar frase padrão de despedida ao cliente), para
+   * que o atendente humano responda diretamente.
+   */
+  handoff_silencioso: z.boolean().default(false),
 });
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
 
@@ -190,6 +197,7 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfig = {
   aceita_comandos_celular: false,
   mcp_externo_no_atendimento: false,
   knowledge_mode: "busca",
+  handoff_silencioso: false,
   sentiment_threshold: DEFAULT_SENTIMENT_THRESHOLD,
 };
 
@@ -219,6 +227,7 @@ export const agentConfigPatchSchema = agentConfigSchema
     // Mesma regra: sem `.default()`, um PATCH de outra chave regravaria o modo
     // de conhecimento de todo agente que nunca o configurou (#4133).
     knowledge_mode: cfg.knowledge_mode.removeDefault(),
+    handoff_silencioso: cfg.handoff_silencioso.removeDefault(),
     // Sem `.default()`, senão um PATCH de outra chave reescrevia o limiar de
     // todo agente que nunca o configurou — o mesmo defeito de #1631.
     sentiment_threshold: cfg.sentiment_threshold.removeDefault(),

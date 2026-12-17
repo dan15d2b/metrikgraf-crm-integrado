@@ -953,7 +953,9 @@ export async function applyRequestHumanHandoff(
   const jaAvisado =
     opts.avisoAoLead === undefined || opts.avisoAoLead.avisado
       ? 'O lead JÁ foi avisado de que uma pessoa vai assumir.'
-      : 'ATENÇÃO: não foi possível avisar o lead (o canal recusou a mensagem); a equipe foi alertada disso.';
+      : opts.avisoAoLead.porque === 'handoff_silencioso'
+        ? 'Handoff silencioso concluído: nenhuma mensagem foi enviada ao cliente.'
+        : 'ATENÇÃO: não foi possível avisar o lead (o canal recusou a mensagem); a equipe foi alertada disso.';
 
   return {
     ok: true,
