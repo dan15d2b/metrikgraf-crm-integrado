@@ -853,7 +853,7 @@ export function NovaOsModal({
                                   .replace(".", ","),
                               )
                             }
-                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            className="rounded-md border px-1.5 py-0.2 text-[10px] font-semibold"
                             style={{ borderColor: "var(--crm-border-strong)" }}
                           >
                             50%
@@ -865,7 +865,7 @@ export function NovaOsModal({
                                 activeOrc.valorTotalCalculado.toFixed(2).replace(".", ","),
                               )
                             }
-                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            className="rounded-md border px-1.5 py-0.2 text-[10px] font-semibold"
                             style={{ borderColor: "var(--crm-border-strong)" }}
                           >
                             100%
@@ -873,7 +873,7 @@ export function NovaOsModal({
                           <button
                             type="button"
                             onClick={() => setEntradaOverrideStr("0,00")}
-                            className="rounded border px-1.5 py-0.2 text-[10px] font-semibold"
+                            className="rounded-md border px-1.5 py-0.2 text-[10px] font-semibold"
                             style={{ borderColor: "var(--crm-border-strong)" }}
                           >
                             0%
@@ -1049,7 +1049,7 @@ export function NovaOsModal({
                           (Math.round(manualValorTotal * 50) / 100).toFixed(2).replace(".", ","),
                         )
                       }
-                      className="rounded border px-1 text-[9.5px] font-semibold"
+                      className="rounded-md border px-1 text-[9.5px] font-semibold"
                       style={{ borderColor: "var(--crm-border-strong)" }}
                     >
                       50%

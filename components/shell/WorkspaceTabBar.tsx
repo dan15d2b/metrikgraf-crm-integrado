@@ -107,10 +107,10 @@ export function WorkspaceTabBar() {
                 aria-label={`Fechar aba ${tab.title}`}
                 title="Fechar aba"
                 className={cn(
-                  "flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors",
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm transition-colors",
                   isActive
                     ? "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    : "text-muted-foreground/60 opacity-75 group-hover:opacity-100 hover:bg-muted hover:text-foreground",
+                    : "text-muted-foreground opacity-75 group-hover:opacity-100 hover:bg-muted hover:text-foreground",
                 )}
               >
                 <X className="h-3 w-3" />

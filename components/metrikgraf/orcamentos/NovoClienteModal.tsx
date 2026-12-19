@@ -161,7 +161,7 @@ export function NovoClienteModal({
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -179,13 +179,13 @@ export function NovoClienteModal({
                   value={cpfCnpj}
                   onChange={(e) => setCpfCnpj(e.target.value)}
                   placeholder="00.000.000/0001-00"
-                  className="h-8 flex-1 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                  className="h-8 flex-1 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
                 />
                 <button
                   type="button"
                   disabled={lookingUp}
                   onClick={() => void handleConsultarCnpj()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
                 >
                   {lookingUp ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -204,7 +204,7 @@ export function NovoClienteModal({
                 value={inscricaoEstadual}
                 onChange={(e) => setInscricaoEstadual(e.target.value)}
                 placeholder="ISENTO ou número da IE"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
           </div>
@@ -220,7 +220,7 @@ export function NovoClienteModal({
                 value={nomeRazao}
                 onChange={(e) => setNomeRazao(e.target.value)}
                 placeholder="Ex.: ContCorte Serviços Gráficos Ltda"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -232,7 +232,7 @@ export function NovoClienteModal({
                 value={nomeFantasia}
                 onChange={(e) => setNomeFantasia(e.target.value)}
                 placeholder="Como o cliente é conhecido"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
           </div>
@@ -245,7 +245,7 @@ export function NovoClienteModal({
                 value={solicitanteNome}
                 onChange={(e) => setSolicitanteNome(e.target.value)}
                 placeholder="Nome de quem compra"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -255,7 +255,7 @@ export function NovoClienteModal({
                 value={telefone}
                 onChange={(e) => setTelefone(e.target.value)}
                 placeholder="(61) 99999-9999"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -265,12 +265,12 @@ export function NovoClienteModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contato@empresa.com.br"
-                className="h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-900 outline-none focus:border-sky-500"
+                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
               />
             </div>
           </div>
 
-          <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-2.5">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Endereço (opcional)
             </p>
@@ -282,7 +282,7 @@ export function NovoClienteModal({
                   value={cep}
                   onChange={(e) => setCep(e.target.value)}
                   placeholder="70000-000"
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-3">
@@ -292,7 +292,7 @@ export function NovoClienteModal({
                   value={logradouro}
                   onChange={(e) => setLogradouro(e.target.value)}
                   placeholder="Rua, Avenida, Quadra..."
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
@@ -301,7 +301,7 @@ export function NovoClienteModal({
                   type="text"
                   value={numero}
                   onChange={(e) => setNumero(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-2">
@@ -310,7 +310,7 @@ export function NovoClienteModal({
                   type="text"
                   value={complemento}
                   onChange={(e) => setComplemento(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-2">
@@ -319,7 +319,7 @@ export function NovoClienteModal({
                   type="text"
                   value={bairro}
                   onChange={(e) => setBairro(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
@@ -328,7 +328,7 @@ export function NovoClienteModal({
                   type="text"
                   value={cidade}
                   onChange={(e) => setCidade(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
@@ -339,7 +339,7 @@ export function NovoClienteModal({
                   value={uf}
                   onChange={(e) => setUf(e.target.value.toUpperCase())}
                   placeholder="DF"
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs uppercase outline-none focus:border-sky-500"
+                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs uppercase outline-hidden focus:border-sky-500"
                 />
               </div>
             </div>
@@ -354,14 +354,14 @@ export function NovoClienteModal({
                 type="button"
                 disabled={saving}
                 onClick={onClose}
-                className="h-8 rounded border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="h-8 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex h-8 items-center gap-1.5 rounded bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {saving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

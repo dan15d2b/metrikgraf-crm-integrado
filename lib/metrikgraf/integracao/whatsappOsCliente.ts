@@ -19,6 +19,7 @@ import {
   type OrdemServicoRecord,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { renderOsClientePdfBuffer } from "@/lib/metrikgraf/ordens-servico/osClientePdfBuffer";
+import { montarUrlAcompanhamentoOs } from "@/lib/metrikgraf/ordens-servico/publicToken";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import { marcaDaOrganizacaoParaPdf } from "@/lib/propostas/marca-da-organizacao-para-pdf";
 
@@ -249,6 +250,10 @@ export async function enviarOsClienteWhatsApp(
     `• Condição: ${os.condicaoPagamentoTexto}`,
     enderecoBase ? `• Local para retirada: ${enderecoBase}` : null,
     localizacaoUrl ? `📍 Mapa: ${localizacaoUrl}` : null,
+    (() => {
+      const urlStatus = montarUrlAcompanhamentoOs(os.id);
+      return urlStatus.startsWith("http") ? `🔎 Acompanhe o andamento online: ${urlStatus}` : null;
+    })(),
     `Ao retirar, informe o código *${os.codigoExibicao}* no balcão.`,
   ]
     .filter(Boolean)

@@ -225,14 +225,14 @@ export function TabTiposOrcamento({
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               placeholder={t("Filtrar modelos (ex: Banner, Cartão, Lona, PVC)...")}
-              className="w-full bg-transparent text-xs outline-none"
+              className="w-full bg-transparent text-xs outline-hidden"
             />
           </div>
 
           <select
             value={selectedCat}
             onChange={(e) => setSelectedCat(e.target.value)}
-            className="h-10 rounded-xl border px-3 text-xs font-bold outline-none"
+            className="h-10 rounded-xl border px-3 text-xs font-bold outline-hidden"
             style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
           >
             {CATEGORIAS_PRODUTO.map((c) => (
@@ -436,7 +436,7 @@ export function TabTiposOrcamento({
                     value={editingItem.nome}
                     onChange={(e) => setEditingItem({ ...editingItem, nome: e.target.value })}
                     placeholder="Ex: Banner Promocional com Bastão e Cordão"
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
@@ -448,7 +448,7 @@ export function TabTiposOrcamento({
                     value={editingItem.codigo ?? ""}
                     onChange={(e) => setEditingItem({ ...editingItem, codigo: e.target.value })}
                     placeholder="PROD-CV-01"
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-mono outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-xs font-mono outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
@@ -461,7 +461,7 @@ export function TabTiposOrcamento({
                   value={editingItem.descricao ?? ""}
                   onChange={(e) => setEditingItem({ ...editingItem, descricao: e.target.value })}
                   placeholder="Descreva detalhes como materiais, acabamentos inclusos e orientações..."
-                  className="w-full rounded-xl border p-3 text-xs outline-none"
+                  className="w-full rounded-xl border p-3 text-xs outline-hidden"
                   style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                 />
               </div>
@@ -480,7 +480,7 @@ export function TabTiposOrcamento({
                         } as TipoOrcamentoItem["config_tecnica_grafica"],
                       })
                     }
-                    className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-accent)" }}
                   >
                     {MOTORES_ORCAMENTO_OPTIONS.map((m) => (
@@ -496,7 +496,7 @@ export function TabTiposOrcamento({
                   <select
                     value={editingItem.config_tecnica_grafica?.processo_impressao ?? "hibrido"}
                     onChange={(e) => updateCfg({ processo_impressao: e.target.value })}
-                    className="h-10 w-full rounded-xl border px-3 text-sm font-semibold outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-sm font-semibold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   >
                     <option value="hibrido">Flexível (Digital / Offset)</option>
@@ -512,7 +512,7 @@ export function TabTiposOrcamento({
                   <select
                     value={editingItem.categoria}
                     onChange={(e) => setEditingItem({ ...editingItem, categoria: e.target.value })}
-                    className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   >
                     {CATEGORIAS_PRODUTO.filter((c) => c.id !== "todas").map((c) => (
@@ -540,7 +540,7 @@ export function TabTiposOrcamento({
                         },
                       })
                     }
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
@@ -560,7 +560,7 @@ export function TabTiposOrcamento({
                         },
                       })
                     }
-                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
@@ -574,7 +574,7 @@ export function TabTiposOrcamento({
                     max={94}
                     value={editingItem.config_tecnica_grafica?.margem_padrao_pct ?? 30}
                     onValueChange={(val) => updateCfg({ margem_padrao_pct: val })}
-                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
@@ -585,7 +585,7 @@ export function TabTiposOrcamento({
                     step={5}
                     value={editingItem.config_tecnica_grafica?.valor_minimo_item ?? 0}
                     onValueChange={(val) => updateCfg({ valor_minimo_item: val })}
-                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
@@ -594,7 +594,7 @@ export function TabTiposOrcamento({
                   <select
                     value={editingItem.config_tecnica_grafica?.unidade_padrao ?? "Un"}
                     onChange={(e) => updateCfg({ unidade_padrao: e.target.value })}
-                    className="h-9 w-full rounded-xl border px-2.5 text-xs font-bold outline-none"
+                    className="h-9 w-full rounded-xl border px-2.5 text-xs font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   >
                     <option value="Un">Un</option>
@@ -611,7 +611,7 @@ export function TabTiposOrcamento({
                     max={150}
                     value={editingItem.config_tecnica_grafica?.sangria_padrao_mm ?? 3}
                     onValueChange={(val) => updateCfg({ sangria_padrao_mm: val })}
-                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-none"
+                    className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
@@ -633,7 +633,7 @@ export function TabTiposOrcamento({
                       step={0.5}
                       value={editingItem.config_tecnica_grafica?.aba_padrao_cm ?? 0}
                       onValueChange={(val) => updateCfg({ aba_padrao_cm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -644,7 +644,7 @@ export function TabTiposOrcamento({
                       step={0.5}
                       value={editingItem.config_tecnica_grafica?.refile_padrao_mm ?? 0}
                       onValueChange={(val) => updateCfg({ refile_padrao_mm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -655,7 +655,7 @@ export function TabTiposOrcamento({
                       step={0.5}
                       value={editingItem.config_tecnica_grafica?.solda_padrao_cm ?? 0}
                       onValueChange={(val) => updateCfg({ solda_padrao_cm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -668,7 +668,7 @@ export function TabTiposOrcamento({
                           tipo_nota_fiscal: e.target.value as "nfe" | "nfse" | "ambos",
                         })
                       }
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     >
                       <option value="nfse">NFS-e (Serviço)</option>
@@ -683,7 +683,7 @@ export function TabTiposOrcamento({
                       value={editingItem.config_tecnica_grafica?.ncm_padrao ?? ""}
                       onChange={(e) => updateCfg({ ncm_padrao: e.target.value })}
                       placeholder="4911.10.90"
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -695,7 +695,7 @@ export function TabTiposOrcamento({
                       step={0.1}
                       value={editingItem.config_tecnica_grafica?.iss_pct ?? 0}
                       onValueChange={(val) => updateCfg({ iss_pct: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -707,7 +707,7 @@ export function TabTiposOrcamento({
                       step={0.1}
                       value={editingItem.config_tecnica_grafica?.icms_pct ?? 0}
                       onValueChange={(val) => updateCfg({ icms_pct: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -719,7 +719,7 @@ export function TabTiposOrcamento({
                       step={0.1}
                       value={editingItem.config_tecnica_grafica?.ipi_pct ?? 0}
                       onValueChange={(val) => updateCfg({ ipi_pct: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     />
                   </div>
@@ -766,7 +766,7 @@ export function TabTiposOrcamento({
                           onChange={(e) =>
                             updateCfg({ paginas_por_caderno: parseInt(e.target.value, 10) || 16 })
                           }
-                          className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-none"
+                          className="h-8 w-full rounded-lg border px-2 text-xs font-semibold outline-hidden"
                           style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                         >
                           <option value={4}>4 págs</option>
@@ -787,7 +787,7 @@ export function TabTiposOrcamento({
                             max={20}
                             value={editingItem.config_tecnica_grafica?.num_vias_padrao ?? 2}
                             onValueChange={(val) => updateCfg({ num_vias_padrao: Math.max(1, val) })}
-                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -802,7 +802,7 @@ export function TabTiposOrcamento({
                             onValueChange={(val) =>
                               updateCfg({ folhas_por_bloco_padrao: Math.max(1, val) })
                             }
-                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-none"
+                            className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -819,7 +819,7 @@ export function TabTiposOrcamento({
                     value={editingItem.config_tecnica_grafica?.observacao_padrao_os ?? ""}
                     onChange={(e) => updateCfg({ observacao_padrao_os: e.target.value })}
                     placeholder="Ex.: Conferir sentido da fibra antes de vincar / entregar em caixas de 500 un."
-                    className="h-8 w-full rounded-lg border px-2.5 text-xs outline-none"
+                    className="h-8 w-full rounded-lg border px-2.5 text-xs outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                   />
                 </div>
@@ -912,7 +912,7 @@ export function TabTiposOrcamento({
                             type="text"
                             value={pl.nome}
                             onChange={(e) => updatePl({ nome: e.target.value })}
-                            className="h-8 w-full rounded border px-2 text-xs font-semibold outline-none"
+                            className="h-8 w-full rounded-md border px-2 text-xs font-semibold outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -925,7 +925,7 @@ export function TabTiposOrcamento({
                             step={0.1}
                             value={Math.round((pl.largura_mm / 10) * 100) / 100}
                             onValueChange={(cm) => updatePl({ largura_mm: Math.round(cm * 10) })}
-                            className="h-8 w-full rounded border px-2 text-xs font-mono outline-none"
+                            className="h-8 w-full rounded-md border px-2 text-xs font-mono outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -938,7 +938,7 @@ export function TabTiposOrcamento({
                             step={0.1}
                             value={Math.round((pl.altura_mm / 10) * 100) / 100}
                             onValueChange={(cm) => updatePl({ altura_mm: Math.round(cm * 10) })}
-                            className="h-8 w-full rounded border px-2 text-xs font-mono outline-none"
+                            className="h-8 w-full rounded-md border px-2 text-xs font-mono outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -950,7 +950,7 @@ export function TabTiposOrcamento({
                             min={1}
                             value={pl.paginas ?? 1}
                             onValueChange={(v) => updatePl({ paginas: Math.max(1, Math.round(v)) })}
-                            className="h-8 w-full rounded border px-1.5 text-xs font-mono outline-none"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs font-mono outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           />
                         </div>
@@ -961,7 +961,7 @@ export function TabTiposOrcamento({
                           <select
                             value={pl.cores}
                             onChange={(e) => updatePl({ cores: e.target.value })}
-                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
                             <option value="4x0">4×0</option>
@@ -980,7 +980,7 @@ export function TabTiposOrcamento({
                                   planos_padrao_json: planosList.filter((_, i) => i !== pIdx),
                                 })
                               }
-                              className="h-8 rounded px-2 text-xs font-bold text-rose-600 hover:bg-rose-50"
+                              className="h-8 rounded-md px-2 text-xs font-bold text-rose-600 hover:bg-rose-50"
                               title="Remover plano"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -1018,7 +1018,7 @@ export function TabTiposOrcamento({
                                 familia_substrato: grp.categoria,
                               });
                             }}
-                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
                             <option value="">Automático</option>
@@ -1048,7 +1048,7 @@ export function TabTiposOrcamento({
                                 substrato_nome: cand.substrate.nome,
                               });
                             }}
-                            className="h-8 w-full rounded border px-1.5 text-xs font-mono outline-none disabled:opacity-50"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs font-mono outline-hidden disabled:opacity-50"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
                             <option value="">Padrão</option>
@@ -1086,7 +1086,7 @@ export function TabTiposOrcamento({
                                 densidade_modo_id: dm[0]?.id ?? null,
                               });
                             }}
-                            className="h-8 w-full rounded border px-1.5 text-xs outline-none"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
                             <option value="">Automática</option>
@@ -1108,7 +1108,7 @@ export function TabTiposOrcamento({
                             onChange={(e) =>
                               updatePl({ densidade_modo_id: e.target.value || null })
                             }
-                            className="h-8 w-full rounded border px-1.5 text-xs outline-none disabled:opacity-50"
+                            className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden disabled:opacity-50"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
                             <option value="">Padrão</option>
@@ -1173,7 +1173,7 @@ export function TabTiposOrcamento({
                                   ),
                                 })
                               }
-                              className="h-7 w-full rounded border px-1.5 font-mono text-xs"
+                              className="h-7 w-full rounded-md border px-1.5 font-mono text-xs"
                               style={{ borderColor: "var(--crm-border)" }}
                             />
                           </div>
@@ -1190,7 +1190,7 @@ export function TabTiposOrcamento({
                                   ),
                                 })
                               }
-                              className="h-7 w-full rounded border px-1.5 font-mono text-xs font-bold"
+                              className="h-7 w-full rounded-md border px-1.5 font-mono text-xs font-bold"
                               style={{ borderColor: "var(--crm-border)" }}
                             />
                           </div>
@@ -1204,7 +1204,7 @@ export function TabTiposOrcamento({
                                 tabela_precos_qtd: tiers.filter((_, i) => i !== tIdx),
                               })
                             }
-                            className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                            className="p-1 text-rose-600 hover:bg-rose-50 rounded-md"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

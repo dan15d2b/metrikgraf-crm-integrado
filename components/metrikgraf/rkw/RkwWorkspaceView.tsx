@@ -695,7 +695,7 @@ export function RkwWorkspaceView() {
                       const v = parseFloat(e.target.value);
                       setRkwCenarios((p) => ({ ...p, ms1_pct: Number.isFinite(v) ? v : 0 }));
                     }}
-                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-none"
+                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                   />
                   <span>%</span>
@@ -710,7 +710,7 @@ export function RkwWorkspaceView() {
                       const v = parseFloat(e.target.value);
                       setRkwCenarios((p) => ({ ...p, ms2_pct: Number.isFinite(v) ? v : 0 }));
                     }}
-                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-none"
+                    className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                   />
                   <span>%</span>
@@ -1311,7 +1311,7 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, nome: e.target.value };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-9 w-full rounded-lg border px-2.5 text-[13px] font-medium outline-none"
+                        className="h-9 w-full rounded-lg border px-2.5 text-[13px] font-medium outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border-strong)",
@@ -1326,7 +1326,7 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, forma_pagamento: e.target.value };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-9 w-full rounded-lg border px-2 text-[13px] outline-none"
+                        className="h-9 w-full rounded-lg border px-2 text-[13px] outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border-strong)",
@@ -1351,7 +1351,7 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, parcelas: Math.max(1, parseInt(e.target.value, 10) || 1) };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-9 w-full rounded-lg border px-2 text-center font-mono text-[13px] outline-none"
+                        className="h-9 w-full rounded-lg border px-2 text-center font-mono text-[13px] outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border-strong)",
@@ -1371,7 +1371,7 @@ export function RkwWorkspaceView() {
                           next[idx] = { ...cond, taxa_fin_pct: Number.isFinite(v) && v >= 0 ? v : 0 };
                           setConfigFin({ ...configFin, condicoes_pagamento_json: next });
                         }}
-                        className="h-9 w-full rounded-lg border px-2.5 text-right font-mono text-[13px] font-semibold outline-none"
+                        className="h-9 w-full rounded-lg border px-2.5 text-right font-mono text-[13px] font-semibold outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border-strong)",

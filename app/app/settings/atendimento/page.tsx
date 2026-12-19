@@ -24,9 +24,11 @@ import { routingConfigSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { loadChannelRoutingSettings } from "@/lib/routing/channel-policies";
 import { configAssinatura } from "@/lib/messaging/assinatura";
+import { lerConfigAutoMessages } from "@/lib/messaging/auto-messages";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { regrasDeCliente, telefoneDeFichaVaziaLigado, nomeInformadoLigado } from "@/lib/schemas/settings";
 import { AssinaturaForm } from "./_assinatura-form";
+import { AutoMessagesForm } from "./_auto-messages-form";
 import { ClientePelaVenda } from "./_clientePelaVenda";
 import { ChannelRoutingForm } from "./_channels-form";
 import { AtendimentoForm } from "./_form";
@@ -64,6 +66,7 @@ export default async function AtendimentoSettingsPage() {
   const idioma = user.idioma;
   const channels = await loadChannelRoutingSettings(supabase, activeOrg.orgId);
   const assinatura = configAssinatura(settings);
+  const autoMessages = lerConfigAutoMessages(settings as Record<string, unknown>);
   const assinaturaInicial = {
     humanos: assinatura.humanos,
     ia: assinatura.ia,
@@ -93,6 +96,7 @@ export default async function AtendimentoSettingsPage() {
         </p>
       </header>
 
+      <AutoMessagesForm initial={autoMessages} />
       <AtendimentoForm
         initial={{ ...routing, visibility_mode: settings.visibility_mode ?? DEFAULT_VISIBILITY_MODE }}
         setoresLigado={await moduloLigado(createAdminClient(), "setores")}

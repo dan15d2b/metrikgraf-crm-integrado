@@ -165,6 +165,17 @@ export const configTecnicaGraficaSchema = z
     cfop_padrao: z.string().trim().max(8).nullable().optional(),
     csosn_cst_padrao: z.string().trim().max(8).nullable().optional(),
     codigo_servico_municipal: z.string().trim().max(24).nullable().optional(),
+    visivel_catalogo_publico: z.boolean().optional(),
+    documentos: z
+      .array(
+        z.object({
+          path: z.string().min(1).max(300),
+          nome: z.string().min(1).max(200),
+          tamanho_bytes: z.number().int().nonnegative().optional(),
+        }),
+      )
+      .max(5)
+      .optional(),
   })
   .passthrough();
 

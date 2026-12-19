@@ -223,6 +223,7 @@ export function ProdutosClient({
   buscaInicial,
   urlsDasFotos,
   podeEditar,
+  catalogoPublicoPath,
   apresentacaoLigada = false,
   textos,
 }: {
@@ -235,6 +236,7 @@ export function ProdutosClient({
   buscaInicial: string;
   urlsDasFotos: Record<string, string>;
   podeEditar: boolean;
+  catalogoPublicoPath?: string;
   apresentacaoLigada?: boolean;
   textos: Textos;
 }) {
@@ -342,9 +344,35 @@ export function ProdutosClient({
 
   return (
     <div className="mx-auto w-full max-w-5xl p-6" data-testid="tela-produtos">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold">{textos.titulo}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{textos.subtitulo}</p>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">{textos.titulo}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{textos.subtitulo}</p>
+        </div>
+        {catalogoPublicoPath && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const fullUrl = `${window.location.origin}${catalogoPublicoPath}`;
+                void navigator.clipboard.writeText(fullUrl);
+                toast.success(t("Link do catálogo público copiado!"));
+              }}
+            >
+              {t("Copiar link do catálogo")}
+            </Button>
+            <a
+              href={catalogoPublicoPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition hover:opacity-90"
+            >
+              {t("Ver vitrine pública")}
+            </a>
+          </div>
+        )}
       </header>
 
       <div className="mb-4 flex items-center gap-3">

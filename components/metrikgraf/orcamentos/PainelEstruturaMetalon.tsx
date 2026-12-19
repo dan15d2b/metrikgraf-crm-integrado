@@ -87,7 +87,7 @@ export function PainelEstruturaMetalon({
                 });
               }
             }}
-            className="w-full rounded-lg border px-2 py-1 text-[11px] font-semibold outline-none"
+            className="w-full rounded-lg border px-2 py-1 text-[11px] font-semibold outline-hidden"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
@@ -123,7 +123,7 @@ export function PainelEstruturaMetalon({
                 });
               }
             }}
-            className="w-full rounded-lg border px-2 py-1 text-[11px] font-semibold outline-none"
+            className="w-full rounded-lg border px-2 py-1 text-[11px] font-semibold outline-hidden"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
@@ -149,7 +149,7 @@ export function PainelEstruturaMetalon({
             step={5}
             value={config.profundidadeCm}
             onValueChange={(val) => onChangeConfig({ profundidadeCm: val })}
-            className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums outline-none"
+            className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums outline-hidden"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
@@ -173,7 +173,7 @@ export function PainelEstruturaMetalon({
             value={config.recuoPerimetralCm ?? resultado.recuoPerimetralCm}
             onValueChange={(val) => onChangeConfig({ recuoPerimetralCm: val })}
             placeholder={t("0 (0,3 p/ 3mm)")}
-            className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums outline-none"
+            className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums outline-hidden"
             style={{
               backgroundColor: "var(--crm-surface)",
               borderColor: "var(--crm-border-strong)",
@@ -339,7 +339,7 @@ export function PainelEstruturaMetalon({
                   {barra.sobraRetalhoCm} cm
                 </span>
               </div>
-              <div className="flex h-4 w-full overflow-hidden rounded bg-white/80">
+              <div className="flex h-4 w-full overflow-hidden rounded-md bg-white/80">
                 {barra.cortes.map((c, idx) => {
                   const pct = (c.comprimentoCm / barra.comprimentoBarraCm) * 100;
                   return (

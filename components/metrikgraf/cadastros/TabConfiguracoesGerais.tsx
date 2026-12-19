@@ -484,7 +484,7 @@ export function TabConfiguracoesGerais() {
                         rows={3}
                         value={mod.cabecalho}
                         onChange={(e) => updateModeloProposta(idx, { cabecalho: e.target.value })}
-                        className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none"
+                        className="w-full rounded-lg border px-2.5 py-2 text-xs outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border)",
@@ -500,7 +500,7 @@ export function TabConfiguracoesGerais() {
                         rows={4}
                         value={mod.rodape}
                         onChange={(e) => updateModeloProposta(idx, { rodape: e.target.value })}
-                        className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none"
+                        className="w-full rounded-lg border px-2.5 py-2 text-xs outline-hidden"
                         style={{
                           backgroundColor: "var(--crm-surface)",
                           borderColor: "var(--crm-border)",
@@ -538,7 +538,7 @@ export function TabConfiguracoesGerais() {
                 rows={4}
                 value={orc.texto_email_padrao}
                 onChange={(e) => setOrc({ texto_email_padrao: e.target.value })}
-                className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
+                className="w-full rounded-lg border px-3 py-2 text-xs outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface)",
                   borderColor: "var(--crm-border)",
@@ -592,7 +592,7 @@ export function TabConfiguracoesGerais() {
                   type="date"
                   value={novoFeriadoData}
                   onChange={(e) => setNovoFeriadoData(e.target.value)}
-                  className="h-9 rounded-lg border px-2.5 text-xs outline-none"
+                  className="h-9 rounded-lg border px-2.5 text-xs outline-hidden"
                   style={{
                     backgroundColor: "var(--crm-surface)",
                     borderColor: "var(--crm-border)",
@@ -645,7 +645,7 @@ export function TabConfiguracoesGerais() {
                         <button
                           type="button"
                           onClick={() => handleRemoveFeriado(fer.data)}
-                          className="rounded p-1 text-slate-400 hover:text-rose-600"
+                          className="rounded-md p-1 text-slate-400 hover:text-rose-600"
                           title="Remover feriado"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -705,7 +705,7 @@ export function TabConfiguracoesGerais() {
                 rows={3}
                 value={osf.instrucoes_compra_xml}
                 onChange={(e) => setOsf({ instrucoes_compra_xml: e.target.value })}
-                className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
+                className="w-full rounded-lg border px-3 py-2 text-xs outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface)",
                   borderColor: "var(--crm-border)",

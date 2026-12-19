@@ -11,6 +11,7 @@ import {
   CreditCard,
   FileText,
   Kanban,
+  Link2,
   List,
   Lock,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
   Receipt,
   RefreshCw,
   Search,
+  ShieldCheck,
   Square,
   Trash2,
   Wrench,
@@ -33,11 +35,11 @@ import {
   FiscalDocumentoA4Modal,
   type FiscalEmpresaCabecalho,
 } from "@/components/metrikgraf/fiscal/FiscalDocumentoA4Modal";
+import { OsMetalonSvgA4 } from "@/components/metrikgraf/ordens-servico/OsImpositionSvgA4";
 import {
-  OsImpositionSvgA4,
-  OsMetalonSvgA4,
-  OsStockCutSvgA4,
-} from "@/components/metrikgraf/ordens-servico/OsImpositionSvgA4";
+  buildSheetDiagramDataFromOsPlano,
+  SheetDiagram3Fases,
+} from "@/components/metrikgraf/shared/SheetDiagram3Fases";
 import type { OsPrintVia } from "@/components/metrikgraf/ordens-servico/OsPdfA4Modal";
 import { OsDetalhesGePanel } from "@/components/metrikgraf/ordens-servico/OsDetalhesGePanel";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
@@ -171,7 +173,7 @@ export function OsWorkspaceView({
   onMoveEtapa: (os: OrdemServicoRecord, nextEtapa: OsEtapaKanban) => void;
   onChangeArte: (os: OrdemServicoRecord, statusArte: OsStatusArte) => void;
   onToggleBloquearSemSinal: (os: OrdemServicoRecord, next: boolean) => void;
-  onToggleChecklist: (os: OrdemServicoRecord, checkId: string) => void;
+  onToggleChecklist: (os: OrdemServicoRecord, checkId: string, createLabel?: string) => void;
   onUpdateEntregaObs: (
     os: OrdemServicoRecord,
     patch: { modalidadeEntrega?: string; instrucoesTecnicas?: string; prazoEntrega?: string },
@@ -487,6 +489,46 @@ export function OsWorkspaceView({
         ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
         : `https://wa.me/?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCobrarSaldoWhatsApp = (os: OrdemServicoRecord) => {
+    const digits = onlyDigits(os.cliente.telefoneSolicitante || os.cliente.telefoneEmpresa || "");
+    const phone = digits.startsWith("55") ? digits : `55${digits}`;
+    const fin = computeOsFinanceiro(os);
+    const chavePix =
+      empresaCabecalho?.cnpj && empresaCabecalho.cnpj.trim()
+        ? `Chave Pix (CNPJ): ${empresaCabecalho.cnpj.trim()}`
+        : null;
+    const msg = [
+      `Olá ${os.cliente.solicitanteNome || os.cliente.nomeRazao}!`,
+      `Passando os dados para acerto do pedido *${os.codigoExibicao}* (${sanitizeOsTitle(os.tituloServico)}):`,
+      `• Valor total: ${formatBRL(fin.valorTotal)}`,
+      fin.totalPagoBruto > 0 ? `• Já recebido: ${formatBRL(fin.totalPagoBruto)}` : null,
+      `• *Saldo a pagar: ${formatBRL(fin.saldoRestante)}*`,
+      chavePix,
+      `Assim que realizar o pagamento, pode enviar o comprovante por aqui. Obrigado!`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const url =
+      digits.length >= 10
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCopyLinkPublicoOs = async (os: OrdemServicoRecord) => {
+    try {
+      const res = await apiClient.get<{ url: string }>(
+        `/api/v1/mg/ordens-servico/${encodeURIComponent(os.id)}/link-publico`,
+      );
+      if (res?.url) {
+        await navigator.clipboard.writeText(res.url);
+        toast.success(`Link de acompanhamento da ${os.codigoExibicao} copiado!`);
+      }
+    } catch {
+      toast.error("Não foi possível gerar o link de acompanhamento.");
+    }
   };
 
   return (
@@ -1117,6 +1159,19 @@ export function OsWorkspaceView({
                   </button>
                   <button
                     type="button"
+                    onClick={() => void handleCopyLinkPublicoOs(activeOs)}
+                    title={t("Copiar link público de acompanhamento do pedido")}
+                    aria-label={t("Copiar link público de acompanhamento do pedido")}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-85"
+                    style={{
+                      borderColor: "var(--crm-border-strong)",
+                      color: "var(--crm-text)",
+                    }}
+                  >
+                    <Link2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleOpenWhatsAppCliente(activeOs)}
                     title={t("Avisar cliente via WhatsApp")}
                     aria-label={t("Avisar cliente via WhatsApp")}
@@ -1340,6 +1395,16 @@ export function OsWorkspaceView({
                           {formatBRL(activeFin.saldoRestante)}
                         </strong>
                       </div>
+                      {activeFin.saldoRestante > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleCobrarSaldoWhatsApp(activeOs)}
+                          className="mt-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-600/15"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          {t("Cobrar Saldo / Pix no WhatsApp")} ({formatBRL(activeFin.saldoRestante)})
+                        </button>
+                      )}
                     </div>
                   </SpotlightCard>
 
@@ -1575,31 +1640,72 @@ export function OsWorkspaceView({
                                 {pl.instrucaoAlmoxarifado}
                               </div>
 
-                              {/* Imposição Técnica Dupla (Estoque / Corte + Máquina) */}
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                {pl.substratoTipo === "folha" && (
-                                  <div className="rounded-lg border border-slate-200 bg-white p-1.5">
-                                    <OsStockCutSvgA4 plano={pl} />
-                                  </div>
-                                )}
-                                <div
-                                  className={`rounded-lg border border-slate-200 bg-white p-1.5 ${
-                                    pl.substratoTipo !== "folha" && !pl.estruturaMetalon ? "sm:col-span-2" : ""
-                                  }`}
-                                >
-                                  <OsImpositionSvgA4 plano={pl} />
+                              {/* Imposição Técnica Unificada em 3 Fases */}
+                              <SheetDiagram3Fases
+                                data={buildSheetDiagramDataFromOsPlano(pl)}
+                                planoIndex={itemPlanos.indexOf(pl)}
+                                totalPlanos={itemPlanos.length}
+                              />
+                              {pl.estruturaMetalon && (
+                                <div className="rounded-lg border border-slate-200 bg-white p-1.5">
+                                  <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
                                 </div>
-                                {pl.substratoTipo !== "folha" && pl.estruturaMetalon && (
-                                  <div className="rounded-lg border border-slate-200 bg-white p-1.5">
-                                    <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
-                                  </div>
-                                )}
-                              </div>
+                              )}
                             </div>
                           ))}
                         </div>
                       ));
                     })()}
+                  </div>
+
+                  {/* Preflight Rápido de Arte (4 itens essenciais de pré-impressão) */}
+                  <div
+                    className="space-y-2 rounded-xl border p-3"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border)",
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: "var(--crm-text-muted)" }}>
+                      <ShieldCheck className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
+                      {t("Preflight Rápido (Arte)")}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: "preflight-cmyk", short: "CMYK", label: "Preflight: Cores em CMYK conferidas" },
+                        { id: "preflight-sangria", short: "Sangria 3mm", label: "Preflight: Sangria de 3mm conferida" },
+                        { id: "preflight-curvas", short: "Fontes em curva", label: "Preflight: Fontes convertidas em curvas" },
+                        { id: "preflight-300dpi", short: "300 dpi", label: "Preflight: Imagens em alta resolução (300 dpi)" },
+                      ].map((pf) => {
+                        const checked = activeOs.checklist.some(
+                          (c) => c.id === pf.id && c.concluido,
+                        );
+                        return (
+                          <button
+                            key={pf.id}
+                            type="button"
+                            onClick={() => onToggleChecklist(activeOs, pf.id, pf.label)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
+                            style={{
+                              backgroundColor: checked
+                                ? "var(--crm-accent-soft)"
+                                : "var(--crm-surface)",
+                              borderColor: checked
+                                ? "var(--crm-accent)"
+                                : "var(--crm-border-strong)",
+                              color: checked ? "var(--crm-accent)" : "var(--crm-text-muted)",
+                            }}
+                          >
+                            {checked ? (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Square className="h-3.5 w-3.5" />
+                            )}
+                            {pf.short}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div className="space-y-2">

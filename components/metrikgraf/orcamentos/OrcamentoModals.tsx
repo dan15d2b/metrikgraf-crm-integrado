@@ -145,7 +145,7 @@ export function MultiQtdModal({
                 min={1}
                 value={newQty}
                 onValueChange={setNewQty}
-                className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold outline-none"
+                className="h-9 w-full rounded-lg border px-2.5 text-xs font-bold outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border-strong)",
@@ -388,7 +388,7 @@ export function MemoriaCalculoModal({
                         {row.componente}
                         {row.override && (
                           <span
-                            className="ml-1.5 rounded px-1.5 py-0.5 text-[9.5px]"
+                            className="ml-1.5 rounded-md px-1.5 py-0.5 text-[9.5px]"
                             style={{ backgroundColor: "var(--crm-amber-soft)", color: "var(--crm-amber-fg)" }}
                           >
                             {t("Manual")}

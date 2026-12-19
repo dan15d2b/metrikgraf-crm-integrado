@@ -1103,7 +1103,7 @@ export function FichaMaquina({
                         const next = (machine.perfis_velocidade_json ?? []).filter((_, i) => i !== idx);
                         onChange({ ...machine, perfis_velocidade_json: next });
                       }}
-                      className="rounded px-2 py-1 text-xs font-bold"
+                      className="rounded-md px-2 py-1 text-xs font-bold"
                       style={{ color: "var(--crm-coral-fg)" }}
                     >
                       ×
@@ -1189,13 +1189,13 @@ export function FichaMaquina({
                     },
                   ])
                 }
-                className="rounded border border-sky-700 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                className="rounded-md border border-sky-700 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
               >
                 + {t("Adicionar Densidade")}
               </button>
             </div>
 
-            <div className="overflow-x-auto rounded border border-slate-200">
+            <div className="overflow-x-auto rounded-md border border-slate-200">
               {isDigitalClickTable ? (
                 <table className="w-full border-collapse text-xs">
                   <thead>
@@ -1225,7 +1225,7 @@ export function FichaMaquina({
                                 next[idx] = { ...dm, label: e.target.value };
                                 saveDensModes(next);
                               }}
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                              className="h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-700"
                             />
                           </td>
                           {[0, 1, 2, 3, 4, 5].map((pos) => (
@@ -1236,7 +1236,7 @@ export function FichaMaquina({
                                 min={0}
                                 value={vtb[pos] ?? 0}
                                 onChange={(e) => updateModeVtb(idx, dm, pos, parseFloat(e.target.value))}
-                                className={`h-7 w-full rounded border px-1 text-right font-mono text-[11px] font-semibold outline-none focus:border-sky-700 ${
+                                className={`h-7 w-full rounded-md border px-1 text-right font-mono text-[11px] font-semibold outline-hidden focus:border-sky-700 ${
                                   pos >= 3
                                     ? "border-sky-200 bg-sky-50/40 text-sky-950"
                                     : "border-slate-200 bg-white text-slate-800"
@@ -1259,7 +1259,7 @@ export function FichaMaquina({
                                 };
                                 saveDensModes(next);
                               }}
-                              className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-right font-mono text-[11px] outline-none focus:border-sky-700"
+                              className="h-7 w-full rounded-md border border-slate-200 bg-white px-1 text-right font-mono text-[11px] outline-hidden focus:border-sky-700"
                             />
                           </td>
                           <td className="px-1 py-1 text-center">
@@ -1307,7 +1307,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, id: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 font-mono text-xs outline-none focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 font-mono text-xs outline-hidden focus:border-sky-700"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1319,7 +1319,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, label: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs font-medium outline-none focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-700"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1334,7 +1334,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, custo_unitario: Number.isFinite(v) && v >= 0 ? v : 0 };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-none focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-hidden focus:border-sky-700"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1345,7 +1345,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, unidade: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-1 text-xs outline-none focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1 text-xs outline-hidden focus:border-sky-700"
                           >
                             <option value="clq">clq</option>
                             <option value="m2">m²</option>
@@ -1366,7 +1366,7 @@ export function FichaMaquina({
                               };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-none focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-hidden focus:border-sky-700"
                           />
                         </td>
                         <td className="px-1 py-1 text-center">

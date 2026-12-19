@@ -194,7 +194,7 @@ export function LoginForm({
           type="checkbox"
           checked={requireOnReopen}
           onChange={(e) => setRequireOnReopen(e.target.checked)}
-          className="h-3.5 w-3.5 rounded border-input accent-primary"
+          className="h-3.5 w-3.5 rounded-sm border-input accent-primary"
         />
         <span>{t("Pedir senha ao reabrir o navegador neste computador")}</span>
       </label>

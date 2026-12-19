@@ -65,6 +65,68 @@ export function EdicaoDoProduto({
   const [cadastros, setCadastros] = React.useState<CadastrosTecnicosLite | null>(null);
   const [carregandoCadastros, setCarregandoCadastros] = React.useState(false);
   const [erroCadastros, setErroCadastros] = React.useState(false);
+  const [subindoDoc, setSubindoDoc] = React.useState(false);
+  const docInputRef = React.useRef<HTMLInputElement>(null);
+  const initialDocs = React.useMemo(() => {
+    const cfg = produto.config_tecnica_grafica as Record<string, unknown> | null | undefined;
+    if (!cfg || !Array.isArray(cfg.documentos)) return [];
+    return cfg.documentos.filter(
+      (d): d is { path: string; nome: string; tamanho_bytes?: number } =>
+        Boolean(d) &&
+        typeof d === "object" &&
+        typeof (d as { path?: unknown }).path === "string" &&
+        typeof (d as { nome?: unknown }).nome === "string",
+    );
+  }, [produto.config_tecnica_grafica]);
+  const [documentos, setDocumentos] = React.useState(initialDocs);
+
+  async function subirDocumento(file: File) {
+    setSubindoDoc(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`/api/v1/products/${produto.id}/documentos`, {
+        method: "POST",
+        body: form,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        data?: { documentos: Array<{ path: string; nome: string; tamanho_bytes?: number }> };
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.data) {
+        toast.error(json?.error?.message ?? t("Falha ao enviar documento."));
+        return;
+      }
+      setDocumentos(json.data.documentos);
+      toast.success(t("Documento anexado ao produto"));
+      router.refresh();
+    } catch {
+      toast.error(t("Falha ao enviar documento."));
+    } finally {
+      setSubindoDoc(false);
+      if (docInputRef.current) docInputRef.current.value = "";
+    }
+  }
+
+  async function removerDocumento(docPath: string) {
+    setSubindoDoc(true);
+    try {
+      const res = await fetch(
+        `/api/v1/products/${produto.id}/documentos?path=${encodeURIComponent(docPath)}`,
+        { method: "DELETE" },
+      );
+      const json = (await res.json().catch(() => null)) as {
+        data?: { documentos: Array<{ path: string; nome: string; tamanho_bytes?: number }> };
+      } | null;
+      if (res.ok && json?.data) {
+        setDocumentos(json.data.documentos);
+        toast.success(t("Documento removido"));
+        router.refresh();
+      }
+    } finally {
+      setSubindoDoc(false);
+    }
+  }
 
   const somenteLeitura = sincronizadoDeOrigem(produto.origem);
   const desabilitado = somenteLeitura || salvando;
@@ -450,7 +512,7 @@ export function EdicaoDoProduto({
                   return (
                     <label
                       key={ac.id}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-xs ${
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
                         checked
                           ? "border-primary bg-primary/10 font-medium text-primary"
                           : "border-border text-muted-foreground"
@@ -472,6 +534,63 @@ export function EdicaoDoProduto({
           </div>
         </div>
       )}
+
+      {/* Documentos / PDFs anexos do produto (enviáveis no Inbox e na vitrine pública) */}
+      <div className="mt-4 rounded-lg border border-border bg-muted/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold">{t("Documentos / PDFs do Produto")}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("Anexe PDF de portfólio, tabela de tiragens ou gabarito para enviar na conversa e exibir na vitrine.")}
+            </p>
+          </div>
+          {!somenteLeitura && documentos.length < 5 && (
+            <>
+              <input
+                ref={docInputRef}
+                type="file"
+                accept=".pdf,image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void subirDocumento(f);
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={subindoDoc}
+                onClick={() => docInputRef.current?.click()}
+              >
+                {subindoDoc ? t("Enviando…") : t("+ Anexar PDF / Documento")}
+              </Button>
+            </>
+          )}
+        </div>
+        {documentos.length > 0 && (
+          <ul className="mt-2.5 space-y-1.5">
+            {documentos.map((doc) => (
+              <li
+                key={doc.path}
+                className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs"
+              >
+                <span className="truncate font-medium">{doc.nome}</span>
+                {!somenteLeitura && (
+                  <button
+                    type="button"
+                    disabled={subindoDoc}
+                    onClick={() => void removerDocumento(doc.path)}
+                    className="shrink-0 font-semibold text-destructive hover:underline"
+                  >
+                    {t("Remover")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="mt-4 flex items-center gap-2">
         {somenteLeitura ? null : (

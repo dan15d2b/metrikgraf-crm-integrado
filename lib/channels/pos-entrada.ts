@@ -65,6 +65,7 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import { applyReactivityEvent, createSupabaseReactivityClient } from "@/lib/followup/reactivity";
 import { aplicarRespostaNaCampanha } from "@/lib/campanhas/resposta";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
+import { dispararMensagemAutomaticaSeAplicavel } from "@/lib/messaging/auto-messages-runtime";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -188,6 +189,15 @@ export async function aplicarEfeitosPosEntrada(
   // turno do agente ser pedido.
   await acelerarFollowupDoInbound(admin, sinal);
   await pedirDespachoDoAgente(admin, entrada);
+  await dispararMensagemAutomaticaSeAplicavel(admin as unknown as SupabaseClient, {
+    organizationId: entrada.organizationId,
+    contactId: entrada.contactId,
+    conversationId: entrada.conversationId,
+    messageId: entrada.messageId,
+    channelSessionId: entrada.channelSessionId,
+    nomeDoContato: entrada.nomeDoContato,
+    requestId: entrada.requestId,
+  });
   // O dreno do event_log vem DEPOIS do despacho: nenhum handler dele decide se
   // o agente fala (o "cliente voltou" é previsto por `deveCederTurnoAoRetorno`
   // nas duas ordens), e cada evento drenado aqui atrasava o pedido do turno.

@@ -1204,6 +1204,22 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "assinatura de construtor (WordPress.com gratuito): URL final contendo o domínio vira o rótulo. Nunca chamada, nunca exibida.",
   },
+  "publica.cnpj.ws": {
+    categoria: "FORNECEDOR",
+    motivo: "API pública de consulta de CNPJ no cadastro de clientes da gráfica.",
+  },
+  "www.receitaws.com.br": {
+    categoria: "FORNECEDOR",
+    motivo: "API fallback de consulta de CNPJ no cadastro de clientes da gráfica.",
+  },
+  "imap.gmail.com": {
+    categoria: "FORNECEDOR",
+    motivo: "host padrão de entrada IMAP do Gmail na integração de e-mail da organização.",
+  },
+  "smtp.gmail.com": {
+    categoria: "FORNECEDOR",
+    motivo: "host padrão de saída SMTP do Gmail na integração de e-mail da organização.",
+  },
 };
 
 describe("catraca de host de terceiro no código que embarca", () => {

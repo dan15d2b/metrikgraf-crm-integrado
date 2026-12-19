@@ -983,15 +983,15 @@ export function PainelVisualInterativo({
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     <div>
                       <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Partes / Folha")}</label>
-                      <NumericInput integer min={1} max={32} value={manualCutParts} onValueChange={(v) => onManualCutChange({ parts: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                      <NumericInput integer min={1} max={32} value={manualCutParts} onValueChange={(v) => onManualCutChange({ parts: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                     </div>
                     <div>
                       <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Larg. Irregular (cm)")}</label>
-                      <NumericInput min={5} step={0.5} value={manualCutWCm} onValueChange={(v) => onManualCutChange({ wCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                      <NumericInput min={5} step={0.5} value={manualCutWCm} onValueChange={(v) => onManualCutChange({ wCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                     </div>
                     <div>
                       <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Alt. Irregular (cm)")}</label>
-                      <NumericInput min={5} step={0.5} value={manualCutHCm} onValueChange={(v) => onManualCutChange({ hCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                      <NumericInput min={5} step={0.5} value={manualCutHCm} onValueChange={(v) => onManualCutChange({ hCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                     </div>
                   </div>
                 )}
@@ -1065,7 +1065,7 @@ export function PainelVisualInterativo({
                                   dobraDireitaCm: val,
                                 })
                               }
-                              className="rounded border px-1.5 py-0.5 text-[10px] font-bold tabular-nums transition"
+                              className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold tabular-nums transition"
                               style={{
                                 backgroundColor: on ? "var(--crm-accent)" : "var(--crm-surface)",
                                 borderColor: on ? "var(--crm-accent)" : "var(--crm-border)",
@@ -1079,7 +1079,7 @@ export function PainelVisualInterativo({
                         <button
                           type="button"
                           onClick={() => onChapaConfigChange({ dobraUniforme: !chapaConfig.dobraUniforme })}
-                          className="rounded border px-2 py-0.5 text-[10px] font-semibold"
+                          className="rounded-md border px-2 py-0.5 text-[10px] font-semibold"
                           style={{
                             backgroundColor: !chapaConfig.dobraUniforme ? "var(--crm-accent-soft)" : "var(--crm-surface)",
                             borderColor: !chapaConfig.dobraUniforme ? "var(--crm-accent)" : "var(--crm-border-strong)",
@@ -1103,7 +1103,7 @@ export function PainelVisualInterativo({
                             onValueChange={(v) =>
                               onChapaConfigChange({ dobraSuperiorCm: v, dobraInferiorCm: v, dobraEsquerdaCm: v, dobraDireitaCm: v })
                             }
-                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                           />
                         </div>
@@ -1115,7 +1115,7 @@ export function PainelVisualInterativo({
                             step={0.5}
                             value={chapaConfig.retornoDobraCm}
                             onValueChange={(v) => onChapaConfigChange({ retornoDobraCm: v })}
-                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                           />
                         </div>
@@ -1130,14 +1130,14 @@ export function PainelVisualInterativo({
                               step={5}
                               value={chapaConfig.profundidadeTotemCm}
                               onValueChange={(v) => onChapaConfigChange({ profundidadeTotemCm: v })}
-                              className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                              className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                             />
                           ) : (
                             <select
                               value={chapaConfig.fatiamentoModo}
                               onChange={(e) => onChapaConfigChange({ fatiamentoModo: e.target.value === "manual" ? "manual" : "automatico" })}
-                              className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold outline-none"
+                              className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold outline-hidden"
                               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                             >
                               <option value="automatico">{t("Automático")}</option>
@@ -1153,7 +1153,7 @@ export function PainelVisualInterativo({
                             <select
                               value={chapaConfig.facesTotem}
                               onChange={(e) => onChapaConfigChange({ facesTotem: Number(e.target.value) === 1 ? 1 : 2 })}
-                              className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold outline-none"
+                              className="w-full rounded-lg border px-2 py-1 text-[11px] font-bold outline-hidden"
                               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                             >
                               <option value={2}>{t("Dupla Face")}</option>
@@ -1166,7 +1166,7 @@ export function PainelVisualInterativo({
                               step={0.1}
                               value={chapaConfig.juntaDilatacaoCm}
                               onValueChange={(v) => onChapaConfigChange({ juntaDilatacaoCm: v })}
-                              className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                              className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                             />
                           )}
@@ -1176,23 +1176,23 @@ export function PainelVisualInterativo({
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                         <div>
                           <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Sup (cm)")}</label>
-                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraSuperiorCm} onValueChange={(v) => onChapaConfigChange({ dobraSuperiorCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraSuperiorCm} onValueChange={(v) => onChapaConfigChange({ dobraSuperiorCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Inf (cm)")}</label>
-                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraInferiorCm} onValueChange={(v) => onChapaConfigChange({ dobraInferiorCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraInferiorCm} onValueChange={(v) => onChapaConfigChange({ dobraInferiorCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Esq (cm)")}</label>
-                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraEsquerdaCm} onValueChange={(v) => onChapaConfigChange({ dobraEsquerdaCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraEsquerdaCm} onValueChange={(v) => onChapaConfigChange({ dobraEsquerdaCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Dir (cm)")}</label>
-                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraDireitaCm} onValueChange={(v) => onChapaConfigChange({ dobraDireitaCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.dobraDireitaCm} onValueChange={(v) => onChapaConfigChange({ dobraDireitaCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                         </div>
                         <div>
                           <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Retorno (cm)")}</label>
-                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.retornoDobraCm} onValueChange={(v) => onChapaConfigChange({ retornoDobraCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                          <NumericInput min={0} max={20} step={0.5} value={chapaConfig.retornoDobraCm} onValueChange={(v) => onChapaConfigChange({ retornoDobraCm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                         </div>
                       </div>
                     )}
@@ -1207,7 +1207,7 @@ export function PainelVisualInterativo({
                             max={20}
                             value={chapaConfig.colunasManuais}
                             onValueChange={(v) => onChapaConfigChange({ colunasManuais: v })}
-                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                           />
                         </div>
@@ -1219,7 +1219,7 @@ export function PainelVisualInterativo({
                             max={20}
                             value={chapaConfig.linhasManuais}
                             onValueChange={(v) => onChapaConfigChange({ linhasManuais: v })}
-                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                            className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden"
                             style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }}
                           />
                         </div>
@@ -1236,15 +1236,15 @@ export function PainelVisualInterativo({
                 <div className="grid grid-cols-3 gap-2 border-t pt-2" style={{ borderColor: "var(--crm-border)" }}>
                   <div>
                     <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Fresa CNC (mm)")}</label>
-                    <NumericInput min={0} max={25} step={1} value={chapaConfig.diametroFresaMm} onValueChange={(v) => onChapaConfigChange({ diametroFresaMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                    <NumericInput min={0} max={25} step={1} value={chapaConfig.diametroFresaMm} onValueChange={(v) => onChapaConfigChange({ diametroFresaMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                   </div>
                   <div>
                     <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Alívio s/ Sucção (mm)")}</label>
-                    <NumericInput min={0} max={100} step={2} value={chapaConfig.distanciaEntrePecasMm} onValueChange={(v) => onChapaConfigChange({ distanciaEntrePecasMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                    <NumericInput min={0} max={100} step={2} value={chapaConfig.distanciaEntrePecasMm} onValueChange={(v) => onChapaConfigChange({ distanciaEntrePecasMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                   </div>
                   <div>
                     <label className="mb-0.5 block text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>{t("Margem Borda (mm)")}</label>
-                    <NumericInput min={0} max={100} step={5} value={chapaConfig.margemBordaChapaMm} onValueChange={(v) => onChapaConfigChange({ margemBordaChapaMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-none" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
+                    <NumericInput min={0} max={100} step={5} value={chapaConfig.margemBordaChapaMm} onValueChange={(v) => onChapaConfigChange({ margemBordaChapaMm: v })} className="w-full rounded-lg border px-2 py-1 text-xs font-bold tabular-nums outline-hidden" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)", color: "var(--crm-text)" }} />
                   </div>
                 </div>
               </div>

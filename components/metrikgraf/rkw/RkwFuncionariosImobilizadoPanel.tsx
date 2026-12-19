@@ -271,7 +271,7 @@ export function RkwFuncionariosImobilizadoPanel({ centros }: { centros: RkwCentr
                           type="button"
                           disabled={saving}
                           onClick={() => void handleDeleteFunc(f.id)}
-                          className="rounded p-1 text-[var(--crm-text-muted)] hover:text-red-500"
+                          className="rounded-md p-1 text-[var(--crm-text-muted)] hover:text-red-500"
                           title="Remover funcionário"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -362,7 +362,7 @@ export function RkwFuncionariosImobilizadoPanel({ centros }: { centros: RkwCentr
                         type="button"
                         disabled={saving}
                         onClick={() => void handleDeleteBem(b.id)}
-                        className="rounded p-1 text-[var(--crm-text-muted)] hover:text-red-500"
+                        className="rounded-md p-1 text-[var(--crm-text-muted)] hover:text-red-500"
                         title="Remover bem"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

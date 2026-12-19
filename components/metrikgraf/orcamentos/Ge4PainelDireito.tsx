@@ -111,7 +111,7 @@ function SafeParamInput({
           e.currentTarget.blur();
         }
       }}
-      className="h-6 w-full bg-transparent px-1.5 font-mono text-[12.5px] text-slate-900 outline-none focus:bg-amber-50 focus:ring-1 focus:ring-slate-500"
+      className="h-6 w-full bg-transparent px-1.5 font-mono text-[12.5px] text-slate-900 outline-hidden focus:bg-amber-50 focus:ring-1 focus:ring-slate-500"
     />
   );
 }
@@ -424,7 +424,7 @@ export function Ge4PainelDireito({
             <Box className="h-3.5 w-3.5" />
             <span>Outros Mat.</span>
             {activeItem.insumosAvulsos.length > 0 && (
-              <span className="ml-0.5 rounded bg-slate-900/15 px-1 text-[9.5px]">
+              <span className="ml-0.5 rounded-md bg-slate-900/15 px-1 text-[9.5px]">
                 {activeItem.insumosAvulsos.length}
               </span>
             )}
@@ -501,7 +501,7 @@ export function Ge4PainelDireito({
         return (
           <div className="grid min-h-[222px] grid-cols-1 gap-1.5 lg:grid-cols-[1.35fr_1fr]">
             {/* 1. Tabela Unificada AC=Acabamentos (com quadrado de seleção + seletor de plano Pl.) */}
-            <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+            <div className="flex flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
               <div className="grid grid-cols-[26px_1fr_52px_66px_20px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
                 <span className="text-center">✓</span>
                 <span>Acabamentos</span>
@@ -613,7 +613,7 @@ export function Ge4PainelDireito({
                                     .filter(Boolean)
                                     .join(", ")}`
                             }
-                            className={`h-[19px] w-full cursor-pointer rounded-sm border px-0.5 text-center font-mono text-[10px] font-semibold outline-none ${
+                            className={`h-[19px] w-full cursor-pointer rounded-sm border px-0.5 text-center font-mono text-[10px] font-semibold outline-hidden ${
                               targetIds.length > 0
                                 ? "border-sky-400 bg-sky-50 text-sky-900"
                                 : "border-slate-300 bg-white text-slate-600"
@@ -736,7 +736,7 @@ export function Ge4PainelDireito({
                           }
                         : undefined
                     }
-                    triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2 text-left text-[11.5px] font-medium text-slate-700 outline-none hover:border-sky-400"
+                    triggerClassName="flex h-7 w-full items-center justify-between gap-1 rounded-md border border-slate-300 bg-white px-2 text-left text-[11.5px] font-medium text-slate-700 outline-hidden hover:border-sky-400"
                     triggerStyle={{}}
                   />
                 </div>
@@ -746,7 +746,7 @@ export function Ge4PainelDireito({
                       type="button"
                       onClick={() => onOpenNewFinish("")}
                       title="Cadastrar novo acabamento"
-                      className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 text-[11.5px] font-semibold text-white transition-colors hover:bg-slate-900"
+                      className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 text-[11.5px] font-semibold text-white transition-colors hover:bg-slate-900"
                     >
                       <Plus className="h-3.5 w-3.5 shrink-0" />
                       <span>Novo</span>
@@ -755,7 +755,7 @@ export function Ge4PainelDireito({
                   <button
                     type="button"
                     onClick={onOpenAcabPanel}
-                    className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded border border-sky-300 bg-white px-2 text-[11.5px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
+                    className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border border-sky-300 bg-white px-2 text-[11.5px] font-semibold text-sky-800 transition-colors hover:bg-sky-50 hover:text-sky-950"
                   >
                     <Plus className="h-3.5 w-3.5 shrink-0" />
                     <span>Lista ({catalog.finishes.length})</span>
@@ -767,7 +767,7 @@ export function Ge4PainelDireito({
             {/* 2. Coluna direita: Parâmetros / Valor + Cálculos extras */}
             <div className="flex flex-col gap-1.5">
               {/* Parâmetros | Valor */}
-              <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+              <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
                 <div className="grid grid-cols-[1fr_76px] border-b border-slate-300 bg-[#dce6f2] px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-800">
                   <span>Parâmetros</span>
                   <span className="border-l border-slate-300 pl-1.5">Valor</span>
@@ -784,7 +784,7 @@ export function Ge4PainelDireito({
                             <button
                               type="button"
                               onClick={() => setAcabTargetPlanos(selectedAcab.id, [])}
-                              className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                              className={`rounded-md px-1.5 py-0.5 font-semibold transition-colors ${
                                 isAll
                                   ? "bg-slate-800 text-white"
                                   : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
@@ -808,7 +808,7 @@ export function Ge4PainelDireito({
                                       setAcabTargetPlanos(selectedAcab.id, [...selPlanIds, pl.id]);
                                     }
                                   }}
-                                  className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                                  className={`rounded-md px-1.5 py-0.5 font-semibold transition-colors ${
                                     activePl
                                       ? "bg-sky-600 text-white"
                                       : "border border-slate-300 bg-white text-slate-700 hover:bg-sky-50"
@@ -824,7 +824,7 @@ export function Ge4PainelDireito({
                       {isSelectedMetalon ? (
                         <div className="space-y-2 bg-white p-2 text-xs">
                           <div className="flex flex-col gap-1">
-                            <label className="text-[11px] font-semibold text-slate-700">
+                            <label className="block text-[11px] font-semibold text-slate-700">
                               Perfil / Espessura do Metalon
                             </label>
                             <select
@@ -841,7 +841,7 @@ export function Ge4PainelDireito({
                                   metalonSubstratoCodigo: e.target.value || null,
                                 }))
                               }
-                              className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                              className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
                             >
                               {metalonSubstrates.length > 0 ? (
                                 metalonSubstrates.map((sub) => {
@@ -858,7 +858,7 @@ export function Ge4PainelDireito({
                             </select>
                           </div>
 
-                          <div className="grid h-7 grid-cols-[1fr_84px] items-center rounded border border-slate-200 bg-slate-50/70 text-xs">
+                          <div className="grid h-7 grid-cols-[1fr_84px] items-center rounded-md border border-slate-200 bg-slate-50/70 text-xs">
                             <span className="truncate px-2 font-medium text-slate-700">
                               Tempo serralheria (min)
                             </span>
@@ -974,7 +974,7 @@ export function Ge4PainelDireito({
               </div>
 
               {/* Cálculos extras / Espaçamento de Reforços do Metalon */}
-              <div className="flex flex-1 flex-col overflow-hidden rounded border border-slate-300 bg-white">
+              <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
                 <div className="border-b border-slate-300 bg-[#dce6f2] px-2 py-1 text-[11px] font-semibold text-slate-800">
                   {isSelectedMetalon ? "Reforços / Barras de Meio" : "Cálculos extras"}
                 </div>
@@ -993,7 +993,7 @@ export function Ge4PainelDireito({
                         return (
                           <label
                             key={opt.id}
-                            className="flex cursor-pointer items-center justify-between rounded px-1.5 py-1 hover:bg-sky-50"
+                            className="flex cursor-pointer items-center justify-between rounded-md px-1.5 py-1 hover:bg-sky-50"
                           >
                             <span className="font-medium text-slate-800">{opt.label}</span>
                             <input
@@ -1011,11 +1011,11 @@ export function Ge4PainelDireito({
                         );
                       })}
                       {(selectedAcab.metalonEspacamentoModo ?? "100") === "custom" && (
-                        <div className="mt-1 flex items-center justify-between gap-2 rounded border border-sky-200 bg-sky-50/70 px-2 py-1">
+                        <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-sky-200 bg-sky-50/70 px-2 py-1">
                           <span className="text-[11px] font-semibold text-sky-900">
                             Medida (m):
                           </span>
-                          <div className="w-20 rounded border border-slate-300 bg-white">
+                          <div className="w-20 rounded-md border border-slate-300 bg-white">
                             <SafeParamInput
                               value={
                                 selectedAcab.metalonEspacamentoCustomM
@@ -1035,7 +1035,7 @@ export function Ge4PainelDireito({
                         </div>
                       )}
                       {selectedAcabCalc?.detalhe && (
-                        <div className="mt-1.5 rounded bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700">
+                        <div className="mt-1.5 rounded-md bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700">
                           {selectedAcabCalc.detalhe}
                         </div>
                       )}
@@ -1081,7 +1081,7 @@ export function Ge4PainelDireito({
 
       {/* ABA F5-CÁLCULOS (1:1 com print #4 do GE4) */}
       {rightTab === "mem" && (
-        <div className="flex flex-col overflow-hidden rounded border border-slate-300 bg-white">
+        <div className="flex flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
           <div className="max-h-[260px] overflow-auto">
             <table className="w-full border-collapse text-[11px]">
               <thead className="sticky top-0 z-10 bg-[#dce6f2] text-slate-800">
@@ -1153,7 +1153,7 @@ export function Ge4PainelDireito({
                         <td className="px-1 py-0.5 text-center font-sans text-[10px]">
                           {row ? (
                             <span
-                              className={`inline-block rounded px-1 py-[1px] font-semibold ${
+                              className={`inline-block rounded-md px-1 py-[1px] font-semibold ${
                                 row.tipo === "Prod"
                                   ? "bg-blue-100 text-blue-800"
                                   : row.tipo === "3os"
@@ -1186,31 +1186,31 @@ export function Ge4PainelDireito({
             <div className="grid grid-cols-2 gap-1.5 border-t border-slate-300 bg-[#edf2f8] p-2 sm:grid-cols-4 lg:grid-cols-7">
               <div className="flex flex-col">
                 <span className="text-[11px] font-medium text-slate-600">Matéria prima</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
+                <div className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.materiaPrima, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[11px] font-medium text-slate-600">Serviços 3os</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
+                <div className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.servicos3os, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[11px] font-medium text-slate-600">Produção</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
+                <div className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-slate-900">
                   {formatNumberBR(f5Resumo.producao, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[11px] font-medium text-slate-600">Custo total</span>
-                <div className="rounded border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-bold tabular-nums text-slate-950">
+                <div className="rounded-md border border-slate-400 bg-slate-50 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-bold tabular-nums text-slate-950">
                   {formatNumberBR(f5Resumo.custoTotal, 2)}
                 </div>
               </div>
               <div className="flex flex-col">
                 <span className="text-[11px] font-medium text-slate-600">Comissões</span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
+                <div className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.comissoes, 2)}
                 </div>
               </div>
@@ -1218,7 +1218,7 @@ export function Ge4PainelDireito({
                 <span className="text-[11px] font-medium text-slate-600">
                   C.Marginal {formatNumberBR(f5Resumo.contribuicaoMarginalPct, 1)}%
                 </span>
-                <div className="rounded border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-emerald-900">
+                <div className="rounded-md border border-emerald-300 bg-emerald-50/70 px-1.5 py-0.5 text-right font-mono text-[11.5px] font-semibold tabular-nums text-emerald-900">
                   {formatNumberBR(f5Resumo.contribuicaoMarginalValor, 2)}
                 </div>
               </div>
@@ -1233,7 +1233,7 @@ export function Ge4PainelDireito({
                     Detalhar
                   </button>
                 </span>
-                <div className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
+                <div className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-right font-mono text-[11.5px] tabular-nums text-slate-800">
                   {formatNumberBR(f5Resumo.cfAtingidoValor, 2)}
                 </div>
               </div>
@@ -1244,7 +1244,7 @@ export function Ge4PainelDireito({
 
       {/* ABA F8-O.Mat (Outros Materiais / Insumos / Faca Especial) */}
       {rightTab === "out" && (
-        <div className="flex flex-col gap-2 rounded border border-slate-300 bg-white p-2 text-[11px]">
+        <div className="flex flex-col gap-2 rounded-md border border-slate-300 bg-white p-2 text-[11px]">
           <div className="flex items-center justify-between border-b border-slate-200 pb-1">
             <span className="font-semibold text-slate-800">
               Outros Materiais / Insumos Avulsos
@@ -1266,7 +1266,7 @@ export function Ge4PainelDireito({
                   ],
                 }))
               }
-              className="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-800 hover:bg-sky-100"
+              className="inline-flex items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-800 hover:bg-sky-100"
             >
               <Plus className="h-3 w-3" /> Adicionar material
             </button>
@@ -1293,7 +1293,7 @@ export function Ge4PainelDireito({
                         ),
                       }))
                     }
-                    className="h-6 rounded border border-slate-300 px-1.5 text-[11px]"
+                    className="h-6 rounded-md border border-slate-300 px-1.5 text-[11px]"
                   />
                   <input
                     type="number"
@@ -1310,7 +1310,7 @@ export function Ge4PainelDireito({
                         ),
                       }))
                     }
-                    className="h-6 rounded border border-slate-300 px-1 text-right font-mono text-[11px]"
+                    className="h-6 rounded-md border border-slate-300 px-1 text-right font-mono text-[11px]"
                   />
                   <input
                     type="text"
@@ -1323,7 +1323,7 @@ export function Ge4PainelDireito({
                         ),
                       }))
                     }
-                    className="h-6 rounded border border-slate-300 px-1 text-center text-[10.5px]"
+                    className="h-6 rounded-md border border-slate-300 px-1 text-center text-[10.5px]"
                   />
                   <input
                     type="number"
@@ -1340,7 +1340,7 @@ export function Ge4PainelDireito({
                         ),
                       }))
                     }
-                    className="h-6 rounded border border-slate-300 px-1 text-right font-mono text-[11px]"
+                    className="h-6 rounded-md border border-slate-300 px-1 text-right font-mono text-[11px]"
                   />
                   <button
                     type="button"
@@ -1360,7 +1360,7 @@ export function Ge4PainelDireito({
           )}
 
           {/* Faca Especial / Matriz */}
-          <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-2">
+          <div className="mt-1 rounded-md border border-slate-200 bg-slate-50 p-2">
             <label className="flex items-center gap-2 font-semibold text-slate-800">
               <input
                 type="checkbox"
@@ -1386,7 +1386,7 @@ export function Ge4PainelDireito({
                       matriz: { ...it.matriz, descricao: e.target.value },
                     }))
                   }
-                  className="h-6 rounded border border-slate-300 bg-white px-1.5 text-[11px]"
+                  className="h-6 rounded-md border border-slate-300 bg-white px-1.5 text-[11px]"
                   placeholder="Descrição da faca / clichê"
                 />
                 <input
@@ -1403,7 +1403,7 @@ export function Ge4PainelDireito({
                       },
                     }))
                   }
-                  className="h-6 rounded border border-slate-300 bg-white px-1.5 text-right font-mono text-[11px]"
+                  className="h-6 rounded-md border border-slate-300 bg-white px-1.5 text-right font-mono text-[11px]"
                   placeholder="R$ Custo"
                 />
               </div>
@@ -1414,7 +1414,7 @@ export function Ge4PainelDireito({
 
       {/* ABA F9-OA/Obs (Observações Comerciais / O.S. / Instalação) */}
       {rightTab === "obs" && (
-        <div className="grid grid-cols-1 gap-2 rounded border border-slate-300 bg-white p-2 text-[11px] sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 rounded-md border border-slate-300 bg-white p-2 text-[11px] sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label className="font-semibold text-slate-700">
               Observações Comerciais (vai na Proposta PDF)
@@ -1425,7 +1425,7 @@ export function Ge4PainelDireito({
               onChange={(e) =>
                 onUpdateDraft({ ...draft, observacoesComerciais: e.target.value })
               }
-              className="rounded border border-slate-300 p-1.5 text-[11px] outline-none focus:border-sky-500"
+              className="rounded-md border border-slate-300 p-1.5 text-[11px] outline-hidden focus:border-sky-500"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -1441,10 +1441,10 @@ export function Ge4PainelDireito({
                   instrucoesTecnicasInternas: e.target.value,
                 }))
               }
-              className="rounded border border-slate-300 p-1.5 text-[11px] outline-none focus:border-sky-500"
+              className="rounded-md border border-slate-300 p-1.5 text-[11px] outline-hidden focus:border-sky-500"
             />
           </div>
-          <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">
             <label className="flex items-center gap-1.5 font-semibold text-slate-800">
               <input
                 type="checkbox"
@@ -1477,7 +1477,7 @@ export function Ge4PainelDireito({
                         },
                       }))
                     }
-                    className="h-6 w-14 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                    className="h-6 w-14 rounded-md border border-slate-300 bg-white px-1 text-right font-mono"
                   />
                 </label>
                 <label className="flex items-center gap-1">
@@ -1496,7 +1496,7 @@ export function Ge4PainelDireito({
                         },
                       }))
                     }
-                    className="h-6 w-16 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                    className="h-6 w-16 rounded-md border border-slate-300 bg-white px-1 text-right font-mono"
                   />
                 </label>
                 <label className="flex items-center gap-1">
@@ -1514,7 +1514,7 @@ export function Ge4PainelDireito({
                         },
                       }))
                     }
-                    className="h-6 w-14 rounded border border-slate-300 bg-white px-1 text-right font-mono"
+                    className="h-6 w-14 rounded-md border border-slate-300 bg-white px-1 text-right font-mono"
                   />
                 </label>
               </>

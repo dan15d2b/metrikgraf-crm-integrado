@@ -171,7 +171,7 @@ export function FiscalDocumentoA4Modal({
 
         <div className="metrik-a4-sheet overflow-y-auto bg-white p-6 text-slate-900 print:overflow-visible print:p-2">
           {documento.ambiente === "homologacao" && (
-            <div className="mb-3 rounded border border-amber-500 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-extrabold text-amber-900">
+            <div className="mb-3 rounded-md border border-amber-500 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-extrabold text-amber-900">
               {t(
                 "AMBIENTE DE HOMOLOGAÇÃO — SEM VALOR FISCAL / BANCÁRIO OFICIAL ATÉ CONFIGURAR CREDENCIAIS DE PRODUÇÃO",
               )}
@@ -179,7 +179,7 @@ export function FiscalDocumentoA4Modal({
           )}
 
           {isBoleto ? (
-            <div className="space-y-4 rounded border border-slate-900 p-4">
+            <div className="space-y-4 rounded-md border border-slate-900 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-900 pb-2">
                 <div>
                   <div className="text-base font-black">{nomeFantasia}</div>
@@ -239,7 +239,7 @@ export function FiscalDocumentoA4Modal({
                     <span className="text-[10px] font-bold uppercase text-slate-500">
                       {t("Referência / Instruções")}
                     </span>
-                    <div className="mt-0.5 rounded border border-slate-300 bg-slate-50 p-2">
+                    <div className="mt-0.5 rounded-md border border-slate-300 bg-slate-50 p-2">
                       <div>
                         <strong>{t("Referência")}:</strong>{" "}
                         {documento.os_codigo ? `${documento.os_codigo} — ` : ""}
@@ -252,7 +252,7 @@ export function FiscalDocumentoA4Modal({
                           onClick={() =>
                             handleCopy(documento.linha_digitavel ?? "", t("Linha Digitável"))
                           }
-                          className="ml-1 inline-flex items-center gap-1 rounded border border-slate-400 px-1.5 py-0.5 font-mono text-[10px] font-bold print:hidden"
+                          className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-400 px-1.5 py-0.5 font-mono text-[10px] font-bold print:hidden"
                         >
                           <Copy className="h-2.5 w-2.5" /> {t("Copiar")}
                         </button>
@@ -280,13 +280,13 @@ export function FiscalDocumentoA4Modal({
                   </div>
                 </div>
 
-                <div className="flex flex-col items-center justify-center rounded border border-slate-300 bg-slate-50 p-3 text-center">
+                <div className="flex flex-col items-center justify-center rounded-md border border-slate-300 bg-slate-50 p-3 text-center">
                   {pixQrDataUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={pixQrDataUrl}
                       alt={t("QR Code Pix do Boleto")}
-                      className="h-24 w-24 rounded border border-slate-200 bg-white p-1"
+                      className="h-24 w-24 rounded-md border border-slate-200 bg-white p-1"
                     />
                   ) : (
                     <QrCode className="h-16 w-16 text-slate-900" />
@@ -300,7 +300,7 @@ export function FiscalDocumentoA4Modal({
                       onClick={() =>
                         handleCopy(documento.pix_copia_cola ?? "", t("Pix Copia-e-Cola"))
                       }
-                      className="mt-1.5 inline-flex items-center gap-1 rounded border border-slate-400 px-2 py-0.5 text-[10px] font-bold print:hidden"
+                      className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-slate-400 px-2 py-0.5 text-[10px] font-bold print:hidden"
                     >
                       <Copy className="h-2.5 w-2.5" /> {t("Copiar Pix")}
                     </button>
@@ -309,7 +309,7 @@ export function FiscalDocumentoA4Modal({
               </div>
             </div>
           ) : (
-            <div className="space-y-4 rounded border border-slate-900 p-4 text-xs">
+            <div className="space-y-4 rounded-md border border-slate-900 p-4 text-xs">
               <div className="grid grid-cols-1 gap-3 border-b-2 border-slate-900 pb-3 sm:grid-cols-3">
                 <div>
                   <div className="text-sm font-black uppercase">{razaoSocial}</div>
@@ -349,7 +349,7 @@ export function FiscalDocumentoA4Modal({
                 </div>
               </div>
 
-              <div className="rounded border border-slate-300 bg-slate-50 p-3">
+              <div className="rounded-md border border-slate-300 bg-slate-50 p-3">
                 <div className="text-[10px] font-extrabold uppercase text-slate-500">
                   {t("DESTINATÁRIO / TOMADOR")}
                 </div>

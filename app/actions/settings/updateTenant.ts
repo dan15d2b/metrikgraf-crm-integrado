@@ -75,6 +75,48 @@ export async function updateTenant(input: TenantInput): Promise<UpdateTenantResu
   }
   invalidarOrg(activeOrg.orgId);
 
+  // Sincronização best-effort com `mg_config_financeira.empresa_grafica_json`
+  // para que PDFs de Orçamento, O.S. e Cadastros Técnicos reflitam a mesma fonte única.
+  try {
+    const { data: cfgFin } = await supabase
+      .from("mg_config_financeira")
+      .select("id, empresa_grafica_json")
+      .eq("organization_id", activeOrg.orgId)
+      .maybeSingle();
+    if (cfgFin && typeof (cfgFin as { id?: unknown }).id === "string") {
+      const prevEmp =
+        (cfgFin as { empresa_grafica_json?: unknown }).empresa_grafica_json &&
+        typeof (cfgFin as { empresa_grafica_json?: unknown }).empresa_grafica_json === "object"
+          ? ((cfgFin as { empresa_grafica_json: Record<string, unknown> }).empresa_grafica_json)
+          : {};
+      await supabase
+        .from("mg_config_financeira")
+        .update({
+          empresa_grafica_json: {
+            ...prevEmp,
+            nome_fantasia: parsed.data.display_name,
+            razao_social: parsed.data.legal_name,
+            ...(parsed.data.cnpj !== undefined ? { cnpj: parsed.data.cnpj ?? "" } : {}),
+            ...(parsed.data.endereco ? { logradouro: parsed.data.endereco } : {}),
+            ...(parsed.data.localizacao_url !== undefined
+              ? { localizacao_url: parsed.data.localizacao_url ?? "" }
+              : {}),
+            ...(parsed.data.horario_funcionamento !== undefined
+              ? { horario_funcionamento: parsed.data.horario_funcionamento ?? "" }
+              : {}),
+            ...(parsed.data.telefone_comercial
+              ? { whatsapp: parsed.data.telefone_comercial }
+              : {}),
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("organization_id", activeOrg.orgId)
+        .eq("id", (cfgFin as { id: string }).id);
+    }
+  } catch {
+    // Best-effort: não impede a atualização principal de `organizations`
+  }
+
   await audit({
     action: "org.updated",
     actorUserId: authUser.id,

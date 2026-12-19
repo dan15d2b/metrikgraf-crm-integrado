@@ -142,7 +142,7 @@ export function RkwSimuladorPanel({
                   key={mult}
                   type="button"
                   onClick={() => setParams((p) => ({ ...p, multiplicadorTurnos: mult }))}
-                  className="rounded border px-2 py-1 font-mono text-[11px] font-bold"
+                  className="rounded-md border px-2 py-1 font-mono text-[11px] font-bold"
                   style={{
                     backgroundColor:
                       params.multiplicadorTurnos === mult ? "var(--crm-accent)" : "var(--crm-surface)",
@@ -167,7 +167,7 @@ export function RkwSimuladorPanel({
                     setParams((p) => ({ ...p, multiplicadorTurnos: v }));
                   }
                 }}
-                className="h-7 w-16 rounded border px-1.5 text-right font-mono text-xs font-bold outline-none"
+                className="h-7 w-16 rounded-md border px-1.5 text-right font-mono text-xs font-bold outline-hidden"
                 style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
               />
             </div>
@@ -190,7 +190,7 @@ export function RkwSimuladorPanel({
                 const v = parseFloat(e.target.value);
                 setParams((p) => ({ ...p, deltaEficienciaPct: Number.isFinite(v) ? v : 0 }));
               }}
-              className="h-8 w-full rounded border px-2 font-mono text-xs font-bold outline-none"
+              className="h-8 w-full rounded-md border px-2 font-mono text-xs font-bold outline-hidden"
               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
             />
           </div>
@@ -215,7 +215,7 @@ export function RkwSimuladorPanel({
                   variacaoDespesasGlobalPct: Number.isFinite(v) ? v : 0,
                 }));
               }}
-              className="h-8 w-full rounded border px-2 font-mono text-xs font-bold outline-none"
+              className="h-8 w-full rounded-md border px-2 font-mono text-xs font-bold outline-hidden"
               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
             />
           </div>
@@ -238,7 +238,7 @@ export function RkwSimuladorPanel({
                   despesaExtraGlobalMensal: Number.isFinite(v) ? v : 0,
                 }));
               }}
-              className="h-8 w-full rounded border px-2 font-mono text-xs font-bold outline-none"
+              className="h-8 w-full rounded-md border px-2 font-mono text-xs font-bold outline-hidden"
               style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
             />
           </div>
@@ -329,7 +329,7 @@ export function RkwSimuladorPanel({
                             horasDisponiveisMes: Number.isFinite(v) && v >= 1 ? v : undefined,
                           });
                         }}
-                        className="h-7 w-20 rounded border px-1.5 text-right font-mono text-xs outline-none"
+                        className="h-7 w-20 rounded-md border px-1.5 text-right font-mono text-xs outline-hidden"
                         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                       />
                     </td>
@@ -346,7 +346,7 @@ export function RkwSimuladorPanel({
                             eficienciaOperacionalPct: Number.isFinite(v) ? v : undefined,
                           });
                         }}
-                        className="h-7 w-16 rounded border px-1.5 text-right font-mono text-xs outline-none"
+                        className="h-7 w-16 rounded-md border px-1.5 text-right font-mono text-xs outline-hidden"
                         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                       />
                     </td>
@@ -361,7 +361,7 @@ export function RkwSimuladorPanel({
                             despesaExtraMensal: Number.isFinite(v) ? v : 0,
                           });
                         }}
-                        className="h-7 w-24 rounded border px-1.5 text-right font-mono text-xs outline-none"
+                        className="h-7 w-24 rounded-md border px-1.5 text-right font-mono text-xs outline-hidden"
                         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                       />
                     </td>

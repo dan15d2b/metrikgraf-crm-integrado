@@ -238,7 +238,7 @@ export function OrcamentoPdfA4Modal({
                 value={modeloAtivo?.id ?? ""}
                 onChange={(e) => setSelectedModeloId(e.target.value)}
                 aria-label="Modelo de Proposta"
-                className="h-8 rounded-lg border px-2 text-xs font-semibold outline-none"
+                className="h-8 rounded-lg border px-2 text-xs font-semibold outline-hidden"
                 style={{
                   backgroundColor: "var(--crm-surface-muted)",
                   borderColor: "var(--crm-border)",

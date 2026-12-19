@@ -452,7 +452,7 @@ export function GerarOsModal({
                     <button
                       type="button"
                       onClick={() => handleSelectCondicao("sinal_50_50")}
-                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
                       style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
                     >
                       50%
@@ -460,7 +460,7 @@ export function GerarOsModal({
                     <button
                       type="button"
                       onClick={() => handleSelectCondicao("a_vista")}
-                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
                       style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
                     >
                       100%
@@ -468,7 +468,7 @@ export function GerarOsModal({
                     <button
                       type="button"
                       onClick={() => handleSelectCondicao("faturado")}
-                      className="rounded border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
+                      className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition hover:brightness-95"
                       style={{ borderColor: "var(--crm-border-strong)", backgroundColor: "var(--crm-surface-muted)" }}
                     >
                       0%

@@ -39,6 +39,10 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Prova digital de arte gráfica: cliente visualiza e aprova/rejeita sem login
   /^\/prova\/[A-Za-z0-9_-]+$/,
   /^\/api\/v1\/prova\/[A-Za-z0-9_-]+(\/.*)?$/,
+  // Catálogo público de produtos da gráfica (vitrine sem login)
+  /^\/catalogo\/[A-Za-z0-9_-]+$/,
+  // Acompanhamento público do status da O.S. pelo cliente (sem login)
+  /^\/pedido\/[A-Za-z0-9_-]+$/,
   /^\/403$/,
   /^\/admin\/forbidden$/,
   /^\/404$/,

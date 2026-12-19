@@ -123,7 +123,7 @@ export function CalculadoraCustoMaquina({
 
   const labelCls = "mb-1 block text-xs font-semibold text-slate-700";
   const inputCls =
-    "h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-semibold text-slate-900 outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-500";
+    "h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-600 focus:ring-1 focus:ring-sky-500";
   const cardCls = "rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3";
 
   return (
@@ -194,7 +194,7 @@ export function CalculadoraCustoMaquina({
                   rightText: `${m.velocidade_nominal} ${m.unidade_velocidade}`,
                   searchText: `${m.nome} ${m.fabricante ?? ""} ${m.modelo ?? ""}`,
                 }))}
-                triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-none hover:border-sky-500"
+                triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-hidden hover:border-sky-500"
                 triggerStyle={{}}
               />
             </div>
@@ -217,7 +217,7 @@ export function CalculadoraCustoMaquina({
                     subtitle: p.subtitulo,
                     searchText: `${p.nome} ${p.subtitulo}`,
                   }))}
-                  triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-none hover:border-sky-500"
+                  triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-hidden hover:border-sky-500"
                   triggerStyle={{}}
                 />
               </div>
@@ -657,7 +657,7 @@ function LaserInputsSection({
                   type="text"
                   value={p.nome}
                   onChange={(e) => updatePart(idx, { nome: e.target.value })}
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs font-medium outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-5 sm:col-span-2">
@@ -667,7 +667,7 @@ function LaserInputsSection({
                   title="Custo da peça/kit (R$)"
                   value={p.custoBrl}
                   onChange={(e) => updatePart(idx, { custoBrl: numVal(e.target.value) })}
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-5 sm:col-span-3">
@@ -679,7 +679,7 @@ function LaserInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { vidaUtilPaginasA4: Math.max(100, numVal(e.target.value)) })
                   }
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-2 flex items-center justify-end gap-1">
@@ -697,7 +697,7 @@ function LaserInputsSection({
                   onClick={() =>
                     onChange({ ...input, pecas: input.pecas.filter((_, i) => i !== idx) })
                   }
-                  className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                   title="Remover peça"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -998,7 +998,7 @@ function PlotterInputsSection({
                   type="text"
                   value={p.nome}
                   onChange={(e) => updatePart(idx, { nome: e.target.value })}
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs font-medium outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-3 sm:col-span-1">
@@ -1010,7 +1010,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { quantidade: Math.max(1, Math.round(numVal(e.target.value))) })
                   }
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-1 text-center font-mono text-xs outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-4 sm:col-span-2">
@@ -1020,7 +1020,7 @@ function PlotterInputsSection({
                   title="Valor unitário (R$)"
                   value={p.custoUnitarioBrl}
                   onChange={(e) => updatePart(idx, { custoUnitarioBrl: numVal(e.target.value) })}
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-3 sm:col-span-2">
@@ -1032,7 +1032,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { vidaUtilValor: Math.max(1, numVal(e.target.value)) })
                   }
-                  className="h-8 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-none focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
                 />
               </div>
               <div className="col-span-2 flex items-center justify-end gap-1">
@@ -1041,7 +1041,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { modoVidaUtil: e.target.value as "m2" | "meses" })
                   }
-                  className="h-8 rounded border border-slate-300 bg-white px-1 text-[11px] font-semibold outline-none"
+                  className="h-8 rounded-md border border-slate-300 bg-white px-1 text-[11px] font-semibold outline-hidden"
                 >
                   <option value="m2">m²</option>
                   <option value="meses">meses</option>
@@ -1051,7 +1051,7 @@ function PlotterInputsSection({
                   onClick={() =>
                     onChange({ ...input, pecas: input.pecas.filter((_, i) => i !== idx) })
                   }
-                  className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                   title="Remover peça"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

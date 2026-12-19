@@ -216,7 +216,7 @@ export function ModalEnviarProva({
               id="enviar-whatsapp"
               checked={enviarWhatsapp}
               onChange={(e) => setEnviarWhatsapp(e.target.checked)}
-              className="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              className="mt-0.5 size-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
             />
             <div className="text-xs">
               <label htmlFor="enviar-whatsapp" className="font-semibold text-slate-800 cursor-pointer">

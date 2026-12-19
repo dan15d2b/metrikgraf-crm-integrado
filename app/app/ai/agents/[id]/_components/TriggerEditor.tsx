@@ -288,7 +288,7 @@ function ListaDeFunis({
             >
               <input
                 type="checkbox"
-                className={`h-4 w-4 rounded ${corAccent}`}
+                className={`h-4 w-4 rounded-md ${corAccent}`}
                 checked={marcado}
                 disabled={disabled}
                 aria-label={f.name}
@@ -403,7 +403,7 @@ function ListaDeOrigens({
             >
               <input
                 type="checkbox"
-                className={`h-4 w-4 rounded ${corAccent}`}
+                className={`h-4 w-4 rounded-md ${corAccent}`}
                 checked={marcado}
                 disabled={disabled}
                 aria-label={nome}

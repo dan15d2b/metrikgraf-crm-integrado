@@ -301,7 +301,7 @@ export function PainelCvEstruturaAcm({
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Tipo de Montagem ACM</label>
+                <label className="block text-xs font-semibold text-slate-700">Tipo de Montagem ACM</label>
                 <select
                   value={chapaCfg.tipoServico}
                   onChange={(e) =>
@@ -309,7 +309,7 @@ export function PainelCvEstruturaAcm({
                       tipoServico: e.target.value as "chapa_plana" | "bandeja_acm" | "totem_3d",
                     })
                   }
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-hidden focus:border-indigo-500"
                 >
                   <option value="chapa_plana">Chapa Plana (sem dobra)</option>
                   <option value="bandeja_acm">Bandeja ACM (Dobra V-Groove)</option>
@@ -329,7 +329,7 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 1) updateChapa({ espessuraAcmMm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
                 />
               </div>
 
@@ -345,7 +345,7 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 0) updateChapa({ folgaEncaixeMm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
                 />
               </div>
 
@@ -369,7 +369,7 @@ export function PainelCvEstruturaAcm({
                       });
                     }
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
                 />
               </div>
 
@@ -385,7 +385,7 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 0) updateChapa({ retornoDobraCm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
                 />
               </div>
             </div>

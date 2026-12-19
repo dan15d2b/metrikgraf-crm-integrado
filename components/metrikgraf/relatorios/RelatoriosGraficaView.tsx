@@ -409,9 +409,9 @@ export function RelatoriosGraficaView() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-32 rounded-xl border bg-card p-4 sm:p-5">
-              <div className="ds-esqueleto h-4 w-32 rounded" />
-              <div className="ds-esqueleto mt-4 h-7 w-24 rounded" />
-              <div className="ds-esqueleto mt-3 h-3.5 w-36 rounded" />
+              <div className="ds-esqueleto h-4 w-32 rounded-md" />
+              <div className="ds-esqueleto mt-4 h-7 w-24 rounded-md" />
+              <div className="ds-esqueleto mt-3 h-3.5 w-36 rounded-md" />
             </div>
           ))}
         </div>

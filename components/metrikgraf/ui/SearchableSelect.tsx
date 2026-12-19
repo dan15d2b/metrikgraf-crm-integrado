@@ -451,7 +451,7 @@ export function SearchableSelect({
               if (!open) setOpen(true);
             }}
             onKeyDown={handleInputKeyDown}
-            className="min-w-0 flex-1 bg-transparent font-medium text-inherit outline-none placeholder:text-slate-400"
+            className="min-w-0 flex-1 bg-transparent font-medium text-inherit outline-hidden placeholder:text-slate-400"
           />
           <ChevronDown
             onClick={() => {

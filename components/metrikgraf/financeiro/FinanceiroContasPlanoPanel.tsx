@@ -180,7 +180,7 @@ export function FinanceiroContasPlanoPanel() {
                     </span>
                     <span className="text-sm font-bold text-[var(--crm-text)]">{c.nome}</span>
                     {c.padrao && (
-                      <span className="rounded bg-[var(--crm-accent)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--crm-accent-fg)]">
+                      <span className="rounded-md bg-[var(--crm-accent)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--crm-accent-fg)]">
                         Padrão
                       </span>
                     )}
@@ -198,7 +198,7 @@ export function FinanceiroContasPlanoPanel() {
                 <button
                   type="button"
                   onClick={() => void deleteConta(c.id)}
-                  className="rounded p-1 text-[var(--crm-text-muted)] hover:text-red-500"
+                  className="rounded-md p-1 text-[var(--crm-text-muted)] hover:text-red-500"
                   title="Remover conta"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -266,7 +266,7 @@ export function FinanceiroContasPlanoPanel() {
                     <td className="py-1.5 px-2 font-medium text-[var(--crm-text)]">{pc.nome}</td>
                     <td className="py-1.5 px-2 text-[var(--crm-text-muted)]">{pc.grupo}</td>
                     <td className="py-1.5 px-2">
-                      <span className="rounded bg-[var(--crm-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--crm-text-muted)]">
+                      <span className="rounded-md bg-[var(--crm-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--crm-text-muted)]">
                         {pc.tipo.replace("_", " ")}
                       </span>
                     </td>
@@ -274,7 +274,7 @@ export function FinanceiroContasPlanoPanel() {
                       <button
                         type="button"
                         onClick={() => void deletePlano(pc.id)}
-                        className="rounded p-1 text-[var(--crm-text-muted)] hover:text-red-500"
+                        className="rounded-md p-1 text-[var(--crm-text-muted)] hover:text-red-500"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

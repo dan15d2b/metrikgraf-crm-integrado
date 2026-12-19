@@ -1541,6 +1541,11 @@ export const AUDIT_ACTIONS = [
   "mg.fiscal_cliente_linked",
   "mg.fiscal_documento_emitted",
   "mg.configuracoes_fiscais_updated",
+  // Catálogo vivo e Mensagens automáticas
+  "catalog.document_added",
+  "catalog.document_removed",
+  "catalog.shared_in_conversation",
+  "settings.auto_messages_updated",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

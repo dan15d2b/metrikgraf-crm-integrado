@@ -324,7 +324,7 @@ export default function ProvaPublicaPage({ params }: PageProps) {
                   type="checkbox"
                   checked={checkTextos}
                   onChange={(e) => setCheckTextos(e.target.checked)}
-                  className="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="mt-0.5 size-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
                 <div className="text-xs sm:text-sm">
                   <span className="font-semibold text-slate-800">Conferi textos, nomes e telefones:</span>
@@ -339,7 +339,7 @@ export default function ProvaPublicaPage({ params }: PageProps) {
                   type="checkbox"
                   checked={checkMedidas}
                   onChange={(e) => setCheckMedidas(e.target.checked)}
-                  className="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="mt-0.5 size-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
                 <div className="text-xs sm:text-sm">
                   <span className="font-semibold text-slate-800">Conferi as medidas e acabamentos:</span>
@@ -354,7 +354,7 @@ export default function ProvaPublicaPage({ params }: PageProps) {
                   type="checkbox"
                   checked={checkCores}
                   onChange={(e) => setCheckCores(e.target.checked)}
-                  className="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="mt-0.5 size-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
                 <div className="text-xs sm:text-sm">
                   <span className="font-semibold text-slate-800">Conferi as imagens e o layout geral:</span>

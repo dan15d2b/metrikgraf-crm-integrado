@@ -122,7 +122,7 @@ export function ModalAgendarInstalacao({
           notes: observacoes.trim() || undefined,
           duration_minutes: 60,
         });
-      } catch (agendaErr: any) {
+      } catch (agendaErr: unknown) {
         console.warn("[ModalAgendarInstalacao] Falha ao registrar na agenda:", agendaErr);
       }
 
@@ -144,9 +144,10 @@ export function ModalAgendarInstalacao({
 
       onSuccess?.();
       onOpenChange(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[ModalAgendarInstalacao] Erro ao mover lead e agendar:", err);
-      const msg = err?.message || err?.details?.message || t("Erro ao agendar compromisso.");
+      const errObj = err as { message?: string; details?: { message?: string } } | null;
+      const msg = errObj?.message || errObj?.details?.message || t("Erro ao agendar compromisso.");
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -228,7 +229,7 @@ export function ModalAgendarInstalacao({
                 id="agenda-tipo"
                 value={selectedEventTypeId}
                 onChange={(e) => setSelectedEventTypeId(e.target.value)}
-                className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
               >
                 {eventTypes.map((t) => (
                   <option key={t.id} value={t.id}>

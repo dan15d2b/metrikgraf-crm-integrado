@@ -414,7 +414,7 @@ export function EstoqueWorkspaceView() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("Buscar substrato, categoria ou código...")}
-              className="w-56 bg-transparent text-sm outline-none"
+              className="w-56 bg-transparent text-sm outline-hidden"
             />
           </div>
 

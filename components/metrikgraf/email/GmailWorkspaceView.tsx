@@ -847,7 +847,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                 type="button"
                 onClick={() => setAddingTag((v) => !v)}
                 title="Criar nova tag"
-                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -863,7 +863,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                   placeholder="Nome da tag..."
                   value={newTagName}
                   onChange={(e) => setNewTagName(e.target.value)}
-                  className="h-8 w-full rounded border border-input bg-background px-2 text-xs"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                   autoFocus
                 />
                 <div className="flex flex-wrap gap-1">
@@ -884,13 +884,13 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                   <button
                     type="button"
                     onClick={() => setAddingTag(false)}
-                    className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                    className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="rounded bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground"
+                    className="rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground"
                   >
                     Salvar
                   </button>

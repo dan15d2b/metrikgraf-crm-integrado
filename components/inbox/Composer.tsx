@@ -14,6 +14,7 @@ import { PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
+import { CatalogPickerDialog } from "@/components/inbox/composer/CatalogPickerDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { ReplyReviewPanel } from "@/components/inbox/composer/ReplyReviewPanel";
@@ -243,6 +244,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    */
   const [pendingEm, setPendingEm] = useState<"reply" | "note">("reply");
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
+  const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [mode, setMode] = useState<"reply" | "note">(initialMode);
   /**
@@ -1182,6 +1184,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           <AttachMenu
             disabled={respostaBarrada}
             onPick={escolherArquivo}
+            onPickCatalog={mode === "reply" ? () => setCatalogPickerOpen(true) : undefined}
             onPickContact={mode === "reply" ? () => setContactPickerOpen(true) : undefined}
           />
           <EmojiButton
@@ -1314,6 +1317,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           // toast do próprio hook e o diálogo fica aberto, nos dois casos.
           enviarAnexos(caption);
         }}
+      />
+      <CatalogPickerDialog
+        open={catalogPickerOpen}
+        onOpenChange={setCatalogPickerOpen}
+        conversationId={conversationId}
       />
       <ContactPickerDialog
         open={contactPickerOpen}

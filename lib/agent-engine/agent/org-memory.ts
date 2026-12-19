@@ -102,13 +102,15 @@ export async function loadCompanyProfileBlock(
 ): Promise<string> {
   try {
     const { rows } = await db.query<{
+      slug: string | null;
       display_name: string | null;
       legal_name: string | null;
       cnpj: string | null;
       company_profile: Record<string, unknown> | null;
       emp_graf: Record<string, unknown> | null;
     }>(
-      `select o.display_name,
+      `select o.slug,
+              o.display_name,
               o.legal_name,
               o.cnpj,
               o.settings->'company_profile' as company_profile,
@@ -175,8 +177,14 @@ export async function loadCompanyProfileBlock(
     if (localizacao) lines.push(`- Link de localização (Mapa): ${localizacao}`);
     if (horario) lines.push(`- Horário de funcionamento/retirada: ${horario}`);
     if (telefone) lines.push(`- Telefone / WhatsApp da loja: ${telefone}`);
+    const slugCatalogo = row.slug?.trim() || tenantId;
+    if (slugCatalogo) {
+      const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').replace(/\/$/, '');
+      const catalogUrl = baseUrl ? `${baseUrl}/catalogo/${slugCatalogo}` : `/catalogo/${slugCatalogo}`;
+      lines.push(`- Catálogo público de produtos e modelos: ${catalogUrl}`);
+    }
     if (lines.length === 0) return '';
-    return `=== dados oficiais da empresa (use ao informar endereço, retirada ou localização) ===\n${lines.join('\n')}`;
+    return `=== dados oficiais da empresa (use ao informar endereço, retirada, localização ou catálogo) ===\n${lines.join('\n')}`;
   } catch {
     return '';
   }

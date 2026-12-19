@@ -260,10 +260,22 @@ export function ProducaoOsClient({
     void handlePatchOs(os, { bloquearProducaoSemSinal: next });
   };
 
-  const handleToggleChecklist = (os: OrdemServicoRecord, checkId: string) => {
-    const nextChecklist = os.checklist.map((item) =>
-      item.id === checkId ? { ...item, concluido: !item.concluido } : item,
-    );
+  const handleToggleChecklist = (os: OrdemServicoRecord, checkId: string, createLabel?: string) => {
+    const exists = os.checklist.some((item) => item.id === checkId);
+    const nextChecklist = exists
+      ? os.checklist.map((item) =>
+          item.id === checkId ? { ...item, concluido: !item.concluido } : item,
+        )
+      : createLabel
+        ? [
+            ...os.checklist,
+            {
+              id: checkId,
+              texto: createLabel,
+              concluido: true,
+            },
+          ]
+        : os.checklist;
     void handlePatchOs(os, { checklist: nextChecklist });
   };
 

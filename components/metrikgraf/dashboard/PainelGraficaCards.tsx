@@ -50,9 +50,9 @@ export function PainelGraficaCards({ orgId }: { orgId?: string | null }) {
             key={idx}
             className="h-32 rounded-xl border border-border bg-surface p-4 sm:p-5"
           >
-            <div className="ds-esqueleto h-4 w-32 rounded" />
-            <div className="ds-esqueleto mt-4 h-7 w-24 rounded" />
-            <div className="ds-esqueleto mt-3 h-3.5 w-40 rounded" />
+            <div className="ds-esqueleto h-4 w-32 rounded-md" />
+            <div className="ds-esqueleto mt-4 h-7 w-24 rounded-md" />
+            <div className="ds-esqueleto mt-3 h-3.5 w-40 rounded-md" />
           </div>
         ))}
       </div>

@@ -958,7 +958,7 @@ export function FinanceiroWorkspaceView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("Buscar cliente, fornecedor, O.S...")}
-              className="w-full bg-transparent text-[13px] outline-none"
+              className="w-full bg-transparent text-[13px] outline-hidden"
             />
           </div>
         )}
@@ -1428,13 +1428,13 @@ export function FinanceiroWorkspaceView({
                               {l.pdf_nome_arquivo ? ` • PDF: ${l.pdf_nome_arquivo}` : ""}
                             </span>
                             {l.conta_id && contasBancarias.find((c) => c.id === l.conta_id) && (
-                              <span className="rounded bg-[var(--crm-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold">
+                              <span className="rounded-md bg-[var(--crm-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold">
                                 {contasBancarias.find((c) => c.id === l.conta_id)?.nome}
                               </span>
                             )}
                             {l.conciliado && (
                               <span
-                                className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                                className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
                                 style={{
                                   backgroundColor: "var(--crm-accent-soft)",
                                   color: "var(--crm-accent)",

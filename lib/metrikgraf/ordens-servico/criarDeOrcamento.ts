@@ -620,11 +620,11 @@ export async function criarOsDeOrcamento(
       if (!rawIt) return itSnap;
       const rawVal = Number(rawIt.valor_total ?? parseJsonObj(rawIt.dados_json ?? rawIt).valorTotal ?? 0);
       if (Number.isFinite(rawVal) && rawVal > 0) {
-        const rounded = Math.round(rawVal * 100) / 100;
+        const valorArredondado = Math.round(rawVal * 100) / 100;
         return {
           ...itSnap,
-          valorTotal: rounded,
-          valorUnitario: Math.round((rounded / Math.max(1, itSnap.quantidade)) * 100) / 100,
+          valorTotal: valorArredondado,
+          valorUnitario: Math.round((valorArredondado / Math.max(1, itSnap.quantidade)) * 100) / 100,
         };
       }
       return itSnap;

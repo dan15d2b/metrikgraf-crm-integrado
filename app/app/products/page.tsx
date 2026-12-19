@@ -114,6 +114,18 @@ export default async function ProdutosPage({
     }
   }
 
+  const admin = createAdminClient();
+  const { data: orgInfo } = await admin
+    .from("organizations")
+    .select("slug")
+    .eq("id", activeOrg.orgId)
+    .maybeSingle();
+  const orgSlug =
+    typeof (orgInfo as { slug?: unknown } | null)?.slug === "string" &&
+    (orgInfo as { slug: string }).slug.trim()
+      ? (orgInfo as { slug: string }).slug.trim()
+      : activeOrg.orgId;
+
   return (
     <ProdutosClient
       inicial={produtos}
@@ -123,7 +135,8 @@ export default async function ProdutosPage({
       buscaInicial={busca}
       urlsDasFotos={urlsDasFotos}
       podeEditar={podeEditar}
-      apresentacaoLigada={await apresentacaoDoCatalogoLigada(createAdminClient(), activeOrg.orgId)}
+      catalogoPublicoPath={`/catalogo/${encodeURIComponent(orgSlug)}`}
+      apresentacaoLigada={await apresentacaoDoCatalogoLigada(admin, activeOrg.orgId)}
       textos={{
         titulo: t("Catálogo de Produtos"),
         subtitulo: t(
