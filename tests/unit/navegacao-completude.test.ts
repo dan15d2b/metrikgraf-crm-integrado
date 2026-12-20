@@ -44,8 +44,26 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "redirect para /app/connections?aba=oficial desde o PR #105 — conectar canal passou a ter um lugar só. Conexões é a porta; a aba é navegação interna dela",
   "/app/settings/templates":
     "redirect para /app/connections?aba=oficial&sub=templates — template da Meta só existe por causa do canal oficial, e vive como sub-aba dele",
-  "/app/settings/atualizacao":
-    "porta é o rodapé de versão (VersionFooter), que aparece justamente quando há versão nova — melhor que um card fixo. Além disso é só do dono do servidor (is_platform_admin), papel que o registro não modela",
+  "/app/settings/marca":
+    "redirect para /app/settings/tenant#marca — Marca foi unificada dentro de Organização e Marca",
+  "/app/settings/tenant/agenda":
+    "oculto das Configurações a pedido do usuário (módulo de tipos de agendamento não utilizado na operação gráfica)",
+  "/app/agenda/avisos":
+    "oculto das Configurações a pedido do usuário (aviso de agendamento não utilizado na operação gráfica)",
+  "/app/settings/tenant/proposals":
+    "oculto das Configurações a pedido do usuário (substituído pelo módulo Orçamentos da Gráfica)",
+  "/app/settings/tenant/proposals/modelos":
+    "oculto das Configurações a pedido do usuário (substituído pelo módulo Orçamentos da Gráfica)",
+  "/app/settings/cadencias":
+    "oculto das Configurações a pedido do usuário (cadências de e-mail frio não utilizadas)",
+  "/app/settings/billing":
+    "oculto das Configurações a pedido do usuário (plano e cobrança SaaS desativado no servidor próprio)",
+  "/app/settings/voip-trunk":
+    "oculto das Configurações a pedido do usuário (Trunk SIP de chamadas por voz não utilizado)",
+  "/app/extensions":
+    "oculto das Configurações a pedido do usuário (extensões de guias não utilizadas)",
+  "/app/integracao-dados":
+    "oculto das Configurações a pedido do usuário (banco de dados externo não utilizado)",
   "/app/proposals/novo":
     "sub-fluxo de criação de proposta, alcançado pelo botão 'Nova proposta' em /app/proposals",
   "/app/faturamento":

@@ -1546,6 +1546,12 @@ export const AUDIT_ACTIONS = [
   "catalog.document_removed",
   "catalog.shared_in_conversation",
   "settings.auto_messages_updated",
+  // Atualização do sistema e Gestão Google Ads
+  "settings.system_update_updated",
+  "settings.system_update_triggered",
+  "settings.google_ads_updated",
+  "settings.google_ads_disconnected",
+  "google_ads.mutated",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

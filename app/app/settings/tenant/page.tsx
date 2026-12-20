@@ -4,9 +4,18 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { marcaDaInstalacao } from "@/lib/branding/instalacao";
+import { marcaDaOrganizacaoDeSettings } from "@/lib/branding/organizacao";
+import { dominioDeEndereco } from "@/lib/email/dominio-de-envio";
+import { estadoDaContaResend } from "@/lib/email/resend-da-organizacao";
+import { env } from "@/lib/env";
 import { alineasDoArt15Visiveis, art15DoControlador } from "@/lib/legal/art15";
+import { perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { moedaServidaOu } from "@/lib/money";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { DominioDeEnvio } from "../marca/_dominio-de-envio";
+import { FormularioDaMarcaDaOrganizacao } from "../marca/_form";
 import { Art15Form } from "./_art15";
 import { CatalogoDaEmpresaForm } from "./_catalogo";
 import { ZonaDePerigoDaOrganizacao } from "./_danger-zone";
@@ -78,13 +87,29 @@ export default async function TenantSettingsPage() {
   // o que a tela mostra é o que o PDF vai imprimir, inclusive o `null` de quem
   // deixou a alínea em branco.
   const alineas = row ? art15DoControlador(row.settings) : null;
+  const gravadaMarca = marcaDaOrganizacaoDeSettings(row?.settings ?? null);
+  const linhaInstalacao = await marcaDaInstalacao();
+  const perfilPais = perfilDoPais(row?.country);
+  let contaResend: Awaited<ReturnType<typeof estadoDaContaResend>> = null;
+  let contaIndisponivel = false;
+  try {
+    contaResend = await estadoDaContaResend(createAdminClient(), activeOrg.orgId);
+  } catch {
+    contaIndisponivel = true;
+  }
+  const dominioDoRemetente = dominioDeEndereco(contaResend?.from_email);
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Organização", idioma)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {traduzir("Organização e Marca", idioma)}
+        </h1>
         <p className="text-sm text-muted-foreground">
-          {traduzir("Dados da empresa, retenção de mídia, DPO. Admin only.", idioma)}
+          {traduzir(
+            "Dados da empresa, identidade visual (nome, logo e cor), endereço, horário, CNPJ e LGPD.",
+            idioma,
+          )}
         </p>
       </header>
       {row && (
@@ -123,6 +148,61 @@ export default async function TenantSettingsPage() {
                 : null,
           }}
         />
+      )}
+      {row && (
+        <section id="marca" className="space-y-4 scroll-mt-6 border-t border-border pt-6">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">
+              {traduzir("Identidade Visual & Marca", idioma)}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {traduzir(
+                "Personalize o nome exibido, logotipo, cor principal do sistema e o domínio de envio de e-mails da empresa.",
+                idioma,
+              )}
+            </p>
+          </div>
+          <FormularioDaMarcaDaOrganizacao
+            gravada={{
+              app_name: gravadaMarca?.app_name ?? null,
+              accent_hex: gravadaMarca?.accent_hex ?? null,
+              accent_dark_hex: gravadaMarca?.accent_dark_hex ?? null,
+              sidebar_color: gravadaMarca?.sidebar_color ?? null,
+              sidebar_dark_color: gravadaMarca?.sidebar_dark_color ?? null,
+              logo_path: gravadaMarca?.logo_path ?? null,
+              logo_dark_path: gravadaMarca?.logo_dark_path ?? null,
+              email_from_name: gravadaMarca?.email_from_name ?? null,
+              email_reply_to: gravadaMarca?.email_reply_to ?? null,
+            }}
+            contaResend={{
+              from_email: contaResend?.from_email ?? null,
+              last4: contaResend?.api_key_last4 ?? null,
+              indisponivel: contaIndisponivel,
+            }}
+            instalacao={{
+              app_name: linhaInstalacao?.app_name ?? null,
+              logo_url: linhaInstalacao?.logo_url ?? null,
+              logo_path: linhaInstalacao?.logo_path ?? null,
+              accent_hex: linhaInstalacao?.accent_hex ?? null,
+              accent_dark_hex: linhaInstalacao?.accent_dark_hex ?? null,
+            }}
+            ambiente={{
+              APP_NAME: env.APP_NAME,
+              APP_LOGO_URL: env.APP_LOGO_URL,
+              APP_ACCENT_HEX: env.APP_ACCENT_HEX,
+            }}
+            vocabulario={{
+              lei: perfilPais.lei?.nome ?? null,
+              rotuloNomeLegal: perfilPais.empresa.rotuloNomeLegal,
+            }}
+          />
+          <DominioDeEnvio
+            key={dominioDoRemetente ?? "sem-conta"}
+            dominioInicial={dominioDoRemetente}
+            contaIndisponivel={contaIndisponivel}
+            idioma={idioma}
+          />
+        </section>
       )}
       {row && alineas && alineasDoArt15Visiveis(row.country) && (
         <Art15Form

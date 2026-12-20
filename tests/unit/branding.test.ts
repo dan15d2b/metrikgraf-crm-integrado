@@ -1027,6 +1027,11 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint padrão do canal parceiro que espelha a Cloud API (recorte do #1130), com override por DATAFY_API_BASE_URL. É o destino das chamadas de envio e de validação do token — e o canal só existe numa instalação que o liga (DATAFY_ENABLED).",
   },
+  "api.github.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "API oficial do GitHub usada pelo verificador de atualizações (`lib/system/local-version.ts`) para comparar o commit local com a branch configurada pelo dono do servidor.",
+  },
   // ── painel do fornecedor: texto de tela apontando para o endereço DELE ────
   "platform.openai.com": {
     categoria: "CONSOLE",

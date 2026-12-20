@@ -531,70 +531,6 @@ export const NAV_CATALOG = [
     capacidade: "propostas",
   },
   {
-    // A promessa que o comentário da Agenda fazia desde que ela nasceu. Aqui se
-    // decide O QUE se pode marcar, quanto dura e quem atende — e é isto que a
-    // tela de marcar e o agente de IA oferecem ao cliente.
-    //
-    // Nasceu porque a `calendar_event_types` tinha dez categorias no CHECK,
-    // duração, buffers e antecedência mínima, e NÃO havia como criar ou editar
-    // um tipo por lugar nenhum: a organização recebia três semeados e ficava com
-    // eles para sempre.
-    href: "/app/settings/tenant/agenda",
-    label: "Tipos de agendamento",
-    description: "O que se pode marcar, quanto dura, onde acontece e quem atende.",
-    icon: "CalendarBlank",
-    group: "organizacao",
-    // "Sua empresa", junto de Atendimento e Empresa: é configuração do NEGÓCIO,
-    // não da conta de quem está logado. O gate `navegacao-registry` cobra a
-    // seção em todo grupo que tem hub, e sem ela o destino não aparece no hub.
-    section: "Sua empresa",
-    // SEM `sidebar`, como as outras DEZ entradas de "organizacao": este grupo
-    // tem hub, e se chega às telas dele por "Configurações". Eu tinha posto
-    // `sidebar: true` e a cerca reprovou dizendo "a tela existe e não tem porta
-    // na navegação" — a porta existia, era outra.
-  },
-  {
-    // O aviso de agendamento no WhatsApp do dono (migration 0753). Fica junto
-    // dos tipos de agendamento porque é configuração da agenda do NEGÓCIO, não
-    // do dia de quem atende. "Aviso de agendamento", nunca "Aviso no WhatsApp":
-    // esse já é o nome do aviso de CASO, e dois destinos com o mesmo rótulo na
-    // busca não dizem qual é qual.
-    href: "/app/agenda/avisos",
-    label: "Aviso de agendamento",
-    description: "Receber no WhatsApp cada horário marcado, remarcado ou cancelado, e o resumo das 7h.",
-    icon: "PaperPlaneTilt",
-    group: "organizacao",
-    section: "Sua empresa",
-    // `admin`: escolhe um número conectado e manda nome de cliente para um
-    // celular — o mesmo gate da rota e da RLS de `config_aviso_de_agendamento`.
-    minRole: "admin",
-  },
-  {
-    href: "/app/settings/tenant/proposals",
-    label: "Propostas",
-    description: "Configure a validade padrão e condições para propostas comerciais.",
-    icon: "FileText",
-    group: "organizacao",
-    section: "Sua empresa",
-    minRole: "manager",
-    // Doc 79: é aqui que a EMPRESA liga — então a porta depende só da chave da
-    // INSTALAÇÃO (a capacidade da empresa ainda está desligada quando se chega).
-    modulo: "propostas",
-    // SEM `sidebar`: mora atrás de "Configurações", como as demais telas de
-    // settings/tenant que não são de acompanhamento diário.
-  },
-  {
-    href: "/app/settings/tenant/proposals/modelos",
-    label: "Modelos de proposta",
-    description: "Personalize os modelos da plataforma ou crie os da sua empresa, inclusive a partir de uma proposta que você já usa.",
-    icon: "FileText",
-    group: "organizacao",
-    section: "Sua empresa",
-    minRole: "manager",
-    capacidade: "propostas",
-    // SEM `sidebar`, como a tela-mãe de Propostas: chega-se por Configurações.
-  },
-  {
     href: "/app/settings/fiscal",
     label: "Configuração Fiscal & Boletos",
     description: "Certificado A1, SEFAZ NF-e/NFS-e, provedor de boleto e Pix da gráfica.",
@@ -933,16 +869,6 @@ export const NAV_CATALOG = [
     capacidade: "cadencias",
   },
   {
-    href: "/app/settings/cadencias",
-    label: "Configurar cadências",
-    description: "Ativar as cadências de e-mail nesta empresa.",
-    icon: "PaperPlaneTilt",
-    group: "organizacao",
-    section: "Sua empresa",
-    minRole: "admin",
-    modulo: "cadencias",
-  },
-  {
     href: "/app/metrics",
     label: "Desempenho",
     description: "Funil e performance por atendente nos últimos 30 dias.",
@@ -1144,19 +1070,25 @@ export const NAV_CATALOG = [
   },
   {
     href: "/app/settings/tenant",
-    label: "Organização",
-    description: "Dados da empresa, retenção de dados e encarregado de LGPD.",
+    label: "Organização e Marca",
+    description:
+      "Dados da empresa, identidade visual (nome, logo e cor), endereço, horário, CNPJ e LGPD.",
     icon: "Buildings",
     group: "organizacao",
     section: "Sua empresa",
     minRole: "admin",
   },
   {
-    // Mora em Organização e não em Canais de propósito: o que se configura aqui
-    // é a CONTA DE ANÚNCIOS da empresa — dinheiro e identidade comercial, ao lado
-    // de billing e API tokens. Canais é por onde se FALA com o cliente, e os dois
-    // eixos são independentes (dá para receber lead de anúncio num número servido
-    // por qualquer transporte). Ver `lib/plataformas-de-anuncio/types.ts`.
+    href: "/app/settings/atualizacao",
+    label: "Atualização do sistema",
+    description:
+      "Versão instalada, verificação de novidades, atualização manual e atualização automática.",
+    icon: "ArrowCircleUp",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "admin",
+  },
+  {
     href: "/app/settings/conversoes",
     label: "Conversões",
     description:
@@ -1164,52 +1096,14 @@ export const NAV_CATALOG = [
     icon: "ChartLineUp",
     group: "organizacao",
     section: "Sua empresa",
-    // `admin` pelo mesmo critério das vizinhas: o token grava na conta de
-    // anúncios da empresa, e quem o troca decide para onde vai o dinheiro de
-    // mídia. Um `manager` ficaria acima de billing na mesma prancheta.
     minRole: "admin",
   },
   {
-    // Vizinha de Conversões, e SEPARADA dela de propósito. As duas conectam "a
-    // Meta" e a tentação de fundi-las é real — mas são credenciais de escopos
-    // diferentes, em tabelas diferentes (0214), com consequências opostas
-    // quando vencem: o token de leitura vencido deixa uma tela vazia, o de
-    // conversões vencido faz a empresa parar de reportar vendas sem sintoma.
-    // Uma tela só, com dois campos de token parecidos, é como se cola o token
-    // errado no campo errado e se perde uma semana achando que quebrou.
     href: "/app/settings/meta-ads",
-    label: "Meta Ads",
-    description: "Conectar a conta de anúncios para ler o desempenho das campanhas.",
+    label: "Meta & Google Ads",
+    description:
+      "Conectar e gerenciar contas, campanhas, orçamentos, anúncios e palavras-chave do Meta Ads e Google Ads.",
     icon: "Megaphone",
-    group: "organizacao",
-    section: "Sua empresa",
-    // `admin` pelo mesmo critério da vizinha, mesmo o token sendo só de
-    // leitura: ele expõe orçamento e performance da conta inteira, e quem
-    // apenas LÊ a tela (`manager`) não precisa poder trocar a credencial.
-    minRole: "admin",
-  },
-  {
-    href: "/app/settings/marca",
-    label: "Marca",
-    description: "O nome e a cor que sua empresa mostra dentro do sistema.",
-    icon: "Palette",
-    group: "organizacao",
-    section: "Sua empresa",
-    // `admin` pelo mesmo motivo da linha de cima: o que se edita ali é
-    // identidade da empresa, e dá-lo a `manager` o colocaria abaixo de billing e
-    // de API tokens na mesma prancheta.
-    minRole: "admin",
-    // SEM `sidebar`: fica só no hub. Trocar a marca é tarefa de uma vez, e
-    // agrupar o menu já o fez crescer — duas telas a mais estouraram a dobra em
-    // 900px, medido pelo e2e `navegacao.spec.ts`.
-  },
-  {
-    href: "/app/settings/billing",
-    // Spec da cobrança §9: as mensagens de limite e a Central mandam para
-    // "Configurações › Plano e cobrança" — o item precisa ter esse nome.
-    label: "Plano e cobrança",
-    description: "Pagamento, troca de plano e faturas da sua empresa.",
-    icon: "Receipt",
     group: "organizacao",
     section: "Sua empresa",
     minRole: "admin",
@@ -1233,32 +1127,6 @@ export const NAV_CATALOG = [
     minRole: "admin",
   },
   {
-    href: "/app/settings/voip-trunk",
-    label: "Trunk SIP",
-    description: "Credenciais do provedor SIP para chamadas de voz por IA.",
-    icon: "Phone",
-    group: "organizacao",
-    section: "Dados e acesso",
-    minRole: "admin",
-  },
-  {
-    // A porta do cadastro do servidor MCP externo (#2948). Em "Dados e acesso"
-    // pela MESMA razão de API Tokens e Dados externos: é o eixo "por onde dado
-    // entra e sai do CRM" — o endereço e a chave são de um sistema de fora que
-    // a IA da empresa consulta. Antes desta linha, a action que grava
-    // (`definirServidorMcpExterno`) existia e não era chamada de lugar nenhum:
-    // registrar o servidor só era possível por fora da interface.
-    //
-    // SEM `sidebar`, como as duas vizinhas: trocar a credencial de um ERP é
-    // tarefa de uma vez, e o hub + o ⌘K já são porta suficiente.
-    //
-    // ⚠️ `minRole: "admin"` é o mais perto que este registro chega do que a
-    // tela cobra: quem ESCREVE é o dono da INSTALAÇÃO (`is_platform_admin`, a
-    // `regraPlatformAdmin` da action), e o catálogo não modela esse papel — a
-    // mesma limitação que a allowlist de `/app/settings/atualizacao` já
-    // registra em `tests/unit/navegacao-completude.test.ts`. Quem clicar sem a
-    // permissão recebe `/403` da própria tela; a porta existe porque a tela
-    // nova precisa de por onde ser encontrada (item 14 da Definition of Done).
     href: "/app/settings/servidor-mcp-externo",
     label: "Servidor MCP externo",
     description: "O endereço e a chave do sistema de fora que a IA da empresa pode consultar.",
@@ -1266,36 +1134,6 @@ export const NAV_CATALOG = [
     group: "organizacao",
     section: "Dados e acesso",
     minRole: "admin",
-  },
-  {
-    href: "/app/extensions",
-    label: "Extensões",
-    description:
-      "Guias instalados para orientar o trabalho no CRM, com permissões e estado visíveis.",
-    icon: "PuzzlePiece",
-    group: "organizacao",
-    section: "Sua empresa",
-  },
-  {
-    // A porta da fonte de dados externa (migration 0372). Fica em "Dados e
-    // acesso" porque é o MESMO eixo de API Tokens: por onde dado entra e sai do
-    // CRM. NÃO é `admin` como as vizinhas de propósito — a decisão do dono (D2)
-    // é que QUALQUER autenticado vê a lista e consulta os dados; só CRIAR e
-    // editar conexão é `admin`. Gatear a leitura em `manager` esconderia do
-    // atendente exatamente a fonte que responde o que o cliente pergunta.
-    href: "/app/integracao-dados",
-    label: "Dados externos",
-    description:
-      "Conecte um banco de dados de outro sistema para o agente consultar em tempo real.",
-    icon: "PlugsConnected",
-    group: "organizacao",
-    section: "Dados e acesso",
-    // SEM `sidebar`: o menu de Organização já estourou a dobra uma vez e hub é
-    // onde se agrupa por uso. Configurar fonte de dados é tarefa de uma vez.
-    //
-    // Módulo opcional da instalação, desligado por padrão (doc 37): a porta só
-    // existe onde quem administra o servidor o ligou, em `/admin/sistema`.
-    modulo: "banco_externo",
   },
   {
     // A porta da ajuda dentro do produto (issue #3567, fatia F1). Fica por

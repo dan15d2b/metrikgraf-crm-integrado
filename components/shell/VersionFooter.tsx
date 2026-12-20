@@ -1,78 +1,84 @@
 "use client";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 
 import { ArrowCircleUp } from "@/lib/ui/icons";
-import { useT } from "@/hooks/i18n/useT";
-import { useSystemVersion } from "@/hooks/system/useSystemVersion";
+import { apiClient } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
+interface LocalSystemVersionResponse {
+  current_version: string;
+  current_sha: string;
+  latest_sha: string | null;
+  update_available: boolean;
+  can_manage: boolean;
+}
+
 /**
- * Controle essencial da instalação: não é removível pela interface do vínculo.
- * Versão instalada no rodapé da sidebar. Vira um aviso clicável só para quem
- * é dono do servidor E tem versão nova — quem não pode atualizar não é
- * alertado sobre algo que não pode resolver.
+ * Rodapé da sidebar: mostra a versão real instalada (ex.: v0.1.0 · fcdccba)
+ * e exibe o botão/aviso "Atualizar" SOMENTE quando houver atualização disponível.
  */
 export function VersionFooter({
   collapsed,
   onNavigate,
 }: {
   collapsed: boolean;
-  /** Fecha a gaveta do mobile — é o único Link do drawer que não a recebia. */
   onNavigate?: () => void;
 }) {
-  const t = useT();
-  const { data } = useSystemVersion();
+  const { data } = useQuery({
+    queryKey: ["local-system-version"],
+    queryFn: async () => {
+      const res = await apiClient.get<LocalSystemVersionResponse>(
+        "/api/v1/settings/system-update",
+      );
+      return res;
+    },
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+
   if (!data || collapsed) return null;
 
-  const label = data.current_version.replace(/^v/i, "");
-  const personalizada = data.identity?.customized === true;
-  const titulo = label
-    ? `${t("Versão")} ${label}${personalizada ? ` · ${t("Personalizada")}` : ""}`
-    : t("Versão ainda não confirmada");
-  // Só acende quando existe versão nova de verdade. `off_release` sozinho não
-  // conta: uma instalação de desenvolvimento sem versão publicada mais nova
-  // ficava com o ponto pulsando pra sempre, e o texto "Nova versão · " com o
-  // número vazio, apontando para uma tela que não tem o que oferecer.
-  const alerta = data.is_owner && data.update_available;
+  const ver = data.current_version ? `v${data.current_version.replace(/^v/i, "")}` : "v1.0.0";
+  const sha = data.current_sha ? ` · ${data.current_sha}` : "";
+  const label = `${ver}${sha}`;
+  const mostrarAtualizacao = Boolean(data.can_manage && data.update_available);
 
-  const instalada = (
-    <p
-      className={cn("px-3 py-1 text-[11px] text-muted-foreground", collapsed && "px-0 text-center")}
-      title={titulo}
-    >
-      {collapsed && label ? label.split(".").slice(0, 2).join(".") : titulo}
-      {data.identity && data.identity.status !== "confirmed" && (
-        <span className="block text-[10px]">{t("Execução não confirmada")}</span>
-      )}
-    </p>
-  );
-  if (!alerta) return instalada;
-
-  const novo = data.latest_version?.replace(/^v/i, "") ?? "";
   return (
-    <div>
-      {instalada}
+    <div className="space-y-1">
       <Link
         href="/app/settings/atualizacao"
         onClick={onNavigate}
-        title={`${t("Nova versão")} ${novo} ${t("disponível")}`}
+        title={`Versão instalada: ${label}`}
         className={cn(
-          "flex items-center gap-2 rounded-md px-3 py-2 text-xs text-foreground hover:bg-accent/50",
-          collapsed && "justify-center px-2",
+          "block rounded-md px-3 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground",
+          collapsed && "px-0 text-center",
         )}
       >
-        <span className="relative flex h-2 w-2 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-        </span>
-        {!collapsed && (
-          <span className="truncate">
-            {t("Nova versão")}
-            {novo ? ` · ${novo}` : ""}
-          </span>
-        )}
-        {collapsed && <ArrowCircleUp size={16} aria-hidden />}
+        Versão {label}
       </Link>
+
+      {mostrarAtualizacao && (
+        <Link
+          href="/app/settings/atualizacao"
+          onClick={onNavigate}
+          title={
+            data.latest_sha
+              ? `Nova atualização disponível (${data.latest_sha})`
+              : "Nova atualização disponível"
+          }
+          className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+        >
+          <span className="relative flex h-2 w-2 shrink-0">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/70" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+          </span>
+          <ArrowCircleUp size={14} aria-hidden className="shrink-0" />
+          <span className="truncate">
+            Atualizar{data.latest_sha ? ` · ${data.latest_sha}` : ""}
+          </span>
+        </Link>
+      )}
     </div>
   );
 }
