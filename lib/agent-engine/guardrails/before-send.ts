@@ -1,4 +1,5 @@
 import { comercialExigeHumano, contemAssuntoComercialNaSaida, restricaoComercialBarra } from '@/lib/escalacao/assunto-comercial';
+import { contemCompromissoOperacionalProibido } from '@/lib/escalacao/compromisso-operacional';
 import { assertAgentOperationPg, type AgentOperationContext } from '@/lib/ai/agents/operation';
 import { assertApprovedReplyPg, type ApprovedReplyContext } from '@/lib/ai/replies/delivery';
 import { assertMeetingDeliveryPg, type MeetingDeliveryContext } from '@/lib/agenda/meet-delivery';
@@ -728,11 +729,27 @@ export const clinicalClaimGate: Gate = {
 export const commercialRestrictionGate: Gate = {
   name: 'commercial_restriction',
   evaluate: (ctx) => {
+    const compromisso = contemCompromissoOperacionalProibido(ctx.body);
+    if (
+      compromisso.bloqueado &&
+      (ctx.internalVocabularyEnforced === true || ctx.commercialRestrictionEnforced !== false)
+    ) {
+      return {
+        pass: false,
+        code: 'commercial_requires_human',
+        reason:
+          'A IA não pode combinar pagamento na retirada/entrega, prometer prazo de produção/retirada nem fechar pedido. Passe para atendimento humano.',
+        detail: { restricted_kind: compromisso.categorias.join(',') },
+      };
+    }
     if (ctx.commercialRestrictionEnforced !== true || !contemAssuntoComercialNaSaida(ctx.body))
       return { pass: true };
-    return { pass: false, code: 'commercial_requires_human',
-      reason: 'Valores e negociação exigem atendimento humano; não envie esta resposta.',
-      detail: { restricted_kind: 'commercial' } };
+    return {
+      pass: false,
+      code: 'commercial_requires_human',
+      reason: 'Valores, pagamento e prazos exigem atendimento humano; não envie esta resposta.',
+      detail: { restricted_kind: 'commercial' },
+    };
   },
 };
 
@@ -1619,8 +1636,17 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
  */
 /** Falha FECHADA — a regra mora em `restricaoComercialBarra`, a mesma do atalho inline do follow-up. */
 async function resolverRestricaoComercial(args: RunBeforeSendArgs, body: string): Promise<boolean> {
-  if (args.enforceCommercialRestriction !== undefined) return args.enforceCommercialRestriction;
   if (args.approvedReply !== undefined || args.meetingDelivery !== undefined) return false;
+  // Trava dura INQUEBRÁVEL para texto escrito pela IA (`enforceInternalVocabulary !== undefined`
+  // ou chamada sem opt-out de sistema): promessa de pagamento na retirada, prazo de produção/retirada
+  // ou fechamento de pedido é SEMPRE vetada — mesmo com `restricao_comercial` desligada.
+  if (
+    (args.enforceInternalVocabulary !== undefined || args.enforceCommercialRestriction !== false) &&
+    contemCompromissoOperacionalProibido(body).bloqueado
+  ) {
+    return true;
+  }
+  if (args.enforceCommercialRestriction !== undefined) return args.enforceCommercialRestriction;
   return restricaoComercialBarra(body, () => comercialExigeHumano(args.pool, args.tenantId), (m, c) => args.log.warn(m, c));
 }
 

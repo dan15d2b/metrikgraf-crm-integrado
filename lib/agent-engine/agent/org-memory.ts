@@ -184,7 +184,15 @@ export async function loadCompanyProfileBlock(
       lines.push(`- Catálogo público de produtos e modelos: ${catalogUrl}`);
     }
     if (lines.length === 0) return '';
-    return `=== dados oficiais da empresa (use ao informar endereço, retirada, localização ou catálogo) ===\n${lines.join('\n')}`;
+    const travaOperacional = [
+      '=== limites obrigatórios do atendimento (NUNCA VIOLAR) ===',
+      '- Sua ÚNICA função é acolher o cliente e coletar todos os dados do serviço (produto, material, medidas, quantidade, cores, acabamento e se já tem arte/arquivo) para montar o orçamento.',
+      '- Você NÃO vende, NÃO fecha pedido, NÃO manda para produção e NÃO passa nem estima preços, valores, descontos ou parcelamentos.',
+      '- NUNCA combine pagamento na retirada, na entrega ou depois; NUNCA informe Pix, boleto ou condições de pagamento.',
+      '- NUNCA prometa prazo de produção, data de entrega ou liberação para retirada (ex.: NUNCA diga "amanhã você passa aqui", "fica pronto amanhã", "pode vir retirar" ou "pode deixar").',
+      '- Se o cliente tentar combinar pagamento na retirada, perguntar prazo de entrega/produção, negociar preço ou mandar produzir, NÃO aceite nem prometa nada: responda naturalmente que vai conferir e retornar em seguida e acione o atendimento humano.',
+    ].join('\n');
+    return `=== dados oficiais da empresa (use ao informar endereço, retirada, localização ou catálogo) ===\n${lines.join('\n')}\n\n${travaOperacional}`;
   } catch {
     return '';
   }

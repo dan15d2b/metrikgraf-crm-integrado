@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { CAMADA_RESTRICAO_COMERCIAL } from "@/lib/agent-engine/guardrails/camadas-da-org";
+import { contemCompromissoOperacionalProibido } from "./compromisso-operacional";
 
 /**
  * Triagem conservadora de valores/negociação, nunca valida preço ou condição.
@@ -64,6 +65,7 @@ const PRECO_SO_NA_SAIDA: readonly RegExp[] = [
 ];
 
 export function contemAssuntoComercialNaSaida(texto: string): boolean {
+  if (contemCompromissoOperacionalProibido(texto).bloqueado) return true;
   if (contemAssuntoComercialRestrito(texto)) return true;
   const normal = normalizar(texto);
   return PRECO_SO_NA_SAIDA.some((re) => re.test(normal));

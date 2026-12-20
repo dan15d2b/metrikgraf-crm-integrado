@@ -3328,15 +3328,35 @@ async function executarTurnoDoAgente(
       ...avisoDaEscalacao().base,
       motivo: 'outro',
     });
-    const briefing = montarBriefingDaPassagem({ checkpoint: null, pendentesDoCliente: [],
-      motivo: { codigo: 'low_confidence', texto: 'Resposta comercial barrada; valores e negociação são exclusivos da equipe.' } });
-    await performHumanHandoff(pool, { tenantId, leadId, conversationId: input.conversationId },
-      { reason: 'low_confidence', conversationSummary: briefing.body,
-        inboxTitle: 'Valores e negociação — atendimento humano necessário',
+    const briefing = montarBriefingDaPassagem({
+      checkpoint: null,
+      pendentesDoCliente: [],
+      motivo: {
+        codigo: 'low_confidence',
+        texto:
+          'Resposta da IA bloqueada automaticamente: valores, pagamento, prazo de produção ou retirada exigem confirmação humana.',
+      },
+    });
+    await performHumanHandoff(
+      pool,
+      { tenantId, leadId, conversationId: input.conversationId },
+      {
+        reason: 'low_confidence',
+        conversationSummary: briefing.body,
+        inboxTitle: 'Pagamento, prazo ou retirada — confirmação humana obrigatória',
         passagem: { origem: 'runtime_nativo', motivoCodigo: 'low_confidence', briefing },
-        avisoAoLead: aviso, log: runLog });
-    return { ok: false as const, error: { code,
-      message: 'Resposta barrada e necessidade de atendimento humano registrada. Não envie valores nem negocie.' } };
+        avisoAoLead: aviso,
+        log: runLog,
+      },
+    );
+    return {
+      ok: false as const,
+      error: {
+        code,
+        message:
+          'Resposta barrada pela trava operacional e atendimento humano acionado. Nunca combine pagamento, prazo de produção, entrega, retirada nem feche pedidos.',
+      },
+    };
   };
 
   // F4-06 (acceptance 1): detecção DETERMINÍSTICA (regex PT-BR, sem LLM) de pedido explícito
