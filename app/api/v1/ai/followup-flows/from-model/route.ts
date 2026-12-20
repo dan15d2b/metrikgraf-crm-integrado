@@ -31,6 +31,8 @@ import type { NextRequest } from "next/server";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { moduloLigado } from "@/lib/instalacao/modulos";
 import { instalarModeloSchema, triggerConfigSchema } from "@/lib/followup/api-schemas";
 import { flowGraphSchema } from "@/lib/followup/graph-schema";
 import { validateFlowForPublish } from "@/lib/followup/validate-publish";
@@ -77,10 +79,21 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("not_found", t("Este modelo não existe mais."), 404, { requestId });
   }
 
+  if (
+    modelo.surface === "atendimento" &&
+    !(await moduloLigado(createAdminClient(), "fluxos_atendimento"))
+  ) {
+    return fail("not_found", t("Fluxo não encontrado."), 404, { requestId });
+  }
+
   // A etapa é conferida AQUI, com alguém na tela — e não só no publish. Etapa de
   // outra organização, apagada ou arquivada deixa o fluxo `active` sem nunca
   // enrollar ninguém: fluxo morto com cara de vivo.
-  if (modelo.pedeEtapa) {
+  const precisaConferirEtapa =
+    modelo.pedeEtapa || (modelo.etapaDestinoOpcional === true && Boolean(parsed.data.stage_id));
+  let etapaNome: string | undefined;
+
+  if (precisaConferirEtapa) {
     if (!parsed.data.stage_id) {
       return fail(
         "trigger_stage_missing",
@@ -112,13 +125,21 @@ export async function POST(req: NextRequest): Promise<Response> {
         { requestId },
       );
     }
+    etapaNome = etapa.name;
   }
 
-  const gatilho = triggerConfigSchema.safeParse(modelo.gatilho({ stageId: parsed.data.stage_id }));
-  const grafo = flowGraphSchema.safeParse(modelo.grafo);
+  const entrada = {
+    ...(parsed.data.stage_id ? { stageId: parsed.data.stage_id } : {}),
+    ...(etapaNome ? { stageName: etapaNome } : {}),
+  };
+  const gatilho = triggerConfigSchema.safeParse(modelo.gatilho(entrada));
+  const grafoBruto = modelo.montarGrafo ? modelo.montarGrafo(entrada) : modelo.grafo;
+  const grafo = flowGraphSchema.safeParse(grafoBruto);
   // Sem contexto de conexão: o modelo do catálogo tem de ser publicável em
   // QUALQUER organização, inclusive a que tem canal com janela de 24 h.
-  const publicavel = grafo.success ? validateFlowForPublish(grafo.data) : null;
+  const publicavel = grafo.success
+    ? validateFlowForPublish(grafo.data, modelo.surface ? { surface: modelo.surface } : undefined)
+    : null;
   if (!gatilho.success || !grafo.success || (publicavel && !publicavel.ok)) {
     return fail(
       "internal_error",
@@ -134,6 +155,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     .insert({
       organization_id: organizationId,
       name: nome,
+      ...(modelo.surface ? { surface: modelo.surface } : {}),
       draft_graph: grafo.data,
       trigger_config: gatilho.data,
       handoff_policy: modelo.handoffPolicy,

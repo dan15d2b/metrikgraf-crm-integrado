@@ -77,7 +77,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
   const newFlowButton = (
     <Button
       onClick={() => setDialogOpen(true)}
-      variant={deAtendimento ? "default" : "outline"}
+      variant="outline"
       className="w-full sm:w-auto"
     >
       <Plus size={14} aria-hidden className="mr-2" />
@@ -102,13 +102,12 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
     <>
       <NewFlowDialog open={dialogOpen} onOpenChange={setDialogOpen} surface={surface} />
       <ImportFlowDialog open={importOpen} onOpenChange={setImportOpen} baseHref={baseHref} />
-      {!deAtendimento && (
-        <ModelosDialog
-          open={modelosOpen}
-          onOpenChange={setModelosOpen}
-          nomesExistentes={flows.map((f) => f.name)}
-        />
-      )}
+      <ModelosDialog
+        open={modelosOpen}
+        onOpenChange={setModelosOpen}
+        nomesExistentes={flows.map((f) => f.name)}
+        surface={surface}
+      />
     </>
   );
 
@@ -131,7 +130,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
           </p>
           {canWrite && (
             <div className="mt-1 flex flex-col items-center gap-2 sm:flex-row">
-              {!deAtendimento && modelosButton}
+              {modelosButton}
               {newFlowButton}
               {importButton}
             </div>
@@ -150,7 +149,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
     <div className="flex flex-col gap-4">
       {canWrite && (
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          {!deAtendimento && modelosButton}
+          {modelosButton}
           {newFlowButton}
           {importButton}
         </div>

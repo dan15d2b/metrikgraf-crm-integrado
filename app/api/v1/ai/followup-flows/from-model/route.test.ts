@@ -21,15 +21,19 @@ const deps = vi.hoisted(() => ({
   support: vi.fn(),
   audit: vi.fn(),
   client: vi.fn(),
+  admin: vi.fn(),
+  moduloLigado: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: deps.role }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: deps.support }));
 vi.mock("@/lib/audit", () => ({ audit: deps.audit }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: deps.client }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: deps.admin }));
+vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: deps.moduloLigado }));
 
 import { POST } from "./route";
-import { MODELOS_DE_FOLLOWUP, modeloPorId } from "@/lib/followup/modelos";
+import { MODELOS_DE_ATENDIMENTO, MODELOS_DE_FOLLOWUP, modeloPorId } from "@/lib/followup/modelos";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const EU = "22222222-2222-4222-8222-222222222222";
@@ -84,6 +88,8 @@ function req(body: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   deps.support.mockResolvedValue(null);
+  deps.moduloLigado.mockResolvedValue(true);
+  deps.admin.mockReturnValue({});
   deps.role.mockResolvedValue({
     ok: true,
     user: { id: EU, idioma: "pt-BR" },
@@ -229,5 +235,46 @@ describe("POST /api/v1/ai/followup-flows/from-model", () => {
       );
       expect([modelo.id, res.status]).toEqual([modelo.id, 201]);
     }
+  });
+
+  it("todo modelo de atendimento instala com surface='atendimento', gatilho manual e etapa opcional", async () => {
+    for (const modelo of MODELOS_DE_ATENDIMENTO) {
+      const { capturado, client } = clientFake({
+        etapa: { id: ETAPA, name: "Fazer Orçamento", is_archived: false },
+      });
+      deps.client.mockResolvedValue(client);
+      const res = await POST(req({ model_id: modelo.id, stage_id: ETAPA }));
+      expect([modelo.id, res.status]).toEqual([modelo.id, 201]);
+      expect(capturado.payload).toMatchObject({
+        organization_id: ORG,
+        name: modelo.nome,
+        surface: "atendimento",
+        trigger_config: { kind: "manual" },
+      });
+      const graph = capturado.payload?.draft_graph as { nodes: Array<{ type: string; config?: { ao_finalizar?: { prompt?: string } } }> };
+      const fim = graph.nodes.find((n) => n.type === "end");
+      expect(fim?.config?.ao_finalizar?.prompt).toContain("Fazer Orçamento");
+      expect(fim?.config?.ao_finalizar?.prompt).toContain(ETAPA);
+    }
+  });
+
+  it("modelo de atendimento também instala sem stage_id (etapa opcional)", async () => {
+    const { capturado, client } = clientFake();
+    deps.client.mockResolvedValue(client);
+    const res = await POST(req({ model_id: "grafica-atend-orcamento-geral" }));
+    expect(res.status).toBe(201);
+    expect(capturado.payload).toMatchObject({
+      surface: "atendimento",
+      trigger_config: { kind: "manual" },
+    });
+  });
+
+  it("modelo de atendimento devolve 404 quando módulo fluxos_atendimento está desligado", async () => {
+    deps.moduloLigado.mockResolvedValue(false);
+    const { capturado, client } = clientFake();
+    deps.client.mockResolvedValue(client);
+    const res = await POST(req({ model_id: "grafica-atend-orcamento-geral" }));
+    expect(res.status).toBe(404);
+    expect(capturado.payload).toBeUndefined();
   });
 });

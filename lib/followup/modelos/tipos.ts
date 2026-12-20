@@ -21,7 +21,7 @@
  *     tem o ponteiro em `followup.flow_pointer_ids` (`agent-followup-gate.ts`).
  *     O modelo não mexe no agente de ninguém — a tela diz que falta esse passo.
  */
-import type { TriggerConfig } from "@/lib/followup/api-schemas";
+import type { FollowupFlowSurface, TriggerConfig } from "@/lib/followup/api-schemas";
 import type { FlowGraph } from "@/lib/followup/graph-schema";
 
 /** Para qual tipo de negócio o modelo foi escrito. */
@@ -30,28 +30,37 @@ export type NichoDeModelo = (typeof NICHOS_DE_MODELO)[number];
 
 /** O que a pessoa precisa escolher na tela para o modelo virar um fluxo instalável. */
 export interface EntradaDoModelo {
-  /** Etapa do funil que dispara — só para modelos com `pedeEtapa`. */
+  /** Etapa do funil que dispara (follow-up) ou etapa de destino ao concluir (atendimento). */
   stageId?: string;
+  /** Nome da etapa escolhida — resolvido no servidor a partir do banco, nunca do cliente. */
+  stageName?: string;
 }
 
 export interface ModeloDeFollowup {
   /** Id estável. Vai para o audit log e para a tela; renomear quebra o histórico. */
   id: string;
   nicho: NichoDeModelo;
+  /** Superfície do fluxo. Ausente = `followup` (padrão do banco). */
+  surface?: FollowupFlowSurface;
   /** Vira o `name` do ponteiro — e `followup_flow_pointers` tem `unique (organization_id, name)`. */
   nome: string;
-  /** A jornada do paciente, como a recepção chama: Consulta, Exame, Cirurgia, Falta. */
+  /** A jornada do paciente ou cliente: Orçamento, Comunicação Visual, Fachadas, Consulta… */
   jornada: string;
-  /** Uma frase, na voz de quem opera a clínica. */
+  /** Uma frase, na voz de quem opera o negócio. */
   resumo: string;
-  /** O gatilho em português, para a tela não mostrar `stage_change`. */
+  /** O gatilho em português, para a tela não mostrar `stage_change` ou `manual`. */
   oQueDispara: string;
   /** `true` quando o gatilho é `stage_change`: a tela pede a etapa antes de instalar. */
   pedeEtapa: boolean;
+  /** `true` quando o modelo de atendimento aceita escolher uma etapa de destino opcional (ex.: Fazer Orçamento). */
+  etapaDestinoOpcional?: boolean;
   handoffPolicy: "pause" | "cancel" | "allow";
   /** Monta o `trigger_config`. Quem valida a entrada é a rota; aqui é montagem pura. */
   gatilho(entrada: EntradaDoModelo): TriggerConfig;
+  /** Grafo base exibido na galeria e usado quando não há personalização por etapa. */
   grafo: FlowGraph;
+  /** Montador opcional quando o grafo incorpora a etapa escolhida (ex.: prompt de conclusão no atendimento). */
+  montarGrafo?(entrada: EntradaDoModelo): FlowGraph;
 }
 
 /**
@@ -63,6 +72,16 @@ export interface ModeloDeFollowup {
  */
 export function toquesDoModelo(grafo: FlowGraph): number {
   return grafo.nodes.filter((n) => n.type === "action").length;
+}
+
+/** Quantas perguntas (`collect`) o roteiro de atendimento faz, calculado do grafo. */
+export function perguntasDoModelo(grafo: FlowGraph): number {
+  return grafo.nodes.filter((n) => n.type === "collect").length;
+}
+
+/** Palavras-gatilho configuradas em `settings.gatilhos` do roteiro de atendimento. */
+export function gatilhosDoModelo(grafo: FlowGraph): string[] {
+  return grafo.settings?.gatilhos ?? [];
 }
 
 /**

@@ -36,6 +36,7 @@ export function useInstalarModelo() {
       qc.setQueryData<FollowupFlowPointerRow[]>(followupFlowsListQueryKey, (prev) =>
         prev ? [criado, ...prev] : [criado],
       );
+      void qc.invalidateQueries({ queryKey: followupFlowsListQueryKey });
     },
   });
 }
