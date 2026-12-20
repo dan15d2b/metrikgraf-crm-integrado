@@ -1071,6 +1071,21 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     categoria: "CONSOLE",
     motivo: "Google AI Studio — onde o usuário cria a chave do Gemini.",
   },
+  "ads.google.com": {
+    categoria: "CONSOLE",
+    motivo:
+      "painel oficial do Google Ads (`/aw/apicenter`) onde o usuário cria o próprio Developer Token e consulta o Customer ID / MCC.",
+  },
+  "console.cloud.google.com": {
+    categoria: "CONSOLE",
+    motivo:
+      "Google Cloud Console (`/apis/credentials`) onde o usuário gera o próprio OAuth Client ID e Client Secret para a API do Google Ads.",
+  },
+  "developers.google.com": {
+    categoria: "CONSOLE",
+    motivo:
+      "OAuth 2.0 Playground oficial do Google (`/oauthplayground/`) onde o usuário gera o próprio Refresh Token da API do Google Ads.",
+  },
   "allmylinks.com": {
     categoria: "RECONHECIMENTO",
     motivo:
@@ -1371,6 +1386,7 @@ describe("catraca de host de terceiro no código que embarca", () => {
         "o crescimento tem de ser uma decisão escrita aqui — não mais uma linha na lista.",
     ).toEqual([
       "000000000000-xxxxxxxx.apps.googleusercontent.com",
+      "ads.google.com",
       "aistudio.google.com",
       // Decisão escrita (spec 24, auditoria de site): agregador de bio-links,
       // marca agregador sem fetch — nunca chamado, nunca exibido.
@@ -1397,10 +1413,12 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // apenas `api.openai.com` no fluxo SIWC.
       "chatgpt.com",
       "console.anthropic.com",
+      "console.cloud.google.com",
       // Decisão escrita: é o painel de chaves do Jev, o mesmo caso dos outros
       // CONSOLE — o link "Onde pegar a chave" da tela de Credenciais.
       "console.typesafe.ai",
       "deskcomm.app",
+      "developers.google.com",
       // Decisão escrita: painel de chaves do ElevenLabs, o mesmo caso dos outros
       // CONSOLE — o link "Onde pegar a chave" da tela de Credenciais.
       "elevenlabs.io",

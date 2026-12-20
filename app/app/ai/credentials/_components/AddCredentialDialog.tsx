@@ -338,12 +338,13 @@ export function AddCredentialDialog({ open, onOpenChange, providerInicial = "ant
                   não leva a lugar nenhum. */}
               {provider !== "custom" && (
                 <a
-                  className="text-xs underline underline-offset-4"
+                  className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/15"
                   href={provedor.ondePegarAChave}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                 >
                   {t("Onde pegar a chave")}
+                  <span aria-hidden="true">↗</span>
                 </a>
               )}
             </div>

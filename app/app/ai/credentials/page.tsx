@@ -27,7 +27,9 @@ import { lerLoginCodex } from "@/lib/ai/credenciais/login-codex";
 import { lerOuCriarHostIdSiwc } from "@/lib/ai/credenciais/host-siwc";
 import { emitirEstado } from "@/lib/agenda/google/estado";
 import { env } from "@/lib/env";
-import { PROVEDOR_POR_ASSINATURA, PROVEDORES } from "@/lib/ai/pontos/provedores";
+import { PROVEDOR_POR_ASSINATURA, PROVEDORES, PROVEDORES_COM_CHAVE } from "@/lib/ai/pontos/provedores";
+import { PROVEDORES_DE_SERVICO } from "@/lib/ai/pontos/provedores-de-servico";
+import { ArrowSquareOut } from "@/lib/ui/icons";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { tagDeIdioma } from "@/lib/i18n/datas";
@@ -234,6 +236,27 @@ export default async function CredentialsPage() {
           )}
         </p>
       </header>
+      <div className="rounded-xl border border-border bg-muted/30 p-4">
+        <p className="text-xs font-semibold text-foreground">
+          {traduzir("Onde pegar a chave de API de cada provedor de IA (links oficiais):", idioma)}
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {[...PROVEDORES_COM_CHAVE, ...PROVEDORES_DE_SERVICO]
+            .filter((p) => p.id !== "custom" && p.id !== PROVEDOR_POR_ASSINATURA)
+            .map((p) => (
+              <a
+                key={p.id}
+                href={p.ondePegarAChave}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:border-primary hover:bg-primary/5"
+              >
+                <span>{p.rotulo}</span>
+                <ArrowSquareOut size={13} aria-hidden />
+              </a>
+            ))}
+        </div>
+      </div>
       {moduloLoginCodex && sessaoPkce && (
         <PainelDeLoginCodex
           url={sessaoPkce.url}

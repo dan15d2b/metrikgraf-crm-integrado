@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   Ban,
   CheckCircle2,
+  ExternalLink,
   KeyRound,
   Loader2,
   Pause,
@@ -504,11 +505,71 @@ export function GoogleAdsManagerPanel({
               )}
             </div>
 
+            <div className="rounded-xl border border-border bg-muted/30 p-3.5 text-xs">
+              <div className="font-semibold text-foreground">
+                Onde pegar cada credencial (links diretos oficiais):
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <a
+                  href="https://ads.google.com/aw/apicenter"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-medium text-primary hover:border-primary"
+                >
+                  1. Developer Token (Central de API)
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <a
+                  href="https://console.cloud.google.com/apis/credentials"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-medium text-primary hover:border-primary"
+                >
+                  2. Client ID e Client Secret (Google Cloud)
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <a
+                  href="https://developers.google.com/oauthplayground/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-medium text-primary hover:border-primary"
+                >
+                  3. Gerar Refresh Token (OAuth Playground)
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <a
+                  href="https://ads.google.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-medium text-primary hover:border-primary"
+                >
+                  4. Ver Customer ID / MCC (Google Ads)
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                No OAuth Playground, clique na engrenagem, marque <em>Use your own OAuth credentials</em>,
+                cole seu Client ID/Secret e autorize o escopo{" "}
+                <code>https://www.googleapis.com/auth/adwords</code>.
+              </p>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="gads-dev" className="block text-xs font-semibold">
-                  Developer Token {config.has_developer_token ? "(já salvo)" : "*"}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="gads-dev" className="block text-xs font-semibold">
+                    Developer Token {config.has_developer_token ? "(já salvo)" : "*"}
+                  </Label>
+                  <a
+                    href="https://ads.google.com/aw/apicenter"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Pegar no Google Ads
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
                 <Input
                   id="gads-dev"
                   type="password"
@@ -520,9 +581,20 @@ export function GoogleAdsManagerPanel({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="gads-cid" className="block text-xs font-semibold">
-                  OAuth Client ID *
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="gads-cid" className="block text-xs font-semibold">
+                    OAuth Client ID *
+                  </Label>
+                  <a
+                    href="https://console.cloud.google.com/apis/credentials"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Abrir Google Cloud
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
                 <Input
                   id="gads-cid"
                   value={clientId}
@@ -533,9 +605,20 @@ export function GoogleAdsManagerPanel({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="gads-secret" className="block text-xs font-semibold">
-                  OAuth Client Secret {config.has_client_secret ? "(já salvo)" : "*"}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="gads-secret" className="block text-xs font-semibold">
+                    OAuth Client Secret {config.has_client_secret ? "(já salvo)" : "*"}
+                  </Label>
+                  <a
+                    href="https://console.cloud.google.com/apis/credentials"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Abrir Google Cloud
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
                 <Input
                   id="gads-secret"
                   type="password"
@@ -547,9 +630,20 @@ export function GoogleAdsManagerPanel({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="gads-refresh" className="block text-xs font-semibold">
-                  OAuth Refresh Token {config.has_refresh_token ? "(já salvo)" : "*"}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="gads-refresh" className="block text-xs font-semibold">
+                    OAuth Refresh Token {config.has_refresh_token ? "(já salvo)" : "*"}
+                  </Label>
+                  <a
+                    href="https://developers.google.com/oauthplayground/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Gerar no Playground
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
                 <Input
                   id="gads-refresh"
                   type="password"
