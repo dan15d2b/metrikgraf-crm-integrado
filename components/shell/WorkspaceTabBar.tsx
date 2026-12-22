@@ -7,6 +7,7 @@ import {
   ClipboardList,
   DollarSign,
   FolderKanban,
+  LayoutDashboard,
   LayoutGrid,
   Mail,
   MessageSquare,
@@ -34,6 +35,8 @@ function TabIcon({ kind, active }: { kind: WorkspaceTabKind; active: boolean }) 
     active ? "text-primary" : "text-muted-foreground",
   );
   switch (kind) {
+    case "dashboard":
+      return <LayoutDashboard className={cls} />;
     case "inbox":
       return <MessageSquare className={cls} />;
     case "orcamentos":
@@ -131,6 +134,19 @@ export function WorkspaceTabBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuItem
+              onClick={() =>
+                openOrFocusTab({
+                  href: "/app/dashboard",
+                  kind: "dashboard",
+                  key: "dashboard",
+                  title: "Dashboard",
+                })
+              }
+            >
+              <LayoutDashboard className="mr-2 h-4 w-4" />
+              Dashboard
+            </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
                 openOrFocusTab({ href: "/app/inbox", kind: "inbox", key: "inbox", title: "Inbox" })

@@ -80,7 +80,22 @@ function getTemaSnapshot(): Theme {
 function getTemaSnapshotDoServidor(): Theme {
   return "system";
 }
+let storageListenerLigado = false;
+
 function inscreverEmTema(ouvinte: Ouvinte): () => void {
+  if (!storageListenerLigado && typeof window !== "undefined") {
+    storageListenerLigado = true;
+    // Sincroniza instantaneamente todas as abas internas (iframes same-origin)
+    // e outras guias abertas quando o usuário alterna claro/escuro no topo.
+    window.addEventListener("storage", (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY) return;
+      const next = e.newValue;
+      const parsed: Theme =
+        next === "light" || next === "dark" || next === "system" ? next : "system";
+      temaEmCache = parsed;
+      ouvintesDeTema.forEach((o) => o());
+    });
+  }
   ouvintesDeTema.add(ouvinte);
   return () => ouvintesDeTema.delete(ouvinte);
 }

@@ -178,6 +178,16 @@ export const NAV_CATALOG = [
   },
   // ---- Atendimento — onde o operador passa o dia ----
   {
+    href: "/app/dashboard",
+    label: "Dashboard",
+    description:
+      "Painel executivo ao vivo com Financeiro, Orçamentos, Produção/O.S., Desempenho, Anúncios e Atividades.",
+    icon: "Gauge",
+    group: "atendimento",
+    minRole: "manager",
+    sidebar: true,
+  },
+  {
     href: "/app/inbox",
     label: "Inbox",
     description: "As conversas de WhatsApp, com você e a IA atendendo lado a lado.",
@@ -875,7 +885,6 @@ export const NAV_CATALOG = [
     icon: "ChartBar",
     group: "analise",
     section: "Os números do período",
-    sidebar: true,
   },
   {
     // ── A porta do ALVO (#3025, fatia 1) ────────────────────────────────────
@@ -917,7 +926,6 @@ export const NAV_CATALOG = [
     // pessoa — orçamento e criativo são da empresa inteira. Mesmo grau dos
     // outros dois vizinhos do grupo.
     minRole: "manager",
-    sidebar: true,
   },
   {
     // Irmã de "Desempenho", não a mesma coisa: lá é DESFECHO (funil agora,
@@ -932,7 +940,6 @@ export const NAV_CATALOG = [
     icon: "ClockCounterClockwise",
     group: "analise",
     section: "Os números do período",
-    sidebar: true,
   },
   {
     // Em Análise, e não em Atendimento: porta de módulo mora em grupo com hub

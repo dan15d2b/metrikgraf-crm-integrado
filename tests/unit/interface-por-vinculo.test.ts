@@ -89,4 +89,10 @@ describe("interface por vínculo é apresentação", () => {
       lerInterface(verifyInviteToken(signInviteToken(payload))?.interface_settings).settings,
     ).toEqual(complete);
   });
+  it("home padrão abre Dashboard para gestão e Inbox para atendimento", () => {
+    expect(homeDaInterface(null, false, "admin")).toBe("/app/dashboard");
+    expect(homeDaInterface(null, false, "manager")).toBe("/app/dashboard");
+    expect(homeDaInterface(null, false, "agent")).toBe("/app/inbox");
+    expect(homeDaInterface(simplified, false, "admin")).toBe("/app/inbox");
+  });
 });

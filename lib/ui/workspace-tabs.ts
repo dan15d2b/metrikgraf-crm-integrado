@@ -8,6 +8,7 @@
  */
 
 export type WorkspaceTabKind =
+  | "dashboard"
   | "inbox"
   | "orcamentos"
   | "producao"
@@ -137,6 +138,9 @@ export function inferTabMeta(rawHref: string): {
   const clean = stripTabFrameParams(rawHref);
   const pathname = clean.split("?")[0] || "/app";
 
+  if (pathname === "/app/dashboard" || pathname.startsWith("/app/dashboard/")) {
+    return { kind: "dashboard", key: "dashboard", title: "Dashboard", pathname };
+  }
   if (pathname === "/app/inbox" || pathname.startsWith("/app/inbox/")) {
     return { kind: "inbox", key: "inbox", title: "Inbox", pathname };
   }

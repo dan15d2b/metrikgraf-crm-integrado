@@ -96,9 +96,9 @@ export function SidebarContent({
     activeOrg?.modulos_ligados ?? [],
     activeOrg?.capacidades_ligadas ?? [],
   );
-  // Configurações sai da área que rola e vai para o rodapé fixo: medido em
-  // 1280x768, ele caía fora da dobra mesmo em telas de 1080px.
-  const grupos = todos.filter((g) => g.group.id !== GRUPO_NO_RODAPE);
+  // Configurações sai da área que rola e vai para o rodapé fixo; Análise foi
+  // unificada dentro da Dashboard (1º item no topo da barra lateral).
+  const grupos = todos.filter((g) => g.group.id !== GRUPO_NO_RODAPE && g.group.id !== "analise");
   const grupoDoRodape = todos.find((g) => g.group.id === GRUPO_NO_RODAPE);
   const rodape = grupoDoRodape?.group.hub;
   /**

@@ -245,7 +245,8 @@ export function WorkspaceTabsProvider({
           currentTabs.find((t) => matchesSectionRoot(t))
         : currentTabs.find((t) => t.key === key) ??
           (!req.allowMultiple &&
-          (kind === "inbox" ||
+          (kind === "dashboard" ||
+            kind === "inbox" ||
             kind === "producao" ||
             kind === "financeiro" ||
             kind === "gmail" ||

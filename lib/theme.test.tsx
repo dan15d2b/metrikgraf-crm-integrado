@@ -153,4 +153,22 @@ describe("o tema não diverge entre o SSR e a primeira renderização do cliente
     });
     expect(container.innerHTML).toContain("Tema: dark");
   });
+
+  it("sincroniza troca de tema vinda de outra aba/iframe via evento storage", () => {
+    window.localStorage.setItem(CHAVE, "light");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    act(() => {
+      createRoot(container).render(ARVORE);
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    act(() => {
+      window.localStorage.setItem(CHAVE, "dark");
+      window.dispatchEvent(new StorageEvent("storage", { key: CHAVE, newValue: "dark" }));
+    });
+
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(container.innerHTML).toContain("Tema: dark");
+  });
 });

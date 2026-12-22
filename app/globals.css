@@ -871,6 +871,11 @@
   [data-theme="dark"] {
     color-scheme: dark;
   }
+  [data-theme="dark"] select option,
+  [data-theme="dark"] select optgroup {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+  }
   /* Par do espelho de tokens acima: sem isto, uma subárvore clara dentro de uma
      página escura recebe os tokens claros mas mantém o `color-scheme: dark` do
      `<html>` — e o navegador continua pintando scrollbar, `<input>` e menu
