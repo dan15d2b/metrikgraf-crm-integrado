@@ -37,8 +37,8 @@ interface RoteiroSpec {
 const PASSO_X = 280;
 
 const REGRAS_OPERACIONAIS_BASE =
-  "Responda de forma natural, amigável e direta, dizendo apenas que anotou tudo certinho e já vai preparar o orçamento. " +
-  "REGRAS OBRIGATÓRIAS: nunca diga que é inteligência artificial ou robô, nunca diga que vai encaminhar ou passar para a equipe, " +
+  "Responda de forma natural, amigável e direta, dizendo apenas que já vai preparar o orçamento. " +
+  "REGRAS OBRIGATÓRIAS: não use expressões como 'anotado' ou 'anotei tudo', nunca diga que é inteligência artificial ou robô, nunca diga que vai encaminhar ou passar para a equipe, " +
   "nunca informe preço ou estimativa de valor, nunca prometa prazo de produção ou data de retirada e nunca combine pagamento na retirada.";
 
 function promptDeConclusaoComEtapa(
@@ -312,8 +312,8 @@ function grafoTriagemFachadasAcm(entrada: EntradaDoModelo = {}): FlowGraph {
 
 function grafoConferenciaArte(entrada: EntradaDoModelo = {}): FlowGraph {
   const complementoArte =
-    "Responda de forma natural, amigável e direta confirmando apenas que anotou todos os detalhes e já vai conferir o arquivo/material. " +
-    "REGRAS OBRIGATÓRIAS: nunca diga que é inteligência artificial ou robô, nunca diga que vai encaminhar ou passar para a equipe, " +
+    "Responda de forma natural, amigável e direta dizendo apenas que já vai conferir o arquivo e dar andamento. " +
+    "REGRAS OBRIGATÓRIAS: não use expressões como 'anotado' ou 'anotei tudo', nunca diga que é inteligência artificial ou robô, nunca diga que vai encaminhar ou passar para a equipe, " +
     "nunca informe preço, nunca prometa prazo de envio de prova ou data de produção/retirada e nunca combine pagamento na retirada.";
 
   return montarRoteiroAtendimento({

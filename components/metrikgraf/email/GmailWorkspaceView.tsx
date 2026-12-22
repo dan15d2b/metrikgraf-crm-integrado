@@ -33,6 +33,7 @@ import { apiClient } from "@/lib/api/client";
 import {
   focusOrOpenInboxConversation,
   openWorkspaceTab,
+  subscribeWorkspaceTabCommands,
   updateCurrentWorkspaceTabMeta,
 } from "@/lib/ui/workspace-tabs";
 import { cn } from "@/lib/utils";
@@ -284,6 +285,17 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
     }, 120_000);
     return () => window.clearInterval(interval);
   }, [connected, fetchMessages]);
+
+  useEffect(() => {
+    return subscribeWorkspaceTabCommands((cmd) => {
+      if (cmd.type === "navigate-root") {
+        setSelectedUid(null);
+        setDetail(null);
+        setReplyOpen(false);
+        setComposeOpen(false);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (!connected) return;
@@ -627,7 +639,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
       <div className="mx-auto max-w-2xl py-6">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-error-fg dark:text-red-400">
               <Mail className="h-6 w-6" />
             </div>
             <div>
@@ -770,7 +782,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
               </div>
             </form>
           ) : (
-            <p className="mt-4 text-sm text-amber-600">
+            <p className="mt-4 text-sm text-warning-fg">
               Peça a um administrador ou gerente da empresa para conectar a conta Gmail.
             </p>
           )}
@@ -1187,7 +1199,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-muted"
                     title="Abrir conversa deste cliente no WhatsApp/Inbox"
                   >
-                    <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+                    <MessageSquare className="h-3.5 w-3.5 text-success-fg" />
                     Conversa
                   </button>
                   <button
@@ -1285,7 +1297,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
                   title="Conteúdo do e-mail"
                   sandbox="allow-popups allow-popups-to-escape-sandbox"
                   srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#111827;margin:0;padding:12px;word-break:break-word;}img{max-width:100%;height:auto;}a{color:#2563eb;}</style></head><body>${detail.htmlBodySanitized}</body></html>`}
-                  className="h-full min-h-[340px] w-full rounded-lg border border-border bg-white"
+                  className="h-full min-h-[340px] w-full rounded-lg border border-border bg-surface"
                 />
               ) : (
                 <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground">
@@ -1296,7 +1308,7 @@ export function GmailWorkspaceView({ canManageConfig }: { canManageConfig: boole
               {/* Nota interna do CRM */}
               <div className="mt-4 rounded-xl border border-amber-300/60 bg-amber-50/50 p-3 dark:border-amber-700/40 dark:bg-amber-950/20">
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-300">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-warning-fg dark:text-amber-300">
                     <StickyNote className="h-3.5 w-3.5" />
                     Nota interna da equipe (só aparece no CRM)
                   </span>

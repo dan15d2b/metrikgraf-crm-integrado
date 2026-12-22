@@ -146,22 +146,22 @@ export function NovoClienteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-[1px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-2.5 text-white">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-4 py-2.5 text-foreground">
           <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-sky-400" />
+            <Building2 className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-bold">Cadastrar Cliente</h2>
           </div>
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-1 text-muted-foreground hover:bg-surface hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
@@ -170,7 +170,7 @@ export function NovoClienteModal({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1.3fr_1fr]">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label className="text-[11px] font-semibold text-foreground">
                 CPF ou CNPJ (digite o CNPJ e clique em Consultar)
               </label>
               <div className="flex items-center gap-1.5">
@@ -179,7 +179,7 @@ export function NovoClienteModal({
                   value={cpfCnpj}
                   onChange={(e) => setCpfCnpj(e.target.value)}
                   placeholder="00.000.000/0001-00"
-                  className="h-8 flex-1 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                  className="h-8 flex-1 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
                 />
                 <button
                   type="button"
@@ -198,20 +198,20 @@ export function NovoClienteModal({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">Inscrição Estadual</label>
+              <label className="text-[11px] font-semibold text-foreground">Inscrição Estadual</label>
               <input
                 type="text"
                 value={inscricaoEstadual}
                 onChange={(e) => setInscricaoEstadual(e.target.value)}
                 placeholder="ISENTO ou número da IE"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label className="text-[11px] font-semibold text-foreground">
                 Nome / Razão Social *
               </label>
               <input
@@ -220,11 +220,11 @@ export function NovoClienteModal({
                 value={nomeRazao}
                 onChange={(e) => setNomeRazao(e.target.value)}
                 placeholder="Ex.: ContCorte Serviços Gráficos Ltda"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">
+              <label className="text-[11px] font-semibold text-foreground">
                 Nome Fantasia / Apelido
               </label>
               <input
@@ -232,121 +232,121 @@ export function NovoClienteModal({
                 value={nomeFantasia}
                 onChange={(e) => setNomeFantasia(e.target.value)}
                 placeholder="Como o cliente é conhecido"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">Contato / Solicitante</label>
+              <label className="text-[11px] font-semibold text-foreground">Contato / Solicitante</label>
               <input
                 type="text"
                 value={solicitanteNome}
                 onChange={(e) => setSolicitanteNome(e.target.value)}
                 placeholder="Nome de quem compra"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">Telefone / WhatsApp</label>
+              <label className="text-[11px] font-semibold text-foreground">Telefone / WhatsApp</label>
               <input
                 type="text"
                 value={telefone}
                 onChange={(e) => setTelefone(e.target.value)}
                 placeholder="(61) 99999-9999"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-semibold text-slate-700">E-mail</label>
+              <label className="text-[11px] font-semibold text-foreground">E-mail</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contato@empresa.com.br"
-                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong px-2.5 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
           </div>
 
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-2.5">
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          <div className="rounded-md border border-border bg-surface-elevated p-2.5">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
               Endereço (opcional)
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-6">
               <div className="flex flex-col gap-1 sm:col-span-2">
-                <label className="text-[10.5px] font-medium text-slate-600">CEP</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">CEP</label>
                 <input
                   type="text"
                   value={cep}
                   onChange={(e) => setCep(e.target.value)}
                   placeholder="70000-000"
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-3">
-                <label className="text-[10.5px] font-medium text-slate-600">Logradouro</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">Logradouro</label>
                 <input
                   type="text"
                   value={logradouro}
                   onChange={(e) => setLogradouro(e.target.value)}
                   placeholder="Rua, Avenida, Quadra..."
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
-                <label className="text-[10.5px] font-medium text-slate-600">Nº</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">Nº</label>
                 <input
                   type="text"
                   value={numero}
                   onChange={(e) => setNumero(e.target.value)}
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-2">
-                <label className="text-[10.5px] font-medium text-slate-600">Complemento</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">Complemento</label>
                 <input
                   type="text"
                   value={complemento}
                   onChange={(e) => setComplemento(e.target.value)}
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-2">
-                <label className="text-[10.5px] font-medium text-slate-600">Bairro</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">Bairro</label>
                 <input
                   type="text"
                   value={bairro}
                   onChange={(e) => setBairro(e.target.value)}
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
-                <label className="text-[10.5px] font-medium text-slate-600">Cidade</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">Cidade</label>
                 <input
                   type="text"
                   value={cidade}
                   onChange={(e) => setCidade(e.target.value)}
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="flex flex-col gap-1 sm:col-span-1">
-                <label className="text-[10.5px] font-medium text-slate-600">UF</label>
+                <label className="text-[10.5px] font-medium text-muted-foreground">UF</label>
                 <input
                   type="text"
                   maxLength={2}
                   value={uf}
                   onChange={(e) => setUf(e.target.value.toUpperCase())}
                   placeholder="DF"
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs uppercase outline-hidden focus:border-sky-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-xs uppercase outline-hidden focus:border-primary"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-            <span className="text-[11px] text-slate-500">
+          <div className="flex items-center justify-between border-t border-border pt-3">
+            <span className="text-[11px] text-muted-foreground">
               Salvo em <strong>CRM → Contatos</strong> e disponível imediatamente no orçamento.
             </span>
             <div className="flex items-center gap-2">
@@ -354,7 +354,7 @@ export function NovoClienteModal({
                 type="button"
                 disabled={saving}
                 onClick={onClose}
-                className="h-8 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="h-8 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-foreground hover:bg-surface-elevated"
               >
                 Cancelar
               </button>

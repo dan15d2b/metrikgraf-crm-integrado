@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   lerConfigSystemUpdate,
   lerVersaoLocal,
+  sanitizarConfigSystemUpdate,
   verificarAtualizacaoRemota,
 } from "@/lib/system/local-version";
 import { SystemUpdateClient } from "./_components/SystemUpdateClient";
@@ -37,6 +38,7 @@ export default async function AtualizacaoSistemaPage() {
     repoSlug: config.repo_slug,
     branch: config.branch,
     localFullSha: local.full_sha,
+    githubToken: config.github_token,
   });
 
   return (
@@ -61,7 +63,7 @@ export default async function AtualizacaoSistemaPage() {
           remote_checked: remote.checked,
           remote_error: remote.error ?? null,
           update_available: remote.update_available,
-          config,
+          config: sanitizarConfigSystemUpdate(config),
         }}
       />
     </div>

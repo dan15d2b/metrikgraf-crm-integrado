@@ -632,6 +632,8 @@ export function InboxLayout({
     return subscribeWorkspaceTabCommands((cmd) => {
       if (cmd.type === "select-conversation" && cmd.conversationId) {
         handleSelect(cmd.conversationId);
+      } else if (cmd.type === "navigate-root") {
+        handleSelect(null);
       }
     });
   }, [handleSelect]);

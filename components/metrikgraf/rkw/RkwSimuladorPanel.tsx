@@ -254,7 +254,7 @@ export function RkwSimuladorPanel({
               Despesa Mensal Total
             </div>
             <div className="mt-0.5 flex items-baseline justify-between font-mono">
-              <span className="text-slate-500">{formatBRL(sim.totalDespesasAtual)}</span>
+              <span className="text-muted-foreground">{formatBRL(sim.totalDespesasAtual)}</span>
               <span className="text-sm font-extrabold">{formatBRL(sim.totalDespesasSimulado)}</span>
             </div>
           </div>
@@ -266,7 +266,7 @@ export function RkwSimuladorPanel({
               Horas Produtivas / Mês
             </div>
             <div className="mt-0.5 flex items-baseline justify-between font-mono">
-              <span className="text-slate-500">{formatNumberBR(sim.totalHorasAtual, 0, 1)} h</span>
+              <span className="text-muted-foreground">{formatNumberBR(sim.totalHorasAtual, 0, 1)} h</span>
               <span className="text-sm font-extrabold">{formatNumberBR(sim.totalHorasSimulado, 0, 1)} h</span>
             </div>
           </div>
@@ -278,8 +278,8 @@ export function RkwSimuladorPanel({
               Custo-Hora Médio do Parque
             </div>
             <div className="mt-0.5 flex items-baseline justify-between font-mono">
-              <span className="text-slate-500">{formatBRL(sim.custoMedioAtual)}/h</span>
-              <span className="text-sm font-extrabold text-sky-700">{formatBRL(sim.custoMedioSimulado)}/h</span>
+              <span className="text-muted-foreground">{formatBRL(sim.custoMedioAtual)}/h</span>
+              <span className="text-sm font-extrabold text-info-fg">{formatBRL(sim.custoMedioSimulado)}/h</span>
             </div>
           </div>
         </div>
@@ -365,7 +365,7 @@ export function RkwSimuladorPanel({
                         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                       />
                     </td>
-                    <td className="px-2 py-2 text-right font-mono text-slate-500">
+                    <td className="px-2 py-2 text-right font-mono text-muted-foreground">
                       {formatBRL(row.custoHoraAtual)}
                     </td>
                     <td className="px-2 py-2 text-right font-mono font-extrabold">
@@ -373,7 +373,7 @@ export function RkwSimuladorPanel({
                     </td>
                     <td
                       className={`py-2 pl-2 text-right font-mono font-bold ${
-                        isCheaper ? "text-emerald-700" : isExpensive ? "text-rose-600" : "text-slate-400"
+                        isCheaper ? "text-success-fg" : isExpensive ? "text-error-fg" : "text-text-subtle"
                       }`}
                     >
                       {row.diferencaReais >= 0 ? "+" : ""}
@@ -432,20 +432,20 @@ export function RkwSimuladorPanel({
                     <span className="font-mono">{p.codigo}</span> • {p.nome}
                   </td>
                   <td className="px-2 py-2 text-right font-mono">
-                    {formatNumberBR(p.areaM2, 0, 1)} <span className="text-slate-400">({p.areaPct}%)</span>
+                    {formatNumberBR(p.areaM2, 0, 1)} <span className="text-text-subtle">({p.areaPct}%)</span>
                   </td>
                   <td className="px-2 py-2 text-right font-mono">
-                    {formatNumberBR(p.kwh, 0, 1)} <span className="text-slate-400">({p.kwhPct}%)</span>
+                    {formatNumberBR(p.kwh, 0, 1)} <span className="text-text-subtle">({p.kwhPct}%)</span>
                   </td>
                   <td className="px-2 py-2 text-right font-mono">
-                    {p.funcionarios} <span className="text-slate-400">({p.funcionariosPct}%)</span>
+                    {p.funcionarios} <span className="text-text-subtle">({p.funcionariosPct}%)</span>
                   </td>
                   <td className="px-2 py-2 text-right font-mono">
                     {formatNumberBR(p.horasProdutivas, 0, 1)}h{" "}
-                    <span className="text-slate-400">({p.horasPct}%)</span>
+                    <span className="text-text-subtle">({p.horasPct}%)</span>
                   </td>
                   <td className="px-2 py-2 text-right font-mono">
-                    {formatNumberBR(p.pesoIndireto, 0, 1)} <span className="text-slate-400">({p.pesoPct}%)</span>
+                    {formatNumberBR(p.pesoIndireto, 0, 1)} <span className="text-text-subtle">({p.pesoPct}%)</span>
                   </td>
                   <td className="px-2 py-2 text-right font-mono">{formatBRL(p.custoDiretoMensal)}</td>
                   <td className="px-2 py-2 text-right font-mono">{formatBRL(p.custoIndiretoRateado)}</td>

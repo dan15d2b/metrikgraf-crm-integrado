@@ -215,7 +215,7 @@ export function SearchableSelect({
       ref={menuRef}
       className={
         portal
-          ? "crm-popover-panel fixed z-[90] overflow-hidden rounded-xl border border-slate-300 bg-white text-slate-900 shadow-2xl"
+          ? "crm-popover-panel fixed z-[90] overflow-hidden rounded-xl border border-border-strong bg-surface text-foreground shadow-2xl"
           : "crm-popover-panel absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border shadow-xl"
       }
       style={
@@ -283,7 +283,7 @@ export function SearchableSelect({
           <button
             type="button"
             onClick={() => handleSelect("")}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-surface-elevated"
             style={{
               backgroundColor: !value ? "var(--crm-accent-soft, #e0f2fe)" : "transparent",
               color: !value ? "var(--crm-accent, #0369a1)" : "var(--crm-text-muted, #475569)",
@@ -323,7 +323,7 @@ export function SearchableSelect({
                       key={opt.value}
                       type="button"
                       onClick={() => handleSelect(opt.value)}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-sky-50/70"
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:bg-info-bg"
                       style={{
                         backgroundColor: isSelected
                           ? "var(--crm-accent-soft, #e0f2fe)"
@@ -451,7 +451,7 @@ export function SearchableSelect({
               if (!open) setOpen(true);
             }}
             onKeyDown={handleInputKeyDown}
-            className="min-w-0 flex-1 bg-transparent font-medium text-inherit outline-hidden placeholder:text-slate-400"
+            className="min-w-0 flex-1 bg-transparent font-medium text-inherit outline-hidden placeholder:text-text-subtle"
           />
           <ChevronDown
             onClick={() => {

@@ -121,15 +121,15 @@ export function CalculadoraCustoMaquina({
     window.setTimeout(() => setAppliedFlash(false), 2200);
   };
 
-  const labelCls = "mb-1 block text-xs font-semibold text-slate-700";
+  const labelCls = "mb-1 block text-xs font-semibold text-foreground";
   const inputCls =
-    "h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-600 focus:ring-1 focus:ring-sky-500";
-  const cardCls = "rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3";
+    "h-9 w-full rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary focus:ring-1 focus:ring-sky-500";
+  const cardCls = "rounded-xl border border-border bg-surface p-4 shadow-2xs space-y-3";
 
   return (
-    <div className="space-y-4 text-slate-900">
+    <div className="space-y-4 text-foreground">
       {/* CABEÇALHO E SELEÇÃO DE MODO / MÁQUINA */}
-      <div className="rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-sky-50/60 p-4">
+      <div className="rounded-xl border border-border bg-gradient-to-r from-slate-50 to-sky-50/60 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -137,24 +137,24 @@ export function CalculadoraCustoMaquina({
                 <Calculator className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-950">
+                <h2 className="text-sm font-bold text-foreground">
                   Calculadora Real de Custo Operacional (Clique / m²)
                 </h2>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-muted-foreground">
                   Soma tinta ou toner por cobertura real + peças de troca periódica + limpeza + energia para achar o custo verdadeiro da máquina.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white p-1">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface p-1">
             <button
               type="button"
               onClick={() => handleSwitchKind("plotter_grande_formato")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 input.kind === "plotter_grande_formato"
                   ? "bg-sky-700 text-white shadow-2xs"
-                  : "text-slate-600 hover:bg-slate-100"
+                  : "text-muted-foreground hover:bg-surface-elevated"
               }`}
             >
               <Droplets className="h-3.5 w-3.5" />
@@ -166,7 +166,7 @@ export function CalculadoraCustoMaquina({
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 input.kind === "laser_digital"
                   ? "bg-sky-700 text-white shadow-2xs"
-                  : "text-slate-600 hover:bg-slate-100"
+                  : "text-muted-foreground hover:bg-surface-elevated"
               }`}
             >
               <Printer className="h-3.5 w-3.5" />
@@ -176,7 +176,7 @@ export function CalculadoraCustoMaquina({
         </div>
 
         {/* Linha de Vínculo com Máquina + Benchmark de Mercado */}
-        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 md:grid-cols-2">
           {!boundMachine && (
             <div>
               <label className={labelCls}>Vincular a uma máquina cadastrada (opcional)</label>
@@ -194,7 +194,7 @@ export function CalculadoraCustoMaquina({
                   rightText: `${m.velocidade_nominal} ${m.unidade_velocidade}`,
                   searchText: `${m.nome} ${m.fabricante ?? ""} ${m.modelo ?? ""}`,
                 }))}
-                triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-hidden hover:border-sky-500"
+                triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border-strong bg-surface px-3 text-left text-xs font-semibold text-foreground outline-hidden hover:border-sky-500"
                 triggerStyle={{}}
               />
             </div>
@@ -217,7 +217,7 @@ export function CalculadoraCustoMaquina({
                     subtitle: p.subtitulo,
                     searchText: `${p.nome} ${p.subtitulo}`,
                   }))}
-                  triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-left text-xs font-semibold text-slate-900 outline-hidden hover:border-sky-500"
+                  triggerClassName="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border-strong bg-surface px-3 text-left text-xs font-semibold text-foreground outline-hidden hover:border-sky-500"
                   triggerStyle={{}}
                 />
               </div>
@@ -231,7 +231,7 @@ export function CalculadoraCustoMaquina({
                   )
                 }
                 title="Restaurar referência inicial"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground hover:bg-surface-elevated"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Resetar
@@ -268,47 +268,47 @@ export function CalculadoraCustoMaquina({
         <div className="space-y-4">
           <div className="sticky top-4 space-y-4">
             {laserResult && input.kind === "laser_digital" && (
-              <div className="rounded-xl border border-sky-200 bg-white p-4 shadow-sm space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="rounded-xl border border-info/30 bg-surface p-4 shadow-sm space-y-3">
+                <div className="flex items-center justify-between border-b border-border pb-2.5">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-950">Custo Real por Clique</h3>
-                    <p className="text-xs text-slate-500">
+                    <h3 className="text-sm font-bold text-foreground">Custo Real por Clique</h3>
+                    <p className="text-xs text-muted-foreground">
                       Toner ({input.perdaSetupCalibracaoPct}% setup) + Peças (
                       {formatBRL(laserResult.pecasCorPorA4Brl).replace("R$", "R$ ")} / A4) + Energia
                     </p>
                   </div>
-                  <span className="rounded-full bg-sky-100 px-2.5 py-1 font-mono text-xs font-bold text-sky-900">
+                  <span className="rounded-full bg-info-bg px-2.5 py-1 font-mono text-xs font-bold text-info-fg">
                     Deprec: {formatBRL(laserResult.depreciacaoHoraBrl)}/h
                   </span>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-100 text-[11px] font-bold text-slate-700">
+                      <tr className="border-b border-border bg-surface-elevated text-[11px] font-bold text-foreground">
                         <th className="px-2.5 py-2 text-left">Cobertura / Modo</th>
                         <th className="px-2 py-2 text-right">Toner</th>
                         <th className="px-2 py-2 text-right">Peças+En.</th>
-                        <th className="px-2.5 py-2 text-right text-sky-900">Real A4</th>
-                        <th className="px-2.5 py-2 text-right text-emerald-800">Real SRA3/A3</th>
+                        <th className="px-2.5 py-2 text-right text-info-fg">Real A4</th>
+                        <th className="px-2.5 py-2 text-right text-success-fg">Real SRA3/A3</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 font-mono">
+                    <tbody className="divide-y divide-border font-mono">
                       {laserResult.faixas.map((f) => (
-                        <tr key={f.id} className={f.id === "cor_media" ? "bg-sky-50/70 font-semibold" : ""}>
-                          <td className="px-2.5 py-2 font-sans text-xs text-slate-800">
-                            {f.label} <span className="text-slate-400">({f.coberturaPct}%)</span>
+                        <tr key={f.id} className={f.id === "cor_media" ? "bg-info-bg font-semibold" : ""}>
+                          <td className="px-2.5 py-2 font-sans text-xs text-foreground">
+                            {f.label} <span className="text-text-subtle">({f.coberturaPct}%)</span>
                           </td>
-                          <td className="px-2 py-2 text-right text-slate-700">
+                          <td className="px-2 py-2 text-right text-foreground">
                             {formatNumberBR(f.tonerA4Brl, 3)}
                           </td>
-                          <td className="px-2 py-2 text-right text-slate-700">
+                          <td className="px-2 py-2 text-right text-foreground">
                             {formatNumberBR(f.pecasA4Brl + f.energiaA4Brl, 3)}
                           </td>
-                          <td className="px-2.5 py-2 text-right font-bold text-sky-900">
+                          <td className="px-2.5 py-2 text-right font-bold text-info-fg">
                             R$ {formatNumberBR(f.totalA4Brl, 2)}
                           </td>
-                          <td className="px-2.5 py-2 text-right font-bold text-emerald-800">
+                          <td className="px-2.5 py-2 text-right font-bold text-success-fg">
                             R$ {formatNumberBR(f.totalA3Brl, 2)}
                           </td>
                         </tr>
@@ -317,7 +317,7 @@ export function CalculadoraCustoMaquina({
                   </table>
                 </div>
 
-                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-surface-elevated p-2.5 text-xs text-foreground">
                   <input
                     type="checkbox"
                     checked={input.incluirDepreciacaoNoClique}
@@ -328,7 +328,7 @@ export function CalculadoraCustoMaquina({
                   />
                   <span>
                     <strong>Incluir depreciação no valor do clique</strong>{" "}
-                    <span className="text-slate-500">
+                    <span className="text-muted-foreground">
                       (+R$ {formatNumberBR(laserResult.depreciacaoPorA4Brl, 3)}/A4). Deixe desmarcado se você já soma depreciação no Custo-Hora RKW.
                     </span>
                   </span>
@@ -337,15 +337,15 @@ export function CalculadoraCustoMaquina({
             )}
 
             {plotterResult && input.kind === "plotter_grande_formato" && (
-              <div className="rounded-xl border border-sky-200 bg-white p-4 shadow-sm space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="rounded-xl border border-info/30 bg-surface p-4 shadow-sm space-y-3">
+                <div className="flex items-center justify-between border-b border-border pb-2.5">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-950">Custo Real por m² ({input.tecnologiaTinta})</h3>
-                    <p className="text-xs text-slate-500">
+                    <h3 className="text-sm font-bold text-foreground">Custo Real por m² ({input.tecnologiaTinta})</h3>
+                    <p className="text-xs text-muted-foreground">
                       Cabeça + Peças: <strong>R$ {formatNumberBR(plotterResult.cabecasEPecasM2Brl, 2)}/m²</strong> · Limpeza: R$ {formatNumberBR(plotterResult.limpezaM2Brl, 2)}/m²
                     </p>
                   </div>
-                  <span className="rounded-full bg-sky-100 px-2.5 py-1 font-mono text-xs font-bold text-sky-900">
+                  <span className="rounded-full bg-info-bg px-2.5 py-1 font-mono text-xs font-bold text-info-fg">
                     Deprec: {formatBRL(plotterResult.depreciacaoHoraBrl)}/h
                   </span>
                 </div>
@@ -357,16 +357,16 @@ export function CalculadoraCustoMaquina({
                       key={m.id}
                       className={`rounded-lg border p-3 ${
                         m.id === "6p"
-                          ? "border-sky-400 bg-sky-50/70 ring-1 ring-sky-200"
-                          : "border-slate-200 bg-slate-50/70"
+                          ? "border-sky-400 bg-info-bg ring-1 ring-sky-200"
+                          : "border-border bg-surface-elevated"
                       }`}
                     >
-                      <div className="text-[11px] font-bold uppercase text-slate-600">{m.label}</div>
-                      <div className="mt-1 font-mono text-xl font-extrabold text-slate-950">
+                      <div className="text-[11px] font-bold uppercase text-muted-foreground">{m.label}</div>
+                      <div className="mt-1 font-mono text-xl font-extrabold text-foreground">
                         R$ {formatNumberBR(m.totalM2Brl, 2)}
-                        <span className="text-xs font-normal text-slate-500">/m²</span>
+                        <span className="text-xs font-normal text-muted-foreground">/m²</span>
                       </div>
-                      <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-600">
+                      <div className="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground">
                         <div className="flex justify-between">
                           <span>Tinta ({formatNumberBR(m.mlPorM2ComPurga, 1)} ml):</span>
                           <span className="font-mono font-semibold">R$ {formatNumberBR(m.tintaM2Brl, 2)}</span>
@@ -381,7 +381,7 @@ export function CalculadoraCustoMaquina({
                             R$ {formatNumberBR(m.limpezaM2Brl + m.energiaM2Brl, 2)}
                           </span>
                         </div>
-                        <div className="flex justify-between border-t border-slate-200 pt-1 text-slate-500">
+                        <div className="flex justify-between border-t border-border pt-1 text-muted-foreground">
                           <span>Rend. real:</span>
                           <span className="font-mono">{formatNumberBR(m.rendimentoEfetivoM2PorLitro, 0)} m²/L</span>
                         </div>
@@ -391,7 +391,7 @@ export function CalculadoraCustoMaquina({
                 </div>
 
                 {input.usaTintaBranca && (
-                  <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <div className="flex items-center justify-between rounded-lg border border-warning/30 bg-warning-bg px-3 py-2 text-xs text-warning-fg">
                     <span>Adicional de Tinta Branca ({input.mlBrancoPorM2} ml/m² + purga):</span>
                     <span className="font-mono font-bold">
                       + R$ {formatNumberBR(plotterResult.adicionalBrancoM2Brl, 2)} / m²
@@ -400,17 +400,17 @@ export function CalculadoraCustoMaquina({
                 )}
 
                 {/* Detalhe por peça amortizada */}
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
-                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                <div className="rounded-lg border border-border bg-surface-elevated p-2.5">
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
                     Amortização das Peças Periódicas (base {formatNumberBR(input.metrosQuadradosMes, 0)} m²/mês)
                   </div>
                   <div className="space-y-1 text-xs">
                     {plotterResult.detalhePecas.map((d) => (
-                      <div key={d.id} className="flex items-center justify-between text-slate-700">
+                      <div key={d.id} className="flex items-center justify-between text-foreground">
                         <span className="truncate pr-2">{d.nome}</span>
                         <span className="shrink-0 font-mono text-[11.5px] font-semibold">
                           R$ {formatNumberBR(d.custoPorM2Brl, 2)}/m²{" "}
-                          <span className="font-normal text-slate-400">
+                          <span className="font-normal text-text-subtle">
                             ({formatBRL(d.custoTotalTrocaBrl)} / {formatNumberBR(d.vidaUtilM2Equivalente, 0)}m²)
                           </span>
                         </span>
@@ -419,7 +419,7 @@ export function CalculadoraCustoMaquina({
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-surface-elevated p-2.5 text-xs text-foreground">
                   <input
                     type="checkbox"
                     checked={input.incluirDepreciacaoNoM2}
@@ -430,7 +430,7 @@ export function CalculadoraCustoMaquina({
                   />
                   <span>
                     <strong>Incluir depreciação no R$/m²</strong>{" "}
-                    <span className="text-slate-500">
+                    <span className="text-muted-foreground">
                       (+R$ {formatNumberBR(plotterResult.depreciacaoM2Brl, 2)}/m²). Desmarcado por padrão para não duplicar com o Custo-Hora RKW.
                     </span>
                   </span>
@@ -439,9 +439,9 @@ export function CalculadoraCustoMaquina({
             )}
 
             {/* BOX DE APLICAÇÃO NA MÁQUINA */}
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2.5">
+            <div className="rounded-xl border border-success/30 bg-emerald-50/60 p-4 space-y-2.5">
               <div className="flex items-start gap-2 text-xs text-emerald-950">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-success-fg" />
                 <span>
                   Valores são estimativas operacionais. Ao aplicar, atualizamos os custos por clique/m², densidades e histórico desta máquina para usar nos orçamentos.
                 </span>
@@ -464,7 +464,7 @@ export function CalculadoraCustoMaquina({
                         : `Aplicar e Salvar em "${targetMachine.nome}"`}
                 </button>
               ) : (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                <div className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs font-medium text-warning-fg">
                   Selecione uma máquina cadastrada acima para gravar estes custos reais nela.
                 </div>
               )}
@@ -497,9 +497,9 @@ function LaserInputsSection({
   return (
     <>
       <div className={cardCls}>
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Printer className="h-4 w-4 text-sky-700" />
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+        <div className="flex items-center gap-2 border-b border-border pb-2">
+          <Printer className="h-4 w-4 text-info-fg" />
+          <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
             1. Toner & Rendimento por Cobertura Real
           </h3>
         </div>
@@ -566,7 +566,7 @@ function LaserInputsSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 border-t border-border pt-2 sm:grid-cols-5">
           <div>
             <label className={labelCls}>Cob. P&B (%)</label>
             <input
@@ -616,10 +616,10 @@ function LaserInputsSection({
       </div>
 
       <div className={cardCls}>
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div className="flex items-center justify-between border-b border-border pb-2">
           <div className="flex items-center gap-2">
-            <Wrench className="h-4 w-4 text-amber-700" />
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+            <Wrench className="h-4 w-4 text-warning-fg" />
+            <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
               2. Peças de Troca Periódica (Cilindros, Revelador, Fusor, Belt)
             </h3>
           </div>
@@ -641,7 +641,7 @@ function LaserInputsSection({
                 ],
               })
             }
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+            className="inline-flex items-center gap-1 rounded-lg border border-info/35 bg-info-bg px-2.5 py-1 text-xs font-semibold text-info-fg hover:bg-info-bg"
           >
             <Plus className="h-3.5 w-3.5" /> Adicionar Peça
           </button>
@@ -650,14 +650,14 @@ function LaserInputsSection({
           {input.pecas.map((p, idx) => (
             <div
               key={p.id}
-              className="grid grid-cols-12 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2"
+              className="grid grid-cols-12 items-center gap-2 rounded-lg border border-border bg-surface-elevated p-2"
             >
               <div className="col-span-12 sm:col-span-5">
                 <input
                   type="text"
                   value={p.nome}
                   onChange={(e) => updatePart(idx, { nome: e.target.value })}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-xs font-medium outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-5 sm:col-span-2">
@@ -667,7 +667,7 @@ function LaserInputsSection({
                   title="Custo da peça/kit (R$)"
                   value={p.custoBrl}
                   onChange={(e) => updatePart(idx, { custoBrl: numVal(e.target.value) })}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-right font-mono text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-5 sm:col-span-3">
@@ -679,11 +679,11 @@ function LaserInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { vidaUtilPaginasA4: Math.max(100, numVal(e.target.value)) })
                   }
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-right font-mono text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-2 flex items-center justify-end gap-1">
-                <label className="text-[10.5px] font-semibold text-slate-600" title="Entra no P&B?">
+                <label className="text-[10.5px] font-semibold text-muted-foreground" title="Entra no P&B?">
                   <input
                     type="checkbox"
                     checked={p.aplicaPb}
@@ -697,7 +697,7 @@ function LaserInputsSection({
                   onClick={() =>
                     onChange({ ...input, pecas: input.pecas.filter((_, i) => i !== idx) })
                   }
-                  className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-md p-1 text-text-subtle hover:bg-error-bg hover:text-error-fg"
                   title="Remover peça"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -709,9 +709,9 @@ function LaserInputsSection({
       </div>
 
       <div className={cardCls}>
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Zap className="h-4 w-4 text-emerald-700" />
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+        <div className="flex items-center gap-2 border-b border-border pb-2">
+          <Zap className="h-4 w-4 text-success-fg" />
+          <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
             3. Operação, Energia & Depreciação
           </h3>
         </div>
@@ -805,9 +805,9 @@ function PlotterInputsSection({
   return (
     <>
       <div className={cardCls}>
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Droplets className="h-4 w-4 text-sky-700" />
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+        <div className="flex items-center gap-2 border-b border-border pb-2">
+          <Droplets className="h-4 w-4 text-info-fg" />
+          <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
             1. Tinta, Consumo por Passada & Purga / Limpeza
           </h3>
         </div>
@@ -916,8 +916,8 @@ function PlotterInputsSection({
           </div>
         </div>
 
-        <div className="border-t border-slate-100 pt-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+        <div className="border-t border-border pt-2.5">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-foreground">
             <input
               type="checkbox"
               checked={input.usaTintaBranca}
@@ -956,10 +956,10 @@ function PlotterInputsSection({
       </div>
 
       <div className={cardCls}>
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div className="flex items-center justify-between border-b border-border pb-2">
           <div className="flex items-center gap-2">
-            <Wrench className="h-4 w-4 text-amber-700" />
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+            <Wrench className="h-4 w-4 text-warning-fg" />
+            <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
               2. Cabeça(s) de Impressão & Peças Periódicas (Damper, Cap, Wiper)
             </h3>
           </div>
@@ -981,7 +981,7 @@ function PlotterInputsSection({
                 ],
               })
             }
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+            className="inline-flex items-center gap-1 rounded-lg border border-info/35 bg-info-bg px-2.5 py-1 text-xs font-semibold text-info-fg hover:bg-info-bg"
           >
             <Plus className="h-3.5 w-3.5" /> Adicionar Peça
           </button>
@@ -991,14 +991,14 @@ function PlotterInputsSection({
           {input.pecas.map((p, idx) => (
             <div
               key={p.id}
-              className="grid grid-cols-12 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2"
+              className="grid grid-cols-12 items-center gap-2 rounded-lg border border-border bg-surface-elevated p-2"
             >
               <div className="col-span-12 sm:col-span-4">
                 <input
                   type="text"
                   value={p.nome}
                   onChange={(e) => updatePart(idx, { nome: e.target.value })}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-xs font-medium outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-3 sm:col-span-1">
@@ -1010,7 +1010,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { quantidade: Math.max(1, Math.round(numVal(e.target.value))) })
                   }
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-1 text-center font-mono text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-4 sm:col-span-2">
@@ -1020,7 +1020,7 @@ function PlotterInputsSection({
                   title="Valor unitário (R$)"
                   value={p.custoUnitarioBrl}
                   onChange={(e) => updatePart(idx, { custoUnitarioBrl: numVal(e.target.value) })}
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-right font-mono text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-3 sm:col-span-2">
@@ -1032,7 +1032,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { vidaUtilValor: Math.max(1, numVal(e.target.value)) })
                   }
-                  className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs outline-hidden focus:border-sky-600"
+                  className="h-8 w-full rounded-md border border-border-strong bg-surface px-2 text-right font-mono text-xs outline-hidden focus:border-primary"
                 />
               </div>
               <div className="col-span-2 flex items-center justify-end gap-1">
@@ -1041,7 +1041,7 @@ function PlotterInputsSection({
                   onChange={(e) =>
                     updatePart(idx, { modoVidaUtil: e.target.value as "m2" | "meses" })
                   }
-                  className="h-8 rounded-md border border-slate-300 bg-white px-1 text-[11px] font-semibold outline-hidden"
+                  className="h-8 rounded-md border border-border-strong bg-surface px-1 text-[11px] font-semibold outline-hidden"
                 >
                   <option value="m2">m²</option>
                   <option value="meses">meses</option>
@@ -1051,7 +1051,7 @@ function PlotterInputsSection({
                   onClick={() =>
                     onChange({ ...input, pecas: input.pecas.filter((_, i) => i !== idx) })
                   }
-                  className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-md p-1 text-text-subtle hover:bg-error-bg hover:text-error-fg"
                   title="Remover peça"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -1063,9 +1063,9 @@ function PlotterInputsSection({
       </div>
 
       <div className={cardCls}>
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-          <Zap className="h-4 w-4 text-emerald-700" />
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+        <div className="flex items-center gap-2 border-b border-border pb-2">
+          <Zap className="h-4 w-4 text-success-fg" />
+          <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
             3. Volume Mensal, Energia & Depreciação
           </h3>
         </div>

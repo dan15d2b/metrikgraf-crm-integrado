@@ -1576,11 +1576,11 @@ export function OrcamentoEditorView({
 
       <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2.5 p-3">
         {/* CABEÇALHO DE DADOS DO CLIENTE */}
-        <section className="rounded-lg border border-slate-300 bg-white p-3 shadow-2xs">
+        <section className="rounded-lg border border-border-strong bg-surface p-3 shadow-2xs">
           {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
             <div className="relative flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-foreground">
                 Cliente {draft.cliente.cpfCnpj ? `(${draft.cliente.cpfCnpj})` : ""}
               </label>
               <div className="flex items-center gap-1">
@@ -1597,14 +1597,14 @@ export function OrcamentoEditorView({
                     setClientDropdownOpen(true);
                   }}
                   placeholder="Nome, Razão Social ou CNPJ..."
-                  className="h-8 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-semibold text-slate-900 outline-hidden focus:border-slate-600"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-2 text-[13.5px] font-semibold text-foreground outline-hidden focus:border-primary"
                 />
                 <button
                   type="button"
                   disabled={lookingUpCnpj}
                   onClick={handleLookupCnpj}
                   title="Buscar dados por CNPJ"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                 >
                   <Search className="h-3.5 w-3.5" />
                 </button>
@@ -1619,23 +1619,23 @@ export function OrcamentoEditorView({
                     }
                   }}
                   title="Cadastrar novo cliente"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
                 </button>
               </div>
               {clientDropdownOpen && (
                 <div
-                  className="crm-popover-panel absolute left-0 top-full z-40 mt-0.5 flex max-h-64 w-full flex-col overflow-hidden rounded-md border border-slate-300 bg-white shadow-lg"
+                  className="crm-popover-panel absolute left-0 top-full z-40 mt-0.5 flex max-h-64 w-full flex-col overflow-hidden rounded-md border border-border-strong bg-surface shadow-lg"
                   style={{ "--popover-origin": "top left" } as React.CSSProperties}
                 >
-                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-2 py-1 text-[10px] text-slate-500">
+                  <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-2 py-1 text-[10px] text-muted-foreground">
                     <span>
                       {filteredClientes.length > 0
                         ? `Mostrando ${filteredClientes.length} de ${clientes.length} clientes`
                         : "Nenhum cliente encontrado"}
                     </span>
-                    <span className="text-slate-400">Digite nome, CNPJ ou fone</span>
+                    <span className="text-text-subtle">Digite nome, CNPJ ou fone</span>
                   </div>
                   <div className="max-h-48 overflow-y-auto">
                     {filteredClientes.map((cli) => (
@@ -1651,12 +1651,12 @@ export function OrcamentoEditorView({
                           });
                           setClientDropdownOpen(false);
                         }}
-                        className="flex w-full flex-col border-b border-slate-100 px-2 py-1.5 text-left hover:bg-sky-50"
+                        className="flex w-full flex-col border-b border-border px-2 py-1.5 text-left hover:bg-info-bg"
                       >
-                        <span className="truncate text-[11px] font-semibold text-slate-900">
+                        <span className="truncate text-[11px] font-semibold text-foreground">
                           {cli.nome_razao}
                         </span>
-                        <span className="truncate text-[10px] text-slate-500">
+                        <span className="truncate text-[10px] text-muted-foreground">
                           {[
                             cli.nome_fantasia && cli.nome_fantasia !== cli.nome_razao
                               ? cli.nome_fantasia
@@ -1678,7 +1678,7 @@ export function OrcamentoEditorView({
                         setClientDropdownOpen(false);
                         onOpenNewClientModal();
                       }}
-                      className="flex w-full items-center justify-center gap-1.5 border-t border-slate-200 bg-emerald-50/70 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                      className="flex w-full items-center justify-center gap-1.5 border-t border-border bg-success-bg px-2 py-1.5 text-[11px] font-semibold text-success-fg hover:bg-success-bg"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       Cadastrar novo cliente
@@ -1689,7 +1689,7 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Contato</label>
+              <label className="text-xs font-semibold text-foreground">Contato</label>
               <input
                 type="text"
                 value={draft.cliente.solicitanteNome ?? ""}
@@ -1699,12 +1699,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, solicitanteNome: e.target.value },
                   })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13.5px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Fone</label>
+              <label className="text-xs font-semibold text-foreground">Fone</label>
               <input
                 type="text"
                 value={draft.cliente.telefoneEmpresa ?? ""}
@@ -1714,12 +1714,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, telefoneEmpresa: e.target.value },
                   })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 font-mono text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Celular/Whats</label>
+              <label className="text-xs font-semibold text-foreground">Celular/Whats</label>
               <input
                 type="text"
                 value={draft.cliente.telefoneSolicitante ?? ""}
@@ -1729,12 +1729,12 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, telefoneSolicitante: e.target.value },
                   })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 font-mono text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">e-Mail</label>
+              <label className="text-xs font-semibold text-foreground">e-Mail</label>
               <input
                 type="email"
                 value={draft.cliente.email ?? ""}
@@ -1744,7 +1744,7 @@ export function OrcamentoEditorView({
                     cliente: { ...draft.cliente, email: e.target.value },
                   })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13.5px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13.5px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
           </div>
@@ -1752,30 +1752,30 @@ export function OrcamentoEditorView({
             {/* Linha 2: Vendedor | Agência | Dt.resposta | Validade | Empresa | Orçamento para | Inclusão | Últ.movimento */}
           <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-[1.4fr_1.1fr_1fr_92px_130px_135px_135px_135px]">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Vendedor</label>
+              <label className="text-xs font-semibold text-foreground">Vendedor</label>
               <input
                 type="text"
                 value={draft.vendedorNome ?? ""}
                 onChange={(e) => onChangeDraft({ ...draft, vendedorNome: e.target.value })}
                 placeholder="Sem vendedor (0% com.)"
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Agência</label>
+              <label className="text-xs font-semibold text-foreground">Agência</label>
               <input
                 type="text"
                 value={draft.agenciaNome ?? ""}
                 onChange={(e) =>
                   onChangeDraft({ ...draft, agenciaNome: e.target.value || null })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Dt. resposta</label>
+              <label className="text-xs font-semibold text-foreground">Dt. resposta</label>
               <input
                 type="text"
                 value={draft.dataRespostaPrevista ?? ""}
@@ -1783,13 +1783,13 @@ export function OrcamentoEditorView({
                   onChangeDraft({ ...draft, dataRespostaPrevista: e.target.value || null })
                 }
                 placeholder="DD/MM/AAAA"
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 font-mono text-[13px] text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 font-mono text-[13px] text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Validade</label>
-              <div className="flex h-8 items-center rounded-md border border-slate-300 bg-white px-2">
+              <label className="text-xs font-semibold text-foreground">Validade</label>
+              <div className="flex h-8 items-center rounded-md border border-border-strong bg-surface px-2">
                 <SafeTextInput
                   value={String(draft.validadeDias ?? 30)}
                   align="right"
@@ -1801,14 +1801,14 @@ export function OrcamentoEditorView({
                     }
                   }}
                 />
-                <span className="ml-1 text-xs font-medium text-slate-600">dias</span>
+                <span className="ml-1 text-xs font-medium text-muted-foreground">dias</span>
               </div>
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Empresa</label>
+              <label className="text-xs font-semibold text-foreground">Empresa</label>
               <div
-                className="flex h-8 items-center truncate rounded-md border border-slate-200 bg-slate-100 px-2 text-[13px] font-medium text-slate-700"
+                className="flex h-8 items-center truncate rounded-md border border-border bg-surface-elevated px-2 text-[13px] font-medium text-foreground"
                 title={empresaLabel}
               >
                 0 {empresaLabel}
@@ -1816,7 +1816,7 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Orçamento para</label>
+              <label className="text-xs font-semibold text-foreground">Orçamento para</label>
               <select
                 value={draft.orcamentoPara ?? "Cliente"}
                 onChange={(e) =>
@@ -1825,7 +1825,7 @@ export function OrcamentoEditorView({
                     orcamentoPara: e.target.value as "Cliente" | "Agencia" | "Revenda",
                   })
                 }
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
               >
                 <option value="Cliente">C Cliente</option>
                 <option value="Agencia">A Agência</option>
@@ -1834,15 +1834,15 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Inclusão</label>
-              <div className="flex h-8 items-center rounded-md border border-slate-200 bg-slate-100 px-2 font-mono text-[12.5px] font-medium text-slate-700">
+              <label className="text-xs font-semibold text-foreground">Inclusão</label>
+              <div className="flex h-8 items-center rounded-md border border-border bg-surface-elevated px-2 font-mono text-[12.5px] font-medium text-foreground">
                 {formatDateBrShort(draft.criadoEm)}
               </div>
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Últ. movimento</label>
-              <div className="flex h-8 items-center rounded-md border border-slate-200 bg-slate-100 px-2 font-mono text-[12.5px] font-medium text-slate-700">
+              <label className="text-xs font-semibold text-foreground">Últ. movimento</label>
+              <div className="flex h-8 items-center rounded-md border border-border bg-surface-elevated px-2 font-mono text-[12.5px] font-medium text-foreground">
                 {formatDateBrShort(draft.atualizadoEm)}
               </div>
             </div>
@@ -1850,8 +1850,8 @@ export function OrcamentoEditorView({
         </section>
 
         {/* ABAS DE ITENS (01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
-        <section className="rounded-md border border-slate-300 bg-[#f4f7fb] p-1.5 shadow-2xs">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-300 pb-1">
+        <section className="rounded-md border border-border-strong bg-surface-elevated p-1.5 shadow-2xs">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-border-strong pb-1">
             <div className="flex flex-wrap items-center gap-1">
               {draft.itens.map((it, idx) => {
                 const itCalc = calc.itens[idx];
@@ -1862,8 +1862,8 @@ export function OrcamentoEditorView({
                     key={it.id}
                     className={`flex items-center gap-1.5 rounded-t border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       idx === safeItemIdx
-                        ? "border-slate-400 bg-white text-slate-950 shadow-2xs"
-                        : "border-slate-300 bg-slate-200/70 text-slate-600 hover:bg-slate-100"
+                        ? "border-border-strong bg-surface text-foreground shadow-2xs"
+                        : "border-border-strong bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"
                     } ${!isIncluded ? "opacity-60" : ""}`}
                   >
                     {draft.itens.length > 1 && (
@@ -1895,12 +1895,12 @@ export function OrcamentoEditorView({
                         <>
                           <span
                             className={`max-w-[140px] truncate font-medium ${
-                              !isIncluded ? "line-through text-slate-400" : "text-slate-700"
+                              !isIncluded ? "line-through text-text-subtle" : "text-foreground"
                             }`}
                           >
                             {it.tituloServico || "Novo item"}
                           </span>
-                          <span className="font-mono text-[10.5px] font-bold tabular-nums text-sky-800">
+                          <span className="font-mono text-[10.5px] font-bold tabular-nums text-info-fg">
                             R$ {formatNumberBR(itPreco, 2)}
                           </span>
                         </>
@@ -1910,7 +1910,7 @@ export function OrcamentoEditorView({
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-rose-50 text-rose-600 transition hover:bg-rose-100 hover:text-rose-700"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-error-bg text-error-fg transition hover:bg-error-bg hover:text-error-fg"
                         title="Remover item"
                         aria-label="Remover item"
                       >
@@ -1924,7 +1924,7 @@ export function OrcamentoEditorView({
                 type="button"
                 onClick={handleDuplicateItem}
                 title="Duplicar item atual (copia todos os dados para alterar apenas quantidade ou margem)"
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-info/35 bg-info-bg px-2.5 text-xs font-semibold text-info-fg hover:bg-info-bg"
               >
                 <Copy className="h-3.5 w-3.5" />
                 Duplicar
@@ -1933,7 +1933,7 @@ export function OrcamentoEditorView({
                 type="button"
                 onClick={handleAddItem}
                 title="Adicionar novo item em branco"
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground hover:bg-surface-elevated"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Novo item
@@ -1942,14 +1942,14 @@ export function OrcamentoEditorView({
 
             {draft.itens.length > 1 && (
               <div
-                className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1 text-xs"
+                className="flex items-center gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-1 text-xs"
                 title="Soma dos itens marcados para emissão na proposta comercial e PDF"
               >
-                <span className="font-semibold text-sky-900">
+                <span className="font-semibold text-info-fg">
                   Total Proposta ({includedItemsCount}/{draft.itens.length}{" "}
                   {includedItemsCount === 1 ? "item" : "itens"}):
                 </span>
-                <span className="font-mono text-sm font-extrabold tabular-nums text-sky-950">
+                <span className="font-mono text-sm font-extrabold tabular-nums text-info-fg">
                   R$ {formatNumberBR(calc.valorFinalComTaxas, 2)}
                 </span>
               </div>
@@ -1959,13 +1959,13 @@ export function OrcamentoEditorView({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[170px_320px_1fr]">
             {/* Quantidade + Unidade */}
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">Quantidade</label>
+              <label className="text-xs font-semibold text-foreground">Quantidade</label>
               <div className="flex h-9 items-center gap-1">
                 <SafeTextInput
                   value={activeItem.quantidade > 0 ? formatNumberBR(activeItem.quantidade, 0) : ""}
                   placeholder="0"
                   align="right"
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-sm font-bold text-slate-950 outline-hidden placeholder:text-slate-400 focus:border-sky-500"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-sm font-bold text-foreground outline-hidden placeholder:text-text-subtle focus:border-primary"
                   onCommit={(raw) => {
                     const cleaned = raw.trim();
                     if (!cleaned) {
@@ -1983,7 +1983,7 @@ export function OrcamentoEditorView({
                   onChange={(e) =>
                     updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))
                   }
-                  className="h-9 w-16 rounded-lg border border-slate-300 bg-white px-1.5 text-xs font-semibold outline-hidden"
+                  className="h-9 w-16 rounded-lg border border-border-strong bg-surface px-1.5 text-xs font-semibold outline-hidden"
                 >
                   <option value="Un">Un</option>
                   <option value="Ct">Ct</option>
@@ -1996,14 +1996,14 @@ export function OrcamentoEditorView({
 
             {/* Tipo de orçamento (Busca instantânea — nunca aparece na proposta do cliente) */}
             <div className="flex flex-col gap-1">
-              <label className="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <label className="flex items-center justify-between text-xs font-semibold text-foreground">
                 <span>Tipo de serviço (interno)</span>
                 {activeItem.ehTerceirizado ? (
-                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold text-amber-900">
+                  <span className="rounded-md bg-warning-bg px-1.5 py-0.5 text-[10.5px] font-bold text-warning-fg">
                     Medida + Custo
                   </span>
                 ) : activeTipo?.codigo ? (
-                  <span className="font-mono text-[11px] font-bold text-sky-700">
+                  <span className="font-mono text-[11px] font-bold text-info-fg">
                     {activeTipo.codigo}
                   </span>
                 ) : null}
@@ -2019,14 +2019,14 @@ export function OrcamentoEditorView({
                 hideIcon
                 minMenuWidth={340}
                 ariaLabel="Tipo de serviço"
-                triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-semibold text-slate-900 outline-hidden transition hover:border-sky-400 focus:border-sky-500"
+                triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 text-left text-[13px] font-semibold text-foreground outline-hidden transition hover:border-sky-400 focus:border-primary"
                 triggerStyle={{}}
               />
             </div>
 
             {/* Título / Descrição do serviço (é o que aparece na proposta do cliente) */}
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-foreground">
                 Descrição / Título do item (exibido na proposta)
               </label>
               <input
@@ -2036,16 +2036,16 @@ export function OrcamentoEditorView({
                 onChange={(e) =>
                   updateItem((it) => ({ ...it, tituloServico: e.target.value }))
                 }
-                className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium outline-hidden placeholder:text-slate-400 focus:border-sky-500"
+                className="h-9 rounded-lg border border-border-strong bg-surface px-3 text-[13px] font-medium outline-hidden placeholder:text-text-subtle focus:border-primary"
               />
             </div>
           </div>
 
           {/* Ações rápidas compactas (Lombada + Multi-Qtds + Exibir total) sem atrapalhar a quantidade */}
           {(activeItemCalc?.lombadaMm ?? 0) > 0 && (
-            <div className="mt-2 flex items-center gap-2 text-xs text-slate-700">
-              <span className="font-semibold text-slate-600">Lombada Estimada:</span>
-              <span className="font-bold text-slate-900">
+            <div className="mt-2 flex items-center gap-2 text-xs text-foreground">
+              <span className="font-semibold text-muted-foreground">Lombada Estimada:</span>
+              <span className="font-bold text-foreground">
                 {formatNumberBR(activeItemCalc?.lombadaMm ?? 0, 1)} mm
                 {activeItemCalc?.wireoBitolaSugerida
                   ? ` • Wire-o ${activeItemCalc.wireoBitolaSugerida}`
@@ -2055,8 +2055,8 @@ export function OrcamentoEditorView({
           )}
 
           {pendenciasAcab.length > 0 && !activeItem.ehTerceirizado && (
-            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-xs font-semibold text-warning-fg">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning-fg" />
               <span>
                 Atenção: configure os parâmetros obrigatórios (tempo, medida ou dificuldade) para calcular:{" "}
                 <strong>{pendenciasAcab.join(", ")}</strong>.
@@ -2067,13 +2067,13 @@ export function OrcamentoEditorView({
 
         {/* CORPO PRINCIPAL — MODO TERCEIRIZAÇÃO (MEDIDA + CUSTO) OU PRODUÇÃO INTERNA 2 COLUNAS */}
         {activeItem.ehTerceirizado ? (
-          <section className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <section className="rounded-xl border border-border-strong bg-surface p-5 shadow-xs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-foreground">
                   Cálculo Simplificado (Medida e Custo)
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   Informe apenas a medida final e o valor de custo do fornecedor. Na proposta ao cliente e na O.S. aparece apenas a descrição do item e a medida — nunca &quot;terceirização&quot;.
                 </p>
               </div>
@@ -2081,12 +2081,12 @@ export function OrcamentoEditorView({
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Largura (cm)</label>
+                <label className="text-xs font-semibold text-foreground">Largura (cm)</label>
                 <SafeTextInput
                   value={activePlano.larguraCm > 0 ? formatNumberBR(activePlano.larguraCm, 0, 2) : ""}
                   placeholder="Ex.: 21"
                   align="right"
-                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 outline-hidden focus:border-sky-500"
+                  className="h-10 rounded-lg border border-border-strong bg-surface px-3 font-mono text-sm font-bold text-foreground outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw);
                     updatePlano(0, (pl) => ({ ...pl, larguraCm: n !== null && n >= 0 ? n : 0 }));
@@ -2095,12 +2095,12 @@ export function OrcamentoEditorView({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Altura (cm)</label>
+                <label className="text-xs font-semibold text-foreground">Altura (cm)</label>
                 <SafeTextInput
                   value={activePlano.alturaCm > 0 ? formatNumberBR(activePlano.alturaCm, 0, 2) : ""}
                   placeholder="Ex.: 29,7"
                   align="right"
-                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm font-bold text-slate-900 outline-hidden focus:border-sky-500"
+                  className="h-10 rounded-lg border border-border-strong bg-surface px-3 font-mono text-sm font-bold text-foreground outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw);
                     updatePlano(0, (pl) => ({ ...pl, alturaCm: n !== null && n >= 0 ? n : 0 }));
@@ -2109,7 +2109,7 @@ export function OrcamentoEditorView({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">
+                <label className="text-xs font-semibold text-foreground">
                   Valor de Custo Total (R$)
                 </label>
                 <SafeTextInput
@@ -2120,7 +2120,7 @@ export function OrcamentoEditorView({
                   }
                   placeholder="0,00"
                   align="right"
-                  className="h-10 rounded-lg border border-amber-400 bg-amber-50/50 px-3 font-mono text-base font-extrabold text-slate-950 outline-hidden focus:border-sky-500"
+                  className="h-10 rounded-lg border border-amber-400 bg-amber-50/50 px-3 font-mono text-base font-extrabold text-foreground outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw);
                     updateItem((it) => ({
@@ -2134,7 +2134,7 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="mt-4 flex flex-col gap-1">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-foreground">
                 Observações comerciais do item (exibidas na proposta)
               </label>
               <textarea
@@ -2144,7 +2144,7 @@ export function OrcamentoEditorView({
                   updateItem((it) => ({ ...it, observacoesComerciais: e.target.value }))
                 }
                 placeholder="Detalhes de acabamento, entrega ou especificações..."
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-hidden focus:border-sky-500"
+                className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
           </section>
@@ -2154,25 +2154,25 @@ export function OrcamentoEditorView({
           {/* COLUNA ESQUERDA */}
           <div className="flex min-w-0 flex-col gap-2">
             {/* A) GRADE DE PLANOS */}
-            <div className="overflow-x-auto rounded-md border border-slate-300 bg-white shadow-2xs">
+            <div className="overflow-x-auto rounded-md border border-border-strong bg-surface shadow-2xs">
               <table className="w-full min-w-[680px] border-collapse text-[13px]">
                 <thead>
-                  <tr className="border-b border-slate-300 bg-slate-100 text-xs font-semibold text-slate-800">
-                    <th className="w-8 border-r border-slate-300 px-1 py-1.5 text-center">#</th>
-                    <th className="w-28 border-r border-slate-300 px-2 py-1.5 text-left">
+                  <tr className="border-b border-border-strong bg-surface-elevated text-xs font-semibold text-foreground">
+                    <th className="w-8 border-r border-border-strong px-1 py-1.5 text-center">#</th>
+                    <th className="w-28 border-r border-border-strong px-2 py-1.5 text-left">
                       Plano
                     </th>
-                    <th className="w-[92px] border-r border-slate-300 px-1.5 py-1.5 text-center">
+                    <th className="w-[92px] border-r border-border-strong px-1.5 py-1.5 text-center">
                       Formato (cm)
                     </th>
-                    <th className="w-16 border-r border-slate-300 px-1 py-1.5 text-center">
+                    <th className="w-16 border-r border-border-strong px-1 py-1.5 text-center">
                       Mont.
                     </th>
-                    <th className="w-14 border-r border-slate-300 px-1 py-1.5 text-center">
+                    <th className="w-14 border-r border-border-strong px-1 py-1.5 text-center">
                       {activeTipo?.exige_vias || activeMotor === "blocos" ? "Vias" : "Págs"}
                     </th>
-                    <th className="w-[82px] border-r border-slate-300 px-1 py-1.5 text-center">Cores</th>
-                    <th className="min-w-[150px] border-r border-slate-300 px-2 py-1.5 text-left">
+                    <th className="w-[82px] border-r border-border-strong px-1 py-1.5 text-center">Cores</th>
+                    <th className="min-w-[150px] border-r border-border-strong px-2 py-1.5 text-left">
                       <div className="flex items-center justify-between gap-1">
                         <span>Material (Substrato)</span>
                         <button
@@ -2185,14 +2185,14 @@ export function OrcamentoEditorView({
                             })
                           }
                           title="Cadastrar novo substrato / material"
-                          className="inline-flex h-5 items-center gap-0.5 rounded-md border border-slate-300 bg-white px-1.5 text-[10.5px] font-semibold text-slate-700 transition hover:border-slate-500 hover:bg-slate-200 hover:text-slate-950"
+                          className="inline-flex h-5 items-center gap-0.5 rounded-md border border-border-strong bg-surface px-1.5 text-[10.5px] font-semibold text-foreground transition hover:border-border-strong hover:bg-surface-elevated hover:text-foreground"
                         >
                           <Plus className="h-3 w-3" />
                           Novo
                         </button>
                       </div>
                     </th>
-                    <th className="w-40 border-r border-slate-300 px-2 py-1.5 text-left">
+                    <th className="w-40 border-r border-border-strong px-2 py-1.5 text-left">
                       Gram. / Esp.
                     </th>
                     <th className="w-8 px-1 py-1.5 text-center">
@@ -2207,7 +2207,7 @@ export function OrcamentoEditorView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-border">
                   {activeItem.planos.map((pl, pIdx) => {
                     const isSel = pIdx === safePlanoIdx;
                     const pCalc = activeItemCalc?.planos[pIdx];
@@ -2269,46 +2269,46 @@ export function OrcamentoEditorView({
                       <tr
                         key={pl.id}
                         onClick={() => setActivePlanoIdx(pIdx)}
-                        className={isSel ? "bg-sky-50/70" : "bg-white hover:bg-slate-50"}
+                        className={isSel ? "bg-info-bg" : "bg-surface hover:bg-surface-elevated"}
                       >
-                        <td className="border-r border-slate-200 px-1 py-1 text-center font-mono text-xs font-semibold text-slate-700">
+                        <td className="border-r border-border px-1 py-1 text-center font-mono text-xs font-semibold text-foreground">
                           {String(pIdx + 1).padStart(2, "0")}
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <input
                             type="text"
                             value={pl.nome}
                             onChange={(e) =>
                               updatePlano(pIdx, (p) => ({ ...p, nome: e.target.value }))
                             }
-                            className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-slate-900 outline-hidden focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-foreground outline-hidden focus:bg-warning-bg"
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SafeTextInput
                             value={dimStr}
                             placeholder="LxA"
                             align="center"
                             title="Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden placeholder:text-slate-400 focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden placeholder:text-text-subtle focus:bg-warning-bg"
                             onCommit={(raw) => handleChangePlanoDim(pIdx, raw)}
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SafeTextInput
                             value={montStr}
                             align="center"
                             placeholder={String(pCalc?.pecasPorFolha ?? "")}
                             title="Montagem (ex.: 9TR, 18 ou vazio para automático)"
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold text-slate-900 outline-hidden placeholder:text-slate-400 focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg"
                             onCommit={(raw) => handleChangePlanoMont(pIdx, raw)}
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SafeTextInput
                             value={String(pl.paginasOuVias || 1)}
                             align="center"
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
                             onCommit={(raw) => {
                               const n = parseInt(raw, 10);
                               if (Number.isFinite(n) && n >= 1 && n <= 2000) {
@@ -2321,19 +2321,19 @@ export function OrcamentoEditorView({
                             }}
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SafeTextInput
                             value={pl.cores ? formatCoresLabel(pl.cores) : ""}
                             placeholder="Ex: 4x0"
                             align="center"
                             title="Digite a cor (ex.: 4x0, 4x4, 1x0, 1x1 ou Sem impressão)"
-                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-slate-900 outline-hidden placeholder:font-normal placeholder:text-slate-400 focus:bg-amber-50"
+                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-foreground outline-hidden placeholder:font-normal placeholder:text-text-subtle focus:bg-warning-bg"
                             onCommit={(raw) =>
                               updatePlano(pIdx, (p) => ({ ...p, cores: normalizeCoresInput(raw) }))
                             }
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SearchableSelect
                             value={selGroup?.profileKey ?? ""}
                             onChange={(val) => handleChangePlanoProfile(pIdx, val)}
@@ -2353,11 +2353,11 @@ export function OrcamentoEditorView({
                                   targetPlanoIdx: pIdx,
                                 }),
                             }}
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-slate-900 outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-foreground outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50"
                             triggerStyle={{}}
                           />
                         </td>
-                        <td className="border-r border-slate-200 p-0">
+                        <td className="border-r border-border p-0">
                           <SearchableSelect
                             value={selVarKey}
                             onChange={(val) => handleChangePlanoVariation(pIdx, val)}
@@ -2375,7 +2375,7 @@ export function OrcamentoEditorView({
                             inlineSearch
                             minMenuWidth={300}
                             ariaLabel="Gramatura / Espessura / Medida"
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-slate-900 outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50 disabled:opacity-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-foreground outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50 disabled:opacity-50"
                             triggerStyle={{}}
                           />
                         </td>
@@ -2387,7 +2387,7 @@ export function OrcamentoEditorView({
                                 e.stopPropagation();
                                 handleRemovePlano(pIdx);
                               }}
-                              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-rose-50 text-rose-600 transition hover:bg-rose-100 hover:text-rose-700"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-error-bg text-error-fg transition hover:bg-error-bg hover:text-error-fg"
                               title="Remover plano"
                               aria-label="Remover plano"
                             >
@@ -2412,8 +2412,8 @@ export function OrcamentoEditorView({
                     onClick={() => setActivePlanoIdx(idx)}
                     className={`no-press rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums transition-[background-color,color] duration-[140ms] ease-[var(--ease-out)] ${
                       idx === safePlanoIdx
-                        ? "border-slate-400 bg-white text-slate-950"
-                        : "border-slate-300 bg-slate-200 text-slate-600 hover:bg-slate-100"
+                        ? "border-border-strong bg-surface text-foreground"
+                        : "border-border-strong bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"
                     }`}
                   >
                     {String(idx + 1).padStart(2, "0")}
@@ -2421,7 +2421,7 @@ export function OrcamentoEditorView({
                 ))}
               </div>
               {activePlanoCalc?.alertasTecnicos && activePlanoCalc.alertasTecnicos.length > 0 && (
-                <span className="truncate text-[10px] font-medium text-amber-800">
+                <span className="truncate text-[10px] font-medium text-warning-fg">
                   ⚠ {activePlanoCalc.alertasTecnicos[0]}
                 </span>
               )}
@@ -2509,29 +2509,29 @@ export function OrcamentoEditorView({
       </div>
 
       {/* RODAPÉ FINANCEIRO FIXO DE PONTA A PONTA (ESSENCIAL VISÍVEL + GAVETA DE AJUSTES AVANÇADOS) */}
-      <footer className="sticky bottom-0 z-20 mt-auto border-t-2 border-slate-300 bg-white/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur-xs">
+      <footer className="sticky bottom-0 z-20 mt-auto border-t-2 border-border-strong bg-surface/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur-xs">
         {advancedFinOpen && (
-          <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="mb-3 rounded-xl border border-border bg-surface-elevated p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              <span className="text-xs font-bold uppercase tracking-wide text-foreground">
                 Ajustes Avançados (Comissões Detalhadas, Tributos, Mapa RKW e O.S.)
               </span>
               <button
                 type="button"
                 onClick={() => setAdvancedFinOpen(false)}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+                className="text-xs font-semibold text-muted-foreground hover:text-foreground"
               >
                 Recolher
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Com. Vendedor (%)</span>
+                <span className="font-semibold text-muted-foreground">Com. Vendedor (%)</span>
                 <SafeTextInput
                   value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, cvPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2539,12 +2539,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Com. Agência (%)</span>
+                <span className="font-semibold text-muted-foreground">Com. Agência (%)</span>
                 <SafeTextInput
                   value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, caPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2552,12 +2552,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Com. Externa (%)</span>
+                <span className="font-semibold text-muted-foreground">Com. Externa (%)</span>
                 <SafeTextInput
                   value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, cePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2565,12 +2565,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Com. Interna (%)</span>
+                <span className="font-semibold text-muted-foreground">Com. Interna (%)</span>
                 <SafeTextInput
                   value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, ciPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2578,12 +2578,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Outras Taxas (%)</span>
+                <span className="font-semibold text-muted-foreground">Outras Taxas (%)</span>
                 <SafeTextInput
                   value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, ovPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2591,11 +2591,11 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Tx. Financeira (%)</span>
+                <span className="font-semibold text-muted-foreground">Tx. Financeira (%)</span>
                 <SafeTextInput
                   value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, taxaFinOverridePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2603,12 +2603,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">ISS (%)</span>
+                <span className="font-semibold text-muted-foreground">ISS (%)</span>
                 <SafeTextInput
                   value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, issPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2616,12 +2616,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">ICMS (%)</span>
+                <span className="font-semibold text-muted-foreground">ICMS (%)</span>
                 <SafeTextInput
                   value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, icmPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2629,12 +2629,12 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">IPI (%)</span>
+                <span className="font-semibold text-muted-foreground">IPI (%)</span>
                 <SafeTextInput
                   value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
                   placeholder="0,0"
                   align="right"
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw.replace("%", ""));
                     onChangeDraft({ ...draft, ipiPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
@@ -2642,13 +2642,13 @@ export function OrcamentoEditorView({
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Mapa RKW</span>
+                <span className="font-semibold text-muted-foreground">Mapa RKW</span>
                 <select
                   value={draft.tipoMapaRkw ?? "real"}
                   onChange={(e) =>
                     onChangeDraft({ ...draft, tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2" })
                   }
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold outline-hidden focus:border-sky-500"
+                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold outline-hidden focus:border-primary"
                 >
                   <option value="real">Real</option>
                   <option value="ms1">MS1</option>
@@ -2656,14 +2656,14 @@ export function OrcamentoEditorView({
                 </select>
               </label>
               <div className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Itens O.S. / Prod.</span>
-                <div className="flex h-8 items-center rounded-lg border border-slate-200 bg-slate-100 px-2 font-mono text-xs text-slate-700">
+                <span className="font-semibold text-muted-foreground">Itens O.S. / Prod.</span>
+                <div className="flex h-8 items-center rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
                   {draft.itens.length} OS • {draft.tempoProducaoDias ?? 0}/{draft.atrasoMedioDias ?? 0}d
                 </div>
               </div>
               <div className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-slate-600">Contrib. CF</span>
-                <div className="flex h-8 items-center justify-end rounded-lg border border-slate-200 bg-slate-100 px-2 font-mono text-xs text-slate-700">
+                <span className="font-semibold text-muted-foreground">Contrib. CF</span>
+                <div className="flex h-8 items-center justify-end rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
                   {formatNumberBR(cmSobreCfPct, 2)} %
                 </div>
               </div>
@@ -2682,7 +2682,7 @@ export function OrcamentoEditorView({
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                <span className="text-xs font-bold uppercase tracking-wide text-foreground">
                   {draft.itens.length > 1
                     ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
                     : "Preço de Venda"}
@@ -2709,15 +2709,15 @@ export function OrcamentoEditorView({
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold text-slate-600">R$</span>
+                <span className="text-sm font-bold text-muted-foreground">R$</span>
                 <SafeTextInput
                   value={formatNumberBR(activeItemValorVenda, 2)}
                   align="right"
                   title="Preço de venda do item (editável)"
-                  className={`h-9 w-36 rounded-lg border px-2.5 text-lg font-extrabold tabular-nums outline-hidden focus:border-slate-700 focus:bg-amber-50 ${
+                  className={`h-9 w-36 rounded-lg border px-2.5 text-lg font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
                     activeItemHasManualOverride
-                      ? "border-amber-500 bg-amber-50 text-amber-950"
-                      : "border-slate-300 bg-white text-slate-950"
+                      ? "border-amber-500 bg-warning-bg text-warning-fg"
+                      : "border-border-strong bg-surface text-foreground"
                   }`}
                   onCommit={commitPrecoVenda}
                 />
@@ -2725,25 +2725,25 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              <span className="text-xs font-bold uppercase tracking-wide text-foreground">
                 Preço Unitário
               </span>
               <div className="flex items-center gap-1">
-                <span className="text-xs font-semibold text-slate-600">R$</span>
+                <span className="text-xs font-semibold text-muted-foreground">R$</span>
                 <SafeTextInput
                   value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                   align="right"
                   title="Preço unitário do item (editável)"
-                  className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-[15px] font-bold tabular-nums text-slate-900 outline-hidden focus:border-slate-700 focus:bg-amber-50"
+                  className="h-9 w-28 rounded-lg border border-border-strong bg-surface px-2.5 text-[15px] font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
                   onCommit={commitPrecoUnitario}
                 />
               </div>
             </div>
 
             {podeVerCustos && (
-              <div className="flex flex-col gap-0.5 border-l border-slate-300 pl-4">
-                <span className="text-xs font-semibold text-slate-600">Custo do Item</span>
-                <span className="text-[15px] font-bold tabular-nums text-slate-900">
+              <div className="flex flex-col gap-0.5 border-l border-border-strong pl-4">
+                <span className="text-xs font-semibold text-muted-foreground">Custo do Item</span>
+                <span className="text-[15px] font-bold tabular-nums text-foreground">
                   R$ {formatNumberBR(activeItemCustoTotal, 2)}
                 </span>
               </div>
@@ -2769,7 +2769,7 @@ export function OrcamentoEditorView({
             )}
 
             <label
-              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 select-none"
+              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground select-none"
               title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
             >
               <input
@@ -2789,11 +2789,11 @@ export function OrcamentoEditorView({
           {/* Esquerda: Parâmetros financeiros essenciais */}
           <div className="flex flex-wrap items-end gap-2.5">
             <label className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold text-slate-800">Margem</span>
+              <span className="text-xs font-bold text-foreground">Margem</span>
               <SafeTextInput
                 value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
                 align="right"
-                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 text-[13px] font-bold text-slate-900 outline-hidden focus:border-slate-700"
+                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
                 onCommit={(raw) => {
                   const n = parseLocaleNumber(raw.replace("%", ""));
                   const nextItens = draft.itens.map((it, idx) =>
@@ -2810,21 +2810,21 @@ export function OrcamentoEditorView({
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold text-slate-800">Marg. Real</span>
+              <span className="text-xs font-bold text-foreground">Marg. Real</span>
               <SafeTextInput
                 value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
                 align="right"
-                className="h-9 w-22 rounded-lg border border-slate-300 bg-slate-50 px-2 text-[13px] font-bold text-slate-900 outline-hidden focus:border-slate-700"
+                className="h-9 w-22 rounded-lg border border-border-strong bg-surface-elevated px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
                 onCommit={commitMargemReal}
               />
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-slate-600">Imposto</span>
+              <span className="text-[11px] font-semibold text-muted-foreground">Imposto</span>
               <SafeTextInput
                 value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
                 align="right"
-                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                 onCommit={(raw) => {
                   const n = parseLocaleNumber(raw.replace("%", ""));
                   onChangeDraft({
@@ -2841,11 +2841,11 @@ export function OrcamentoEditorView({
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-slate-600">Comissão</span>
+              <span className="text-[11px] font-semibold text-muted-foreground">Comissão</span>
               <SafeTextInput
                 value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
                 align="right"
-                className="h-9 w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                 onCommit={(raw) => {
                   const n = parseLocaleNumber(raw.replace("%", ""));
                   onChangeDraft({
@@ -2858,12 +2858,12 @@ export function OrcamentoEditorView({
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-slate-600">Frete (R$)</span>
+              <span className="text-[11px] font-semibold text-muted-foreground">Frete (R$)</span>
               <SafeTextInput
                 value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
                 placeholder="0,00"
                 align="right"
-                className="h-9 w-22 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-9 w-22 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                 onCommit={(raw) => {
                   const n = parseLocaleNumber(raw);
                   onChangeDraft({
@@ -2876,10 +2876,10 @@ export function OrcamentoEditorView({
             </label>
 
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-slate-700">
+              <span className="text-[11px] font-bold text-foreground">
                 Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
               </span>
-              <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2">
+              <div className="flex h-9 items-center rounded-lg border border-border-strong bg-surface px-2">
                 <PrazoDiasInput
                   value={activeItem.prazoDiasUteis ?? 4}
                   min={1}
@@ -2905,9 +2905,9 @@ export function OrcamentoEditorView({
                       prazoEntregaTexto: prazoTexto,
                     });
                   }}
-                  className="w-11 bg-transparent text-right font-mono text-xs font-bold text-slate-900 outline-hidden"
+                  className="w-11 bg-transparent text-right font-mono text-xs font-bold text-foreground outline-hidden"
                 />
-                <span className="ml-1 text-[11px] text-slate-500">
+                <span className="ml-1 text-[11px] text-muted-foreground">
                   {(activeItem.prazoDiasUteis ?? 4) === 1 ? "dia útil" : "dias úteis"}
                 </span>
               </div>
@@ -2917,13 +2917,13 @@ export function OrcamentoEditorView({
           {/* Direita: Pagamento individual do item + Entrada 50% / 100% / 0% + Arredondar + Avançados */}
           <div className="flex flex-wrap items-end gap-2.5">
             <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-slate-700">
+              <span className="text-[11px] font-bold text-foreground">
                 Pagamento {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : ""}
               </span>
               <select
                 value={activeCondicaoId}
                 onChange={(e) => handleChangePagto(e.target.value)}
-                className="h-9 min-w-[155px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-hidden focus:border-sky-500"
+                className="h-9 min-w-[155px] rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
               >
                 {condicoesPagamento.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -2934,9 +2934,9 @@ export function OrcamentoEditorView({
             </label>
 
             <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-slate-700">
+              <span className="text-[11px] font-bold text-foreground">
                 Entrada{" "}
-                <span className="font-mono font-normal text-slate-500">
+                <span className="font-mono font-normal text-muted-foreground">
                   {activeEntradaModo === "entrada_personalizada"
                     ? `(R$ ${formatNumberBR(activeEntradaValorAtual, 2)} + Saldo R$ ${formatNumberBR(round(Math.max(0, activeItemValorVenda - activeEntradaValorAtual), 2), 2)})`
                     : activeEntradaModo === "sinal_50_50"
@@ -2946,14 +2946,14 @@ export function OrcamentoEditorView({
                         : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
                 </span>
               </span>
-              <div className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+              <div className="flex h-9 items-center gap-1 rounded-lg border border-border bg-surface-elevated p-1">
                 <button
                   type="button"
                   onClick={() => handleChangeEntradaModo("sinal_50_50")}
                   className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "sinal_50_50"
                       ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-white text-slate-700 hover:bg-slate-100"
+                      : "bg-surface text-foreground hover:bg-surface-elevated"
                   }`}
                 >
                   50%
@@ -2964,7 +2964,7 @@ export function OrcamentoEditorView({
                   className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "a_vista"
                       ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-white text-slate-700 hover:bg-slate-100"
+                      : "bg-surface text-foreground hover:bg-surface-elevated"
                   }`}
                 >
                   100%
@@ -2975,7 +2975,7 @@ export function OrcamentoEditorView({
                   className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors ${
                     activeEntradaModo === "faturado"
                       ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-white text-slate-600 hover:bg-slate-100"
+                      : "bg-surface text-muted-foreground hover:bg-surface-elevated"
                   }`}
                   title="Sem entrada (Boleto / Faturado)"
                 >
@@ -2984,12 +2984,12 @@ export function OrcamentoEditorView({
                 <div
                   className={`flex h-7 items-center rounded-md border px-1.5 ${
                     activeEntradaModo === "entrada_personalizada"
-                      ? "border-[var(--crm-accent)] bg-white ring-1 ring-[var(--crm-accent)]/30"
-                      : "border-slate-300 bg-white"
+                      ? "border-[var(--crm-accent)] bg-surface ring-1 ring-[var(--crm-accent)]/30"
+                      : "border-border-strong bg-surface"
                   }`}
                   title="Digite outro valor de entrada em R$"
                 >
-                  <span className="mr-1 text-[10px] font-bold text-slate-500">R$</span>
+                  <span className="mr-1 text-[10px] font-bold text-muted-foreground">R$</span>
                   <SafeTextInput
                     value={
                       activeEntradaModo === "entrada_personalizada"
@@ -2998,7 +2998,7 @@ export function OrcamentoEditorView({
                     }
                     placeholder="Outro valor"
                     align="right"
-                    className="w-[74px] bg-transparent font-mono text-xs font-bold text-slate-900 outline-hidden placeholder:font-sans placeholder:text-[10.5px] placeholder:font-normal placeholder:text-slate-400"
+                    className="w-[74px] bg-transparent font-mono text-xs font-bold text-foreground outline-hidden placeholder:font-sans placeholder:text-[10.5px] placeholder:font-normal placeholder:text-text-subtle"
                     onCommit={(raw) => {
                       const trimmed = raw.trim();
                       if (!trimmed) return;
@@ -3012,7 +3012,7 @@ export function OrcamentoEditorView({
               </div>
             </div>
 
-            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 select-none">
+            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-semibold text-foreground select-none">
               <input
                 type="checkbox"
                 checked={draft.arredondarPrecoGe4 ?? true}
@@ -3037,8 +3037,8 @@ export function OrcamentoEditorView({
               onClick={() => setAdvancedFinOpen((v) => !v)}
               className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
                 advancedFinOpen
-                  ? "border-slate-800 bg-slate-800 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
               }`}
               title="Abrir campos avançados de comissões, tributos e RKW"
             >
@@ -3140,21 +3140,21 @@ export function OrcamentoEditorView({
       {/* MODAL: VISUALIZADOR AMPLIADO DO NESTING 2D */}
       {nestingExpanded && activePlanoCalc && (
         <div
-          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]"
+          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[1px]"
           onClick={() => setNestingExpanded(false)}
         >
           <div
-            className="crm-modal-panel max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-slate-300 bg-white shadow-2xl"
+            className="crm-modal-panel max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border-strong bg-surface shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-900 px-4 py-2 text-white">
+            <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-4 py-2.5 text-foreground">
               <span className="text-xs font-semibold">
                 Aproveitamento Técnico — {activePlano.nome}
               </span>
               <button
                 type="button"
                 onClick={() => setNestingExpanded(false)}
-                className="rounded-md p-1 text-slate-300 transition-colors duration-[140ms] hover:bg-slate-800 hover:text-white"
+                className="rounded-md p-1 text-muted-foreground transition-colors duration-[140ms] hover:bg-surface hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>

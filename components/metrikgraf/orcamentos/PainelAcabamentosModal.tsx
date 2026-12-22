@@ -166,27 +166,27 @@ export function PainelAcabamentosModal({
 
   return (
     <div
-      className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]"
+      className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
-        className="crm-modal-panel flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl"
+        className="crm-modal-panel flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Topo */}
-        <div className="flex items-center justify-between border-b border-slate-300 bg-slate-900 px-4 py-2.5 text-white">
+        <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-4 py-2.5 text-foreground">
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold">
               Painel Completo de Acabamentos &amp; Processos
             </span>
-            <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+            <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-xs text-muted-foreground">
               {filtered.length} de {activeFinishes.length} cadastrados
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-1 text-muted-foreground hover:bg-surface hover:text-foreground"
             aria-label="Fechar"
           >
             <X className="h-4 w-4" />
@@ -194,26 +194,26 @@ export function PainelAcabamentosModal({
         </div>
 
         {/* Busca + Categorias */}
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+        <div className="border-b border-border bg-surface-elevated px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[260px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-text-subtle" />
               <input
                 type="text"
                 autoFocus
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar por nome ou código (ex.: BOPP, Ilhós, Wire-o, Plotter, Router, Metalon, Instalação...)"
-                className="h-8 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                className="h-8 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-hidden focus:border-primary"
               />
             </div>
 
             <div className="flex items-center gap-1.5">
-              <label className="text-[11px] font-semibold text-slate-600">Aplicar no Plano:</label>
+              <label className="text-[11px] font-semibold text-muted-foreground">Aplicar no Plano:</label>
               <select
                 value={planoId}
                 onChange={(e) => setPlanoId(e.target.value)}
-                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs text-foreground outline-hidden focus:border-primary"
               >
                 <option value="">Todos os planos</option>
                 {planos.map((pl, idx) => (
@@ -232,7 +232,7 @@ export function PainelAcabamentosModal({
                   onClose();
                   onOpenNewFinish(q);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900 px-3 text-xs font-bold text-white transition hover:bg-slate-800"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary bg-primary px-3 text-xs font-bold text-primary-foreground transition hover:bg-accent-hover"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Novo acabamento
@@ -250,8 +250,8 @@ export function PainelAcabamentosModal({
                   onClick={() => setCategoria(cat.id)}
                   className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     active
-                      ? "border-slate-900 bg-slate-900 text-white"
-                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border-strong bg-surface text-muted-foreground hover:bg-surface-elevated"
                   }`}
                 >
                   {cat.label}
@@ -264,17 +264,17 @@ export function PainelAcabamentosModal({
         {/* Corpo em 2 colunas: Lista Completa | Parâmetros do Processo Selecionado */}
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1.55fr_1fr]">
           {/* Lista */}
-          <div className="overflow-y-auto border-r border-slate-200">
+          <div className="overflow-y-auto border-r border-border">
             <table className="w-full border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-100 text-[10.5px] font-bold uppercase text-slate-600">
+              <thead className="sticky top-0 bg-surface-elevated text-[10.5px] font-bold uppercase text-muted-foreground">
                 <tr>
-                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-left">Código</th>
-                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-left">
+                  <th className="border-b border-border-strong px-2.5 py-1.5 text-left">Código</th>
+                  <th className="border-b border-border-strong px-2.5 py-1.5 text-left">
                     Acabamento / Processo
                   </th>
-                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-right">RKW/h</th>
-                  <th className="border-b border-slate-300 px-2.5 py-1.5 text-right">Insumo</th>
-                  <th className="w-16 border-b border-slate-300 px-2 py-1.5 text-center">Ação</th>
+                  <th className="border-b border-border-strong px-2.5 py-1.5 text-right">RKW/h</th>
+                  <th className="border-b border-border-strong px-2.5 py-1.5 text-right">Insumo</th>
+                  <th className="w-16 border-b border-border-strong px-2 py-1.5 text-center">Ação</th>
                 </tr>
               </thead>
               <tbody>
@@ -286,18 +286,18 @@ export function PainelAcabamentosModal({
                       key={f.id}
                       onClick={() => handleSelectRow(f)}
                       onDoubleClick={() => handleConfirm(f)}
-                      className={`cursor-pointer border-b border-slate-100 ${
-                        isSel ? "bg-sky-50 font-semibold text-slate-900" : "hover:bg-slate-50"
+                      className={`cursor-pointer border-b border-border ${
+                        isSel ? "bg-info-bg font-semibold text-foreground" : "hover:bg-surface-elevated"
                       }`}
                     >
-                      <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                      <td className="px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
                         {meta.sigla}
                       </td>
-                      <td className="px-2.5 py-1.5 text-slate-900">{f.nome}</td>
-                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-slate-700">
+                      <td className="px-2.5 py-1.5 text-foreground">{f.nome}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-foreground">
                         {f.custo_hora_rkw > 0 ? `R$ ${f.custo_hora_rkw.toFixed(2)}` : "—"}
                       </td>
-                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-slate-700">
+                      <td className="px-2.5 py-1.5 text-right font-mono text-[11px] text-foreground">
                         {f.custo_insumo_unitario > 0
                           ? `R$ ${f.custo_insumo_unitario.toFixed(2)}`
                           : "—"}
@@ -320,7 +320,7 @@ export function PainelAcabamentosModal({
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-xs text-slate-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-xs text-muted-foreground">
                       Nenhum acabamento encontrado para &ldquo;{search}&rdquo;.
                     </td>
                   </tr>
@@ -330,22 +330,22 @@ export function PainelAcabamentosModal({
           </div>
 
           {/* Detalhes e Parâmetros do Acabamento Selecionado */}
-          <div className="flex flex-col justify-between bg-slate-50 p-4">
+          <div className="flex flex-col justify-between bg-surface-elevated p-4">
             {selectedFinish && selectedMeta ? (
               <div className="space-y-3">
-                <div className="border-b border-slate-200 pb-2">
+                <div className="border-b border-border pb-2">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-md bg-sky-100 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sky-800">
+                    <span className="rounded-md bg-info-bg px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-info-fg">
                       {selectedMeta.sigla}
                     </span>
                     {selectedMeta.cc && (
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] text-muted-foreground">
                         CC {selectedMeta.cc}
                       </span>
                     )}
                   </div>
-                  <h4 className="mt-1.5 text-sm font-bold text-slate-900">{selectedFinish.nome}</h4>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-600">
+                  <h4 className="mt-1.5 text-sm font-bold text-foreground">{selectedFinish.nome}</h4>
+                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                     Unidade: {selectedFinish.unidade_calculo} • Setup:{" "}
                     {selectedFinish.tempo_setup_min} min • Prod.: {selectedFinish.velocidade_hora}/h
                   </p>
@@ -353,7 +353,7 @@ export function PainelAcabamentosModal({
 
                 {selectedMeta.dificuldades && (
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
+                    <label className="block text-[11px] font-semibold text-foreground">
                       Dificuldade do Recorte / Processo
                     </label>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -364,8 +364,8 @@ export function PainelAcabamentosModal({
                           onClick={() => setDificuldade(dif)}
                           className={`h-7 rounded-md border text-xs font-semibold ${
                             dificuldade === dif
-                              ? "border-slate-900 bg-slate-900 text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                           }`}
                         >
                           {dif === "facil" ? "Fácil" : dif === "media" ? "Média" : "Difícil"}
@@ -377,7 +377,7 @@ export function PainelAcabamentosModal({
 
                 {selectedMeta.par1Label && (
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
+                    <label className="block text-[11px] font-semibold text-foreground">
                       {selectedMeta.par1Label}
                     </label>
                     <input
@@ -390,14 +390,14 @@ export function PainelAcabamentosModal({
                           ? String(selectedMeta.par1Default)
                           : "0"
                       }
-                      className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                      className="h-8 w-full rounded-md border border-border-strong bg-surface px-2.5 font-mono text-xs text-foreground outline-hidden focus:border-primary"
                     />
                   </div>
                 )}
 
                 {selectedMeta.par2Label && (
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
+                    <label className="block text-[11px] font-semibold text-foreground">
                       {selectedMeta.par2Label}
                     </label>
                     <input
@@ -410,14 +410,14 @@ export function PainelAcabamentosModal({
                           ? String(selectedMeta.par2Default)
                           : "0"
                       }
-                      className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                      className="h-8 w-full rounded-md border border-border-strong bg-surface px-2.5 font-mono text-xs text-foreground outline-hidden focus:border-primary"
                     />
                   </div>
                 )}
 
                 {selectedMeta.par3Label && (
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
+                    <label className="block text-[11px] font-semibold text-foreground">
                       {selectedMeta.par3Label}
                     </label>
                     <input
@@ -430,13 +430,13 @@ export function PainelAcabamentosModal({
                           ? String(selectedMeta.par3Default)
                           : "0"
                       }
-                      className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                      className="h-8 w-full rounded-md border border-border-strong bg-surface px-2.5 font-mono text-xs text-foreground outline-hidden focus:border-primary"
                     />
                   </div>
                 )}
 
-                <div className="space-y-1 border-t border-slate-200 pt-2">
-                  <label className="block text-[11px] font-semibold text-slate-700">
+                <div className="space-y-1 border-t border-border pt-2">
+                  <label className="block text-[11px] font-semibold text-foreground">
                     Custo Manual Opcional (deixe vazio para automático)
                   </label>
                   <input
@@ -446,21 +446,21 @@ export function PainelAcabamentosModal({
                     value={custoManual}
                     onChange={(e) => setCustoManual(e.target.value)}
                     placeholder="Automático (fórmula / RKW)"
-                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-900 outline-hidden focus:border-sky-700"
+                    className="h-8 w-full rounded-md border border-border-strong bg-surface px-2.5 font-mono text-xs text-foreground outline-hidden focus:border-primary"
                   />
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-muted-foreground">
                 Selecione um acabamento na lista ao lado.
               </div>
             )}
 
-            <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-8 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="h-8 rounded-md border border-border-strong bg-surface px-3 text-xs font-semibold text-foreground hover:bg-surface-elevated"
               >
                 Cancelar
               </button>

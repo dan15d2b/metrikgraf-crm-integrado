@@ -128,7 +128,7 @@ function CampoQueFalta({
       <label htmlFor={idDoCampo} className="font-medium sm:w-56">
         {t(campo.rotulo)}
       </label>
-      <Input id={idDoCampo} value={valor} onChange={(e) => setValor(e.target.value)} className="flex-1 bg-white" />
+      <Input id={idDoCampo} value={valor} onChange={(e) => setValor(e.target.value)} className="flex-1 bg-surface" />
       <Button size="sm" disabled={ocupado || valor.trim().length === 0} onClick={() => onPreencher(valor.trim())}>
         {t("Preencher")}
       </Button>

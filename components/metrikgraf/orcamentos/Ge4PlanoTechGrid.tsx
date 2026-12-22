@@ -73,7 +73,7 @@ function SafeTechInput({
           e.currentTarget.blur();
         }
       }}
-      className={`h-8 w-full bg-transparent px-2 font-mono text-[13.5px] leading-none text-slate-900 outline-hidden placeholder:text-slate-400 focus:bg-amber-50 focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-slate-400 ${alignCls} ${className}`}
+      className={`h-8 w-full bg-transparent px-2 font-mono text-[13.5px] leading-none text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-text-subtle ${alignCls} ${className}`}
     />
   );
 }
@@ -93,7 +93,7 @@ function AutoBadge({
       type="button"
       onClick={onClick}
       title={title}
-      className="mr-1 shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 transition hover:bg-sky-200"
+      className="mr-1 shrink-0 rounded-md bg-info-bg px-1.5 py-0.5 text-[10px] font-semibold text-info-fg transition hover:bg-info-bg"
     >
       Auto
     </button>
@@ -487,12 +487,12 @@ export function Ge4PlanoTechGrid({
   };
 
   const cellRowCls =
-    "grid grid-cols-[minmax(112px,42%)_1fr] items-center border-b border-slate-200 last:border-b-0";
+    "grid grid-cols-[minmax(112px,42%)_1fr] items-center border-b border-border last:border-b-0";
   const labelCellCls =
-    "flex h-full items-center border-r border-slate-200 bg-[#eff6ee] px-2 py-1 text-[11.5px] font-medium text-slate-700 select-none";
-  const valueCellCls = "flex min-w-0 items-center bg-white px-0.5";
+    "flex h-full items-center border-r border-border bg-surface-elevated px-2 py-1 text-[11.5px] font-medium text-muted-foreground select-none";
+  const valueCellCls = "flex min-w-0 items-center bg-surface px-0.5";
   const readOnlyCellCls =
-    "flex h-7 min-w-0 items-center justify-between bg-slate-50/80 px-2 font-mono text-[12px] text-slate-700";
+    "flex h-7 min-w-0 items-center justify-between bg-surface-elevated px-2 font-mono text-[12px] text-foreground";
 
   const paginasTotais = Math.max(1, plano.paginasOuVias ?? 1);
   const pagsPorCaderno = Math.max(4, plano.paginasPorCaderno ?? 16);
@@ -502,17 +502,17 @@ export function Ge4PlanoTechGrid({
   const folhasPorBloco = Math.max(1, plano.folhasPorBloco ?? 50);
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-300 bg-white p-3 shadow-2xs">
+    <div className="space-y-3 rounded-xl border border-border-strong bg-surface p-3 shadow-2xs">
       {/* BARRA SUPERIOR DO PLANO: Máquina + Qualidade + Verso/Cores */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-[#f6f9fc] p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface-elevated p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold text-slate-800">
+            <span className="text-xs font-semibold text-foreground">
               {isSemImpressao(plano.cores) ? "Máquina / Equipamento" : "Máquina de Impressão"}
             </span>
             <div className="flex items-center gap-1.5">
               {!maqCode && planoCalc?.machine?.nome && (
-                <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                <span className="rounded-md bg-surface-elevated px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
                   Auto: menor custo
                 </span>
               )}
@@ -521,7 +521,7 @@ export function Ge4PlanoTechGrid({
                   type="button"
                   onClick={() => onOpenNewMachine("")}
                   title="Cadastrar nova máquina / impressora"
-                  className="inline-flex h-5 items-center gap-0.5 rounded-md border border-slate-300 bg-white px-1.5 text-[10.5px] font-semibold text-slate-700 transition hover:border-slate-500 hover:bg-slate-100 hover:text-slate-950"
+                  className="inline-flex h-5 items-center gap-0.5 rounded-md border border-border-strong bg-surface px-1.5 text-[10.5px] font-semibold text-foreground transition hover:border-border-strong hover:bg-surface-elevated hover:text-foreground"
                 >
                   <Plus className="h-3 w-3" />
                   Nova
@@ -546,7 +546,7 @@ export function Ge4PlanoTechGrid({
                   }
                 : undefined
             }
-            triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13.5px] font-semibold text-slate-900 outline-hidden transition hover:border-slate-500 focus:border-slate-700"
+            triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 text-left text-[13.5px] font-semibold text-foreground outline-hidden transition hover:border-border-strong focus:border-primary"
             triggerStyle={{}}
           />
         </div>
@@ -554,11 +554,11 @@ export function Ge4PlanoTechGrid({
         <div className="flex min-w-0 flex-col gap-1">
           {isImpressaoTerceiros(maqCode) ? (
             <>
-              <span className="text-xs font-semibold text-slate-800">
+              <span className="text-xs font-semibold text-foreground">
                 Custo Impressão Terceiros (R$)
               </span>
-              <div className="flex h-9 items-center rounded-lg border border-slate-300 bg-white px-2.5">
-                <span className="mr-1.5 text-xs font-semibold text-slate-500">R$</span>
+              <div className="flex h-9 items-center rounded-lg border border-border-strong bg-surface px-2.5">
+                <span className="mr-1.5 text-xs font-semibold text-muted-foreground">R$</span>
                 <SafeTechInput
                   value={
                     plano.custoImpressaoTerceiros && plano.custoImpressaoTerceiros > 0
@@ -581,10 +581,10 @@ export function Ge4PlanoTechGrid({
           ) : (
             <>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-xs font-semibold text-slate-800">Qualidade / Densidade</span>
+                <span className="text-xs font-semibold text-foreground">Qualidade / Densidade</span>
                 {planoCalc?.clickFaixaLabel && (planoCalc?.clickPrecoUnitario ?? 0) > 0 && (
                   <span
-                    className="rounded-md bg-slate-200 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800"
+                    className="rounded-md bg-surface-elevated px-1.5 py-0.5 font-mono text-[11px] font-bold text-foreground"
                     title="Faixa de clique calculada automaticamente pelo maior lado da folha de corte (A4 ≤33cm, A3 ≤48,6cm, Banner ≥48,7cm)"
                   >
                     {planoCalc.clickFaixaLabel} • R$ {formatNumberBR(planoCalc.clickPrecoUnitario ?? 0, 2)}/clq
@@ -606,11 +606,11 @@ export function Ge4PlanoTechGrid({
                   hideIcon
                   minMenuWidth={240}
                   ariaLabel="Modo e Qualidade de Impressão"
-                  triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13.5px] font-semibold text-slate-900 outline-hidden transition hover:border-slate-500"
+                  triggerClassName="flex h-9 w-full items-center justify-between gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 text-left text-[13.5px] font-semibold text-foreground outline-hidden transition hover:border-border-strong"
                   triggerStyle={{}}
                 />
               ) : (
-                <div className="flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[13.5px] text-slate-600">
+                <div className="flex h-9 items-center rounded-lg border border-border bg-surface-elevated px-2.5 text-[13.5px] text-muted-foreground">
                   Padrão ({plano.densidade || "Média"})
                 </div>
               )}
@@ -620,7 +620,7 @@ export function Ge4PlanoTechGrid({
 
         <div className="flex items-end gap-1.5">
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold text-slate-800">Cores (F/V)</span>
+            <span className="text-xs font-semibold text-foreground">Cores (F/V)</span>
             <div className="relative">
               <input
                 type="text"
@@ -631,7 +631,7 @@ export function Ge4PlanoTechGrid({
                 onChange={(e) =>
                   onChangePlano((pl) => ({ ...pl, cores: normalizeCoresInput(e.target.value) }))
                 }
-                className="h-9 w-40 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-[13.5px] font-semibold text-slate-900 outline-hidden placeholder:font-normal placeholder:text-slate-400 focus:border-slate-700"
+                className="h-9 w-40 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-[13.5px] font-semibold text-foreground outline-hidden placeholder:font-normal placeholder:text-text-subtle focus:border-primary"
               />
               <datalist id="mg-cores-presets">
                 <option value="4x0">4x0 (Só Frente)</option>
@@ -681,9 +681,9 @@ export function Ge4PlanoTechGrid({
           }));
 
         return (
-          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-[13px]">
+          <div className="space-y-2 rounded-lg border border-border bg-surface-elevated px-3 py-2.5 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-800">
+              <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
                 <input
                   type="checkbox"
                   checked={sobraCfg.enabled}
@@ -694,7 +694,7 @@ export function Ge4PlanoTechGrid({
               </label>
 
               {sobraRes.enabled && sobraRes.resumo && (
-                <span className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-800">
+                <span className="rounded-md border border-border-strong bg-surface px-2 py-0.5 text-xs font-semibold text-foreground">
                   Final {formatNumberBR(plano.larguraCm, 0, 1)}×{formatNumberBR(plano.alturaCm, 0, 1)} cm → c/ sobra{" "}
                   <strong>
                     {formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×
@@ -706,11 +706,11 @@ export function Ge4PlanoTechGrid({
 
               {isBobina && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">
+                  <span className="text-xs font-semibold text-muted-foreground">
                     Bobina {planoCalc?.folhaMaeWCm ? `${formatNumberBR(planoCalc.folhaMaeWCm / 100, 2)}m` : ""}
                     {plano.substratoFormatoModo !== "especifico" ? " (Auto)" : ""}:
                   </span>
-                  <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5 text-xs">
+                  <div className="inline-flex rounded-md border border-border-strong bg-surface p-0.5 text-xs">
                     {(
                       [
                         { id: "auto", label: "Auto" },
@@ -731,7 +731,7 @@ export function Ge4PlanoTechGrid({
                         className={`rounded-md px-2 py-0.5 font-semibold transition ${
                           rotModo === opt.id
                             ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
-                            : "text-slate-700 hover:bg-slate-100"
+                            : "text-foreground hover:bg-surface-elevated"
                         }`}
                       >
                         {opt.label}
@@ -743,9 +743,9 @@ export function Ge4PlanoTechGrid({
             </div>
 
             {sobraCfg.enabled && (
-              <div className="flex flex-wrap items-end gap-2.5 border-t border-slate-200 pt-2">
+              <div className="flex flex-wrap items-end gap-2.5 border-t border-border pt-2">
                 <label className="flex flex-col gap-0.5">
-                  <span className="text-xs font-semibold text-slate-600">Aplicação da sobra</span>
+                  <span className="text-xs font-semibold text-muted-foreground">Aplicação da sobra</span>
                   <select
                     value={sobraCfg.modo}
                     onChange={(e) =>
@@ -758,7 +758,7 @@ export function Ge4PlanoTechGrid({
                           | "personalizado",
                       })
                     }
-                    className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-hidden focus:border-slate-600"
+                    className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                   >
                     <option value="menor_2">2 lados menores (ex.: bolsa cima/baixo)</option>
                     <option value="maior_2">2 lados maiores</option>
@@ -770,7 +770,7 @@ export function Ge4PlanoTechGrid({
 
                 {sobraCfg.modo === "um_lado" && (
                   <label className="flex flex-col gap-0.5">
-                    <span className="text-xs font-semibold text-slate-600">Qual lado</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Qual lado</span>
                     <select
                       value={sobraCfg.ladoUnico ?? "cima"}
                       onChange={(e) =>
@@ -778,7 +778,7 @@ export function Ge4PlanoTechGrid({
                           ladoUnico: e.target.value as "cima" | "baixo" | "esquerda" | "direita",
                         })
                       }
-                      className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-900 outline-hidden focus:border-slate-600"
+                      className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                     >
                       <option value="cima">Cima</option>
                       <option value="baixo">Baixo</option>
@@ -790,8 +790,8 @@ export function Ge4PlanoTechGrid({
 
                 {sobraCfg.modo !== "personalizado" ? (
                   <label className="flex flex-col gap-0.5">
-                    <span className="text-xs font-semibold text-slate-600">Medida por lado (cm)</span>
-                    <div className="flex h-8 w-24 items-center rounded-md border border-slate-300 bg-white px-1.5">
+                    <span className="text-xs font-semibold text-muted-foreground">Medida por lado (cm)</span>
+                    <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
                       <SafeTechInput
                         value={formatNumberBR(sobraCfg.valorCm, 0, 1)}
                         align="right"
@@ -800,7 +800,7 @@ export function Ge4PlanoTechGrid({
                           if (n !== null && n >= 0 && n <= 200) updateSobra({ valorCm: n });
                         }}
                       />
-                      <span className="text-xs text-slate-500">cm</span>
+                      <span className="text-xs text-muted-foreground">cm</span>
                     </div>
                   </label>
                 ) : (
@@ -814,8 +814,8 @@ export function Ge4PlanoTechGrid({
                       ] as const
                     ).map((f) => (
                       <label key={f.key} className="flex flex-col gap-0.5">
-                        <span className="text-xs font-semibold text-slate-600">{f.label}</span>
-                        <div className="flex h-8 w-20 items-center rounded-md border border-slate-300 bg-white px-1">
+                        <span className="text-xs font-semibold text-muted-foreground">{f.label}</span>
+                        <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
                           <SafeTechInput
                             value={formatNumberBR(sobraCfg[f.key], 0, 1)}
                             align="right"
@@ -837,10 +837,10 @@ export function Ge4PlanoTechGrid({
 
       {/* ESPECIALIZAÇÃO CONTEXTUAL: CHAPA RETALHO | BLOCOS VIAS | REVISTA CADERNOS */}
       {(isChapa || isBloco || isEditorial) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-sky-200 bg-sky-50/60 px-2.5 py-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-info/30 bg-sky-50/60 px-2.5 py-2 text-[12px]">
           {isChapa && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-sky-950">Cobrança da Chapa:</span>
+              <span className="font-semibold text-info-fg">Cobrança da Chapa:</span>
               <select
                 aria-label="Modo de cobrança da chapa"
                 value={plano.chapaModoCobranca ?? "auto"}
@@ -850,7 +850,7 @@ export function Ge4PlanoTechGrid({
                     chapaModoCobranca: e.target.value as "auto" | "fracao_m2" | "chapa_inteira",
                   }))
                 }
-                className="h-7 rounded-md border border-sky-300 bg-white px-2 text-[12px] font-medium text-slate-900 outline-hidden focus:border-sky-600"
+                className="h-7 rounded-md border border-info/35 bg-surface px-2 text-[12px] font-medium text-foreground outline-hidden focus:border-primary"
               >
                 <option value="auto">
                   Padrão do material (
@@ -862,7 +862,7 @@ export function Ge4PlanoTechGrid({
                 <option value="fracao_m2">Fração proporcional por m² (usar pedaço / retalho)</option>
                 <option value="chapa_inteira">Chapa inteira (consumo total da placa)</option>
               </select>
-              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-800 ring-1 ring-sky-200">
+              <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold text-info-fg ring-1 ring-sky-200">
                 {calculaFracaoChapa ? "Cobrando m² utilizado" : "Cobrando chapa inteira"}
               </span>
             </div>
@@ -870,10 +870,10 @@ export function Ge4PlanoTechGrid({
 
           {isBloco && (
             <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+              <span className="rounded-md bg-warning-bg px-2 py-0.5 text-[11px] font-bold text-warning-fg">
                 Configuração de Bloco / Talão
               </span>
-              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+              <label className="flex items-center gap-1.5 font-medium text-foreground">
                 <span>Vias:</span>
                 <input
                   type="number"
@@ -884,10 +884,10 @@ export function Ge4PlanoTechGrid({
                     const v = Math.max(1, Math.min(20, parseInt(e.target.value || "1", 10) || 1));
                     onChangePlano((pl) => ({ ...pl, numVias: v }));
                   }}
-                  className="h-7 w-16 rounded-md border border-slate-300 bg-white px-2 text-center font-mono text-[12px] font-bold text-slate-900 outline-hidden focus:border-sky-500"
+                  className="h-7 w-16 rounded-md border border-border-strong bg-surface px-2 text-center font-mono text-[12px] font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </label>
-              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+              <label className="flex items-center gap-1.5 font-medium text-foreground">
                 <span>Folhas / Jogos por bloco:</span>
                 <input
                   type="number"
@@ -898,11 +898,11 @@ export function Ge4PlanoTechGrid({
                     const f = Math.max(1, Math.min(500, parseInt(e.target.value || "50", 10) || 1));
                     onChangePlano((pl) => ({ ...pl, folhasPorBloco: f }));
                   }}
-                  className="h-7 w-20 rounded-md border border-slate-300 bg-white px-2 text-center font-mono text-[12px] font-bold text-slate-900 outline-hidden focus:border-sky-500"
+                  className="h-7 w-20 rounded-md border border-border-strong bg-surface px-2 text-center font-mono text-[12px] font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </label>
               {quantidadeItem > 0 && (
-                <span className="font-mono text-[11.5px] font-semibold text-slate-600">
+                <span className="font-mono text-[11.5px] font-semibold text-muted-foreground">
                   Total: {formatNumberBR(quantidadeItem * numVias * folhasPorBloco, 0)} folhas ({numVias}v ×{" "}
                   {folhasPorBloco}f)
                 </span>
@@ -912,10 +912,10 @@ export function Ge4PlanoTechGrid({
 
           {isEditorial && (
             <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
+              <span className="rounded-md bg-info-bg px-2 py-0.5 text-[11px] font-bold text-info-fg">
                 Cadernos & Editorial
               </span>
-              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+              <label className="flex items-center gap-1.5 font-medium text-foreground">
                 <span>Págs / Caderno:</span>
                 <select
                   value={pagsPorCaderno}
@@ -923,7 +923,7 @@ export function Ge4PlanoTechGrid({
                     const p = Math.max(4, parseInt(e.target.value, 10) || 16);
                     onChangePlano((pl) => ({ ...pl, paginasPorCaderno: p, ehPaginado: true }));
                   }}
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 font-mono text-[12px] font-semibold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 font-mono text-[12px] font-semibold text-foreground outline-hidden focus:border-primary"
                 >
                   <option value={4}>4 págs (1 dobra)</option>
                   <option value={8}>8 págs (2 dobras)</option>
@@ -931,7 +931,7 @@ export function Ge4PlanoTechGrid({
                   <option value={32}>32 págs (alta pag.)</option>
                 </select>
               </label>
-              <label className="flex items-center gap-1.5 font-medium text-slate-700">
+              <label className="flex items-center gap-1.5 font-medium text-foreground">
                 <span>Formato Caderno:</span>
                 <select
                   value={plano.papelCaderno ?? "folha_grande"}
@@ -942,13 +942,13 @@ export function Ge4PlanoTechGrid({
                       ehPaginado: true,
                     }))
                   }
-                  className="h-7 rounded-md border border-slate-300 bg-white px-2 text-[12px] font-medium text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-[12px] font-medium text-foreground outline-hidden focus:border-primary"
                 >
                   <option value="folha_grande">Folha Grande (Offset)</option>
                   <option value="a3_digital">Folha A3 / Digital</option>
                 </select>
               </label>
-              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11.5px] font-semibold text-indigo-900 ring-1 ring-indigo-200">
+              <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-[11.5px] font-semibold text-info-fg ring-1 ring-indigo-200">
                 {qtdCadernosCalc} {qtdCadernosCalc === 1 ? "caderno" : "cadernos"}
                 {planoCalc?.chapasOffsetTotal ? ` · ${planoCalc.chapasOffsetTotal} chapas` : ""}
               </span>
@@ -960,8 +960,8 @@ export function Ge4PlanoTechGrid({
       {/* GRADE TÉCNICA PRINCIPAL EM 3 BLOCOS RESPONSIVOS (todos os campos editáveis + labels claros) */}
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
         {/* BLOCO 1: MATERIAL E FORMATOS */}
-        <div className="overflow-hidden rounded-md border border-slate-200">
-          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <div className="overflow-hidden rounded-md border border-border">
+          <div className="border-b border-border bg-surface-elevated px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             Material & Formatos
           </div>
 
@@ -1119,7 +1119,7 @@ export function Ge4PlanoTechGrid({
             </div>
             <div className={readOnlyCellCls}>
               <span>{`${formatNumberBR(planoCalc?.aparaPct ?? 0, 1)}%`}</span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-muted-foreground">
                 {sangriaEfetiva > 0 ? "Sangrado" : "Sem sangra"}
               </span>
             </div>
@@ -1127,8 +1127,8 @@ export function Ge4PlanoTechGrid({
         </div>
 
         {/* BLOCO 2: PRODUÇÃO, ACERTOS E PERDAS */}
-        <div className="overflow-hidden rounded-md border border-slate-200">
-          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <div className="overflow-hidden rounded-md border border-border">
+          <div className="border-b border-border bg-surface-elevated px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             Produção & Perdas
           </div>
 
@@ -1177,8 +1177,8 @@ export function Ge4PlanoTechGrid({
                 title="Alternar se este plano é paginado (revista/livro)"
                 className={`mr-1 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
                   plano.ehPaginado
-                    ? "bg-indigo-100 text-indigo-800"
-                    : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                    ? "bg-info-bg text-info-fg"
+                    : "bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"
                 }`}
               >
                 {plano.ehPaginado ? "Paginado" : "Simples"}
@@ -1191,14 +1191,14 @@ export function Ge4PlanoTechGrid({
               Faca / Matriz
             </div>
             <div className={readOnlyCellCls}>
-              <span className={matrizAtiva ? "font-semibold text-amber-800" : "text-slate-500"}>
+              <span className={matrizAtiva ? "font-semibold text-warning-fg" : "text-muted-foreground"}>
                 {matrizAtiva ? "Ativa" : "Não usa"}
               </span>
               {onToggleMatriz && (
                 <button
                   type="button"
                   onClick={onToggleMatriz}
-                  className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100"
+                  className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground ring-1 ring-slate-300 hover:bg-surface-elevated"
                 >
                   {matrizAtiva ? "Desativar" : "Ativar"}
                 </button>
@@ -1367,15 +1367,15 @@ export function Ge4PlanoTechGrid({
             <div className={labelCellCls} title="Passadas / impressões líquidas na máquina">
               Impressões
             </div>
-            <div className={`${readOnlyCellCls} justify-end font-semibold text-slate-900`}>
+            <div className={`${readOnlyCellCls} justify-end font-semibold text-foreground`}>
               {formatNumberBR(impressoes, 0)}
             </div>
           </div>
         </div>
 
         {/* BLOCO 3: VELOCIDADE, TEMPOS E CONSUMO */}
-        <div className="overflow-hidden rounded-md border border-slate-200">
-          <div className="border-b border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+        <div className="overflow-hidden rounded-md border border-border">
+          <div className="border-b border-border bg-surface-elevated px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             Tempos & Consumo
           </div>
 
@@ -1498,7 +1498,7 @@ export function Ge4PlanoTechGrid({
             <div className={labelCellCls} title="Consumo total de material para produzir este plano">
               Qtd. Material
             </div>
-            <div className={`${readOnlyCellCls} justify-end font-bold text-slate-950`}>
+            <div className={`${readOnlyCellCls} justify-end font-bold text-foreground`}>
               {qtdMat}
             </div>
           </div>
@@ -1532,7 +1532,7 @@ export function Ge4PlanoTechGrid({
             <div className={labelCellCls} title="Custo total de matéria-prima neste plano">
               Material R$
             </div>
-            <div className={`${readOnlyCellCls} justify-end font-semibold text-slate-900`}>
+            <div className={`${readOnlyCellCls} justify-end font-semibold text-foreground`}>
               {planoCalc ? `R$ ${formatNumberBR(planoCalc.custoSubstrato, 2)}` : "—"}
             </div>
           </div>

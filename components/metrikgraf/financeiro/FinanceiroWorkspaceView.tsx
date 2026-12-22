@@ -1569,7 +1569,7 @@ export function FinanceiroWorkspaceView({
                 <h2 className="text-lg font-bold tracking-tight text-foreground">
                   {t("Desempenho Comercial & Projeção de Vendas")}
                 </h2>
-                <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/50 dark:text-emerald-400">
+                <span className="inline-flex items-center rounded-full bg-success-bg px-2.5 py-0.5 text-[11px] font-semibold text-success-fg ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/50 dark:text-emerald-400">
                   {t("Tempo Real")}
                 </span>
               </div>
@@ -1614,15 +1614,15 @@ export function FinanceiroWorkspaceView({
               title={t("Faturado no Mês")}
               value={formatBRL(metricas.faturamentoMesAtualCents / 100)}
               tone="positive"
-              icon={<PhosphorCheckCircle size={18} weight="fill" className="text-emerald-600 dark:text-emerald-400" />}
+              icon={<PhosphorCheckCircle size={18} weight="fill" className="text-success-fg" />}
               badge={
                 metricas.variacaoMoMPercent >= 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-success-fg">
                     <TrendUp size={13} weight="bold" className="mr-0.5" />+
                     {metricas.variacaoMoMPercent}%
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                  <span className="inline-flex items-center rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-semibold text-error-fg dark:text-red-400">
                     <TrendDown size={13} weight="bold" className="mr-0.5" />
                     {metricas.variacaoMoMPercent}%
                   </span>
@@ -1642,7 +1642,7 @@ export function FinanceiroWorkspaceView({
             <TremorKpiCard
               title={t("Orçamentos Abertos")}
               value={formatBRL(metricas.propostasAbertasCents / 100)}
-              icon={<FileText className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
+              icon={<FileText className="h-4 w-4 text-warning-fg dark:text-amber-400" />}
               subtitle={`${metricas.propostasAbertasCount} ${t("propostas em negociação")}`}
             />
 
@@ -1843,11 +1843,11 @@ export function FinanceiroWorkspaceView({
                       <RocketLaunch
                         size={16}
                         weight="fill"
-                        className="text-emerald-600 dark:text-emerald-400"
+                        className="text-success-fg"
                       />
                       {t("Cenário Otimista")}
                     </span>
-                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    <span className="text-sm font-bold text-success-fg tabular-nums">
                       {formatBRL(metricas.projecaoOtimistaCents / 100)}
                     </span>
                   </div>
@@ -2014,10 +2014,10 @@ export function FinanceiroWorkspaceView({
                               <span
                                 className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                   pedido.is_won
-                                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    ? "bg-success-bg text-success-fg ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300"
                                     : pedido.is_producao
-                                      ? "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-950/40 dark:text-blue-300"
-                                      : "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/40 dark:text-amber-300"
+                                      ? "bg-info-bg text-info-fg ring-1 ring-inset ring-blue-600/20 dark:bg-blue-950/40 dark:text-blue-300"
+                                      : "bg-warning-bg text-warning-fg ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/40 dark:text-amber-300"
                                 }`}
                               >
                                 {pedido.stage_name || t("Em aberto")}

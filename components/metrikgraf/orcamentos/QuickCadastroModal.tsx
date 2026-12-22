@@ -238,7 +238,7 @@ export function QuickCadastroModal({
             disabled={saving}
             onClick={onClose}
             aria-label={t("Fechar")}
-            className="rounded-lg border p-1.5 transition hover:bg-slate-200/70"
+            className="rounded-lg border p-1.5 transition hover:bg-surface-elevated"
             style={{ borderColor: "var(--crm-border, #cbd5e1)" }}
           >
             <X className="h-4 w-4" />

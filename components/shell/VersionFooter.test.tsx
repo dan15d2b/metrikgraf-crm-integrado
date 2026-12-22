@@ -1,23 +1,65 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
 
-const state = vi.hoisted(() => ({ data: { current_version: "1.2.0", latest_version: "v1.3.0", is_owner: true, update_available: true } }));
-vi.mock("@/hooks/system/useSystemVersion", () => ({ useSystemVersion: () => state }));
-vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (value: string) => value }));
+const apiMock = vi.hoisted(() => ({
+  get: vi.fn(),
+}));
+
+vi.mock("@/lib/api/client", () => ({
+  apiClient: { get: apiMock.get },
+}));
+
+vi.mock("@/components/shell/WorkspaceTabsProvider", () => ({
+  useWorkspaceTabs: () => null,
+}));
+
 import { VersionFooter } from "./VersionFooter";
 
-afterEach(() => { cleanup(); state.data.update_available = true; });
-describe("installed version remains visible beside the update notice", () => {
-  it("shows the reported installed version and the newer release separately", () => {
-    render(<VersionFooter collapsed={false} />);
-    expect(screen.getByText(/1\.2\.0/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /1\.3\.0/ })).toBeTruthy();
+function renderWithQuery(ui: React.ReactElement) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("VersionFooter — exibe versão real instalada e aviso de atualização somente quando disponível", () => {
+  it("mostra a versão instalada com SHA e o link de atualização quando update_available é true", async () => {
+    apiMock.get.mockResolvedValue({
+      data: {
+        current_version: "1.2.0",
+        current_sha: "ab41449",
+        latest_sha: "041264a",
+        update_available: true,
+        can_manage: true,
+      },
+    });
+
+    renderWithQuery(<VersionFooter collapsed={false} />);
+
+    expect(await screen.findByText(/v1\.2\.0 · ab41449/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Atualizar · 041264a/ })).toBeTruthy();
   });
 
-  it("still shows the installed version when no update is offered", () => {
-    state.data.update_available = false;
-    render(<VersionFooter collapsed={false} />);
-    expect(screen.getByText(/1\.2\.0/)).toBeTruthy();
+  it("mostra apenas a versão instalada e oculta o botão Atualizar quando já está atualizado", async () => {
+    apiMock.get.mockResolvedValue({
+      data: {
+        current_version: "1.2.0",
+        current_sha: "041264a",
+        latest_sha: "041264a",
+        update_available: false,
+        can_manage: true,
+      },
+    });
+
+    renderWithQuery(<VersionFooter collapsed={false} />);
+
+    expect(await screen.findByText(/v1\.2\.0 · 041264a/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Atualizar/ })).toBeNull();
   });
 });

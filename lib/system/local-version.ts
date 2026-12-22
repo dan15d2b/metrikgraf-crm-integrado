@@ -19,12 +19,18 @@ export const systemUpdateSettingsSchema = z.object({
     .regex(/^[A-Za-z0-9_./-]+$/)
     .default("main"),
   webhook_url: z.string().trim().max(500).default(""),
+  github_token: z.string().trim().max(300).optional(),
   last_checked_at: z.string().nullable().default(null),
   last_triggered_at: z.string().nullable().default(null),
   pending_update_requested_at: z.string().nullable().default(null),
 });
 
 export type SystemUpdateSettings = z.infer<typeof systemUpdateSettingsSchema>;
+
+/** Versão segura enviada à UI — nunca devolve o token GitHub em texto puro. */
+export type PublicSystemUpdateSettings = Omit<SystemUpdateSettings, "github_token"> & {
+  has_github_token: boolean;
+};
 
 export const DEFAULT_SYSTEM_UPDATE_SETTINGS: SystemUpdateSettings =
   systemUpdateSettingsSchema.parse({});
@@ -34,6 +40,16 @@ export function lerConfigSystemUpdate(
 ): SystemUpdateSettings {
   const raw = settings && typeof settings === "object" ? settings.system_update : undefined;
   return systemUpdateSettingsSchema.catch(DEFAULT_SYSTEM_UPDATE_SETTINGS).parse(raw ?? {});
+}
+
+export function sanitizarConfigSystemUpdate(
+  config: SystemUpdateSettings,
+): PublicSystemUpdateSettings {
+  const { github_token, ...rest } = config;
+  return {
+    ...rest,
+    has_github_token: Boolean(github_token?.trim() || process.env.GITHUB_TOKEN?.trim()),
+  };
 }
 
 export interface LocalVersionInfo {
@@ -57,20 +73,41 @@ function readPackageVersion(): string {
   }
 }
 
+function readBuildInfoFile(): {
+  sha?: string;
+  commit_date?: string;
+  commit_message?: string;
+} | null {
+  try {
+    const infoPath = path.join(process.cwd(), ".build-info.json");
+    if (!fs.existsSync(infoPath)) return null;
+    const raw = fs.readFileSync(infoPath, "utf8");
+    return JSON.parse(raw) as {
+      sha?: string;
+      commit_date?: string;
+      commit_message?: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function lerVersaoLocal(forceRefresh = false): LocalVersionInfo {
   if (cachedLocal && !forceRefresh) return cachedLocal;
 
+  const envVer =
+    process.env.NEXT_PUBLIC_APP_VERSION?.trim() || process.env.APP_VERSION?.trim() || "";
   const pkgVersion =
-    process.env.NEXT_PUBLIC_APP_VERSION?.trim() ||
-    process.env.APP_VERSION?.trim() ||
-    readPackageVersion();
+    envVer && envVer.toLowerCase() !== "dev" ? envVer : readPackageVersion();
 
+  const buildInfo = readBuildInfoFile();
   let fullSha =
     process.env.GIT_COMMIT_SHA?.trim() ||
     process.env.VERCEL_GIT_COMMIT_SHA?.trim() ||
+    buildInfo?.sha?.trim() ||
     "";
-  let commitDate: string | null = null;
-  let commitMessage: string | null = null;
+  let commitDate: string | null = buildInfo?.commit_date?.trim() || null;
+  let commitMessage: string | null = buildInfo?.commit_message?.trim() || null;
 
   if (!fullSha) {
     try {
@@ -86,7 +123,7 @@ export function lerVersaoLocal(forceRefresh = false): LocalVersionInfo {
       if (d) commitDate = d.trim();
       if (m) commitMessage = m.trim();
     } catch {
-      // Sem git no container — usa versão do package.json
+      // Sem git no container — usa versão do package.json + .build-info.json
     }
   }
 
@@ -114,23 +151,44 @@ export interface RemoteCheckResult {
 const remoteCache = new Map<string, { at: number; data: RemoteCheckResult }>();
 const REMOTE_CACHE_TTL_MS = 3 * 60 * 1000;
 
+function tryLocalGitLsRemote(branch: string): string | null {
+  if (!/^[A-Za-z0-9_./-]+$/.test(branch)) return null;
+  try {
+    const out = execSync(`git ls-remote origin refs/heads/${branch}`, {
+      cwd: process.cwd(),
+      timeout: 4000,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString("utf8")
+      .trim();
+    const firstSha = out.split(/\s+/)[0]?.trim() ?? "";
+    return /^[0-9a-f]{40}$/i.test(firstSha) ? firstSha : null;
+  } catch {
+    return null;
+  }
+}
+
+function isDifferentSha(localFullSha: string, latestFullSha: string | null): boolean {
+  if (!latestFullSha || !localFullSha) return false;
+  return !latestFullSha.startsWith(localFullSha) && !localFullSha.startsWith(latestFullSha);
+}
+
 export async function verificarAtualizacaoRemota(params: {
   repoSlug: string;
   branch: string;
   localFullSha: string;
+  githubToken?: string | null;
   force?: boolean;
 }): Promise<RemoteCheckResult> {
-  const key = `${params.repoSlug}@${params.branch}`;
+  const token = params.githubToken?.trim() || process.env.GITHUB_TOKEN?.trim() || "";
+  const key = `${params.repoSlug}@${params.branch}:${token ? "auth" : "pub"}`;
   const now = Date.now();
   const hit = remoteCache.get(key);
   if (!params.force && hit && now - hit.at < REMOTE_CACHE_TTL_MS) {
-    const updateAvailable = Boolean(
-      hit.data.latest_full_sha &&
-        params.localFullSha &&
-        !hit.data.latest_full_sha.startsWith(params.localFullSha) &&
-        !params.localFullSha.startsWith(hit.data.latest_full_sha),
-    );
-    return { ...hit.data, update_available: updateAvailable };
+    return {
+      ...hit.data,
+      update_available: isDifferentSha(params.localFullSha, hit.data.latest_full_sha),
+    };
   }
 
   try {
@@ -138,8 +196,7 @@ export async function verificarAtualizacaoRemota(params: {
       Accept: "application/vnd.github+json",
       "User-Agent": "sistema-crm-update-checker",
     };
-    const ghToken = process.env.GITHUB_TOKEN?.trim();
-    if (ghToken) headers.Authorization = `Bearer ${ghToken}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     const res = await fetch(
       `https://api.github.com/repos/${params.repoSlug}/commits/${encodeURIComponent(params.branch)}`,
@@ -151,6 +208,29 @@ export async function verificarAtualizacaoRemota(params: {
     );
 
     if (!res.ok) {
+      // Fallback via git ls-remote quando o repositório é privado e o servidor já possui credencial git
+      const gitSha = tryLocalGitLsRemote(params.branch);
+      if (gitSha) {
+        const data: RemoteCheckResult = {
+          checked: true,
+          latest_sha: gitSha.slice(0, 7),
+          latest_full_sha: gitSha,
+          latest_commit_date: null,
+          latest_commit_message: null,
+          update_available: isDifferentSha(params.localFullSha, gitSha),
+          error: null,
+        };
+        remoteCache.set(key, { at: now, data });
+        return data;
+      }
+
+      const errorMsg =
+        res.status === 404
+          ? "Repositório não encontrado ou privado no GitHub (HTTP 404). Se o repositório for privado, informe um Token do GitHub (somente leitura) abaixo."
+          : res.status === 401 || res.status === 403
+            ? `Acesso negado ou limite atingido na API do GitHub (HTTP ${res.status}). Verifique o Token do GitHub abaixo.`
+            : `GitHub respondeu HTTP ${res.status}.`;
+
       return {
         checked: false,
         latest_sha: null,
@@ -158,7 +238,7 @@ export async function verificarAtualizacaoRemota(params: {
         latest_commit_date: null,
         latest_commit_message: null,
         update_available: false,
-        error: `GitHub respondeu HTTP ${res.status}`,
+        error: errorMsg,
       };
     }
 
@@ -175,25 +255,32 @@ export async function verificarAtualizacaoRemota(params: {
     const latestDate = json.commit?.committer?.date ?? null;
     const latestMsg = json.commit?.message?.split("\n")[0]?.trim() ?? null;
 
-    const updateAvailable = Boolean(
-      latestFullSha &&
-        params.localFullSha &&
-        !latestFullSha.startsWith(params.localFullSha) &&
-        !params.localFullSha.startsWith(latestFullSha),
-    );
-
     const data: RemoteCheckResult = {
       checked: true,
       latest_sha: latestSha,
       latest_full_sha: latestFullSha,
       latest_commit_date: latestDate,
       latest_commit_message: latestMsg,
-      update_available: updateAvailable,
+      update_available: isDifferentSha(params.localFullSha, latestFullSha),
       error: null,
     };
     remoteCache.set(key, { at: now, data });
     return data;
   } catch (err) {
+    const gitSha = tryLocalGitLsRemote(params.branch);
+    if (gitSha) {
+      const data: RemoteCheckResult = {
+        checked: true,
+        latest_sha: gitSha.slice(0, 7),
+        latest_full_sha: gitSha,
+        latest_commit_date: null,
+        latest_commit_message: null,
+        update_available: isDifferentSha(params.localFullSha, gitSha),
+        error: null,
+      };
+      remoteCache.set(key, { at: now, data });
+      return data;
+    }
     return {
       checked: false,
       latest_sha: null,
@@ -201,7 +288,7 @@ export async function verificarAtualizacaoRemota(params: {
       latest_commit_date: null,
       latest_commit_message: null,
       update_available: false,
-      error: err instanceof Error ? err.message.slice(0, 120) : "Falha de rede",
+      error: err instanceof Error ? err.message.slice(0, 120) : "Falha de rede ao consultar o GitHub.",
     };
   }
 }

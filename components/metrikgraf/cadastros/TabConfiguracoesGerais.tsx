@@ -181,7 +181,7 @@ export function TabConfiguracoesGerais() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-xs text-slate-500">
+      <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
         <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
         Carregando Configurações Gerais da Gráfica...
       </div>
@@ -468,7 +468,7 @@ export function TabConfiguracoesGerais() {
                       <button
                         type="button"
                         onClick={() => handleRemoveModeloProposta(idx)}
-                        className="mt-5 rounded-lg border border-rose-300 bg-white p-2 text-rose-600 hover:bg-rose-50"
+                        className="mt-5 rounded-lg border border-error/35 bg-surface p-2 text-error-fg hover:bg-error-bg"
                         title="Remover modelo"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -574,7 +574,7 @@ export function TabConfiguracoesGerais() {
                 }}
               >
                 Saindo hoje + <strong>{simDiasUteis} dias úteis</strong> → Entrega prevista em{" "}
-                <strong className="font-mono text-sky-700">
+                <strong className="font-mono text-info-fg">
                   {simulacaoEntregaIso.split("-").reverse().join("/")}
                 </strong>
               </div>
@@ -645,7 +645,7 @@ export function TabConfiguracoesGerais() {
                         <button
                           type="button"
                           onClick={() => handleRemoveFeriado(fer.data)}
-                          className="rounded-md p-1 text-slate-400 hover:text-rose-600"
+                          className="rounded-md p-1 text-text-subtle hover:text-error-fg"
                           title="Remover feriado"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

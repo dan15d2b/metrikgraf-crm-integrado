@@ -81,6 +81,9 @@ RUN PDFJS_DIR=$(basename node_modules/.pnpm/pdfjs-dist@*) && \
     cp "node_modules/.pnpm/$PDFJS_DIR/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs" \
        ".next/standalone/.next/server/chunks/pdf.worker.mjs"
 
+# Grava metadados do commit atual (quando .git está disponível) para a tela de versão/atualização
+RUN node -e 'const {execSync}=require("child_process"),fs=require("fs");try{const [sha,commit_date,commit_message]=execSync("git log -1 --format=%H%n%cI%n%s").toString().trim().split("\n");fs.writeFileSync(".next/standalone/.build-info.json",JSON.stringify({sha,commit_date,commit_message}));}catch{}'
+
 # ---- runner: imagem slim de produção ----
 FROM node:22-alpine AS runner
 WORKDIR /app

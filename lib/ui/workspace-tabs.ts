@@ -42,13 +42,16 @@ export interface OpenWorkspaceTabRequest {
   key?: string;
   /** Se true, permite abrir nova aba mesmo quando já existe outra do mesmo `kind` (deduplica apenas por `key`). */
   allowMultiple?: boolean;
+  /** Se true (clique na barra lateral), ao focar uma aba já aberta volta para a tela inicial (`href`). */
+  resetToHref?: boolean;
   /** Comando opcional entregue imediatamente se a aba já estiver aberta. */
   command?: WorkspaceTabCommand;
 }
 
 export type WorkspaceTabCommand =
   | { type: "select-conversation"; conversationId: string }
-  | { type: "focus-os"; osId: string };
+  | { type: "focus-os"; osId: string }
+  | { type: "navigate-root"; href: string };
 
 export type WorkspaceHostMessage =
   | { __mgWorkspaceTabs: true; action: "open"; payload: OpenWorkspaceTabRequest }
@@ -165,7 +168,7 @@ export function inferTabMeta(rawHref: string): {
     return { kind: "cadastros", key: "cadastros", title: "Cadastros", pathname };
   }
   if (pathname.startsWith("/app/settings")) {
-    return { kind: "configuracoes", key: pathname, title: "Configurações", pathname };
+    return { kind: "configuracoes", key: "configuracoes", title: "Configurações", pathname };
   }
 
   const lastSegment = pathname.split("/").filter(Boolean).pop() || "Painel";
@@ -205,6 +208,7 @@ export function openWorkspaceTab(req: OpenWorkspaceTabRequest): boolean {
     key: req.key ?? inferred.key,
     title: req.title ?? inferred.title,
     allowMultiple: req.allowMultiple,
+    resetToHref: req.resetToHref,
     command: req.command,
   };
 

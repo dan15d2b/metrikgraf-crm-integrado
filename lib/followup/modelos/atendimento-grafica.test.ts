@@ -76,6 +76,7 @@ describe("catálogo de modelos pré-configurados de atendimento (gráfica)", () 
       expect(prompt.toLowerCase()).toContain("preço");
       expect(prompt.toLowerCase()).toContain("prazo");
       expect(prompt.toLowerCase()).toContain("pagamento na retirada");
+      expect(prompt.toLowerCase()).not.toContain("anotou");
       // Nunca citar sistemas legados
       expect(prompt).not.toMatch(/\b(zenith|ge4)\b/i);
     });

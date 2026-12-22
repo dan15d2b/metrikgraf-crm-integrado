@@ -190,6 +190,8 @@ export function ProducaoOsClient({
       if (cmd.type === "focus-os" && cmd.osId) {
         setSelectedOsId(cmd.osId);
         void fetchOrdens();
+      } else if (cmd.type === "navigate-root") {
+        setSelectedOsId(null);
       }
     });
   }, [fetchOrdens]);

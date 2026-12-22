@@ -1,6 +1,6 @@
 "use client";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { BarraFlutuanteDoShell } from "@/components/shell/BarraFlutuanteDoShell";
 import { BarraInferior } from "@/components/shell/BarraInferior";
@@ -25,7 +25,11 @@ import { ensureNotifyServiceWorker } from "@/lib/notifications/service_worker";
 import { estiloDaReserva, useOcupacaoDoRodape } from "@/lib/ui/rodape-ocupado";
 import {
   appendTabFrameParams,
+  getEmbeddedTabId,
   isEmbeddedWorkspaceFrame,
+  stripTabFrameParams,
+  subscribeWorkspaceTabCommands,
+  updateCurrentWorkspaceTabMeta,
 } from "@/lib/ui/workspace-tabs";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +45,32 @@ interface AppShellProps {
 
 function EmbeddedTabMain({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const noInbox = pathname === "/app/inbox" || (pathname?.startsWith("/app/inbox/") ?? false);
+
+  useEffect(() => {
+    if (!pathname) return;
+    const clean =
+      typeof window !== "undefined"
+        ? stripTabFrameParams(`${window.location.pathname}${window.location.search}`)
+        : pathname;
+    updateCurrentWorkspaceTabMeta({ href: clean });
+  }, [pathname]);
+
+  useEffect(() => {
+    return subscribeWorkspaceTabCommands((cmd) => {
+      if (cmd.type !== "navigate-root" || !cmd.href) return;
+      const currentClean =
+        typeof window !== "undefined"
+          ? stripTabFrameParams(`${window.location.pathname}${window.location.search}`)
+          : pathname;
+      if (currentClean !== cmd.href) {
+        const tabId = getEmbeddedTabId() ?? undefined;
+        router.push(appendTabFrameParams(cmd.href, tabId));
+      }
+    });
+  }, [pathname, router]);
+
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
       <BarraDeProgressoNavegacao />

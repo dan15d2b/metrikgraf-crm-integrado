@@ -339,7 +339,7 @@ export function PainelEstruturaMetalon({
                   {barra.sobraRetalhoCm} cm
                 </span>
               </div>
-              <div className="flex h-4 w-full overflow-hidden rounded-md bg-white/80">
+              <div className="flex h-4 w-full overflow-hidden rounded-md bg-surface/80">
                 {barra.cortes.map((c, idx) => {
                   const pct = (c.comprimentoCm / barra.comprimentoBarraCm) * 100;
                   return (

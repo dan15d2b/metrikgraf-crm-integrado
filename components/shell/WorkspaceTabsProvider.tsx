@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   WORKSPACE_CHILD_EVENT,
   WORKSPACE_HOST_EVENT,
@@ -55,6 +55,7 @@ export function WorkspaceTabsProvider({
   children: React.ReactNode;
 }) {
   const pathname = usePathname() || "/app/inbox";
+  const router = useRouter();
 
   const iframeMapRef = useRef<Map<string, HTMLIFrameElement>>(new Map());
   const pendingCommandsRef = useRef<Map<string, WorkspaceTabCommand[]>>(new Map());
@@ -223,25 +224,59 @@ export function WorkspaceTabsProvider({
       const title = req.title ?? inferred.title;
 
       const currentTabs = tabsRef.current;
+      const activeTabNow = currentTabs.find((t) => t.id === activeTabIdRef.current);
 
-      // 1. Tenta deduplicar: primeiro por key exata; se allowMultiple !== true, também por kind
-      // para módulos singleton (inbox, producao, financeiro, gmail, radar, agenda, contatos)
-      const existing =
-        currentTabs.find((t) => t.key === key) ??
-        (!req.allowMultiple &&
-        (kind === "inbox" ||
-          kind === "producao" ||
-          kind === "financeiro" ||
-          kind === "gmail" ||
-          kind === "radar" ||
-          kind === "agenda" ||
-          kind === "contatos")
-          ? currentTabs.find((t) => t.kind === kind)
-          : undefined);
+      const matchesSectionRoot = (t: WorkspaceTabItem): boolean => {
+        const tPath = t.href.split("?")[0] || t.href;
+        const targetPath = cleanHref.split("?")[0] || cleanHref;
+        if (t.key === key) return true;
+        if (tPath === targetPath || tPath.startsWith(`${targetPath}/`)) return true;
+        if (kind !== "generic" && t.kind === kind) return true;
+        return false;
+      };
+
+      // 1. Tenta deduplicar:
+      // - Quando `resetToHref` (clique na barra lateral): prioriza a aba ativa se já pertence
+      //   à mesma seção; senão foca a aba daquela seção e reseta para a tela inicial (`cleanHref`).
+      // - Nos demais casos: deduplica por key exata ou por kind para módulos singleton.
+      const existing = req.resetToHref
+        ? (activeTabNow && matchesSectionRoot(activeTabNow) ? activeTabNow : undefined) ??
+          currentTabs.find((t) => t.key === key) ??
+          currentTabs.find((t) => matchesSectionRoot(t))
+        : currentTabs.find((t) => t.key === key) ??
+          (!req.allowMultiple &&
+          (kind === "inbox" ||
+            kind === "producao" ||
+            kind === "financeiro" ||
+            kind === "gmail" ||
+            kind === "radar" ||
+            kind === "agenda" ||
+            kind === "contatos" ||
+            kind === "configuracoes" ||
+            kind === "cadastros")
+            ? currentTabs.find((t) => t.kind === kind)
+            : undefined);
 
       if (existing) {
         setActiveTabId(existing.id);
-        if (req.title && req.title !== existing.title) {
+        if (req.resetToHref) {
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === existing.id
+                ? { ...t, title, href: cleanHref, key, kind }
+                : t,
+            ),
+          );
+          if (existing.isPrimary && typeof window !== "undefined") {
+            const currentFull = stripTabFrameParams(
+              `${window.location.pathname}${window.location.search}`,
+            );
+            if (currentFull !== cleanHref) {
+              router.push(cleanHref);
+            }
+          }
+          dispatchCommandToTab(existing, { type: "navigate-root", href: cleanHref });
+        } else if (req.title && req.title !== existing.title) {
           setTabs((prev) =>
             prev.map((t) =>
               t.id === existing.id
@@ -285,7 +320,7 @@ export function WorkspaceTabsProvider({
       }
       return newTab.id;
     },
-    [dispatchCommandToTab],
+    [dispatchCommandToTab, router],
   );
 
   const activateTab = useCallback((tabId: string) => {

@@ -807,21 +807,21 @@ export function RkwWorkspaceView() {
                           </td>
                           <td
                             className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "real" ? "font-extrabold" : "text-slate-600"
+                              rkwCenarios.cenario_ativo === "real" ? "font-extrabold" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? formatBRL(0) : formatBRL(cen.real)}
                           </td>
                           <td
                             className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "ms1" ? "font-extrabold text-sky-700" : "text-slate-500"
+                              rkwCenarios.cenario_ativo === "ms1" ? "font-extrabold text-info-fg" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? "—" : formatBRL(cen.ms1)}
                           </td>
                           <td
                             className={`whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "ms2" ? "font-extrabold text-emerald-700" : "text-slate-500"
+                              rkwCenarios.cenario_ativo === "ms2" ? "font-extrabold text-success-fg" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? "—" : formatBRL(cen.ms2)}
@@ -1405,7 +1405,7 @@ export function RkwWorkspaceView() {
                           })
                         }
                         aria-label={t("Remover condição")}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-base font-bold transition hover:text-red-600"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-base font-bold transition hover:text-error-fg"
                         style={{ color: "var(--crm-text-subtle)" }}
                       >
                         ×

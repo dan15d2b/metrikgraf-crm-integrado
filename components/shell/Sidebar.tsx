@@ -19,6 +19,7 @@ import { GRUPO_NO_RODAPE, sidebarGroups } from "@/lib/navigation/registry";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
 import { eFundoEscuro } from "@/lib/branding/contraste";
 import { useWorkspaceTabs } from "@/components/shell/WorkspaceTabsProvider";
+import { WORKSPACE_CHILD_EVENT, type WorkspaceTabCommand } from "@/lib/ui/workspace-tabs";
 
 const CHAVE_GRUPOS_FECHADOS = "sidebar-grupos-fechados";
 
@@ -68,10 +69,15 @@ export function SidebarContent({
       return;
     }
     if (typeof window !== "undefined" && window.innerWidth < 768) {
+      window.dispatchEvent(
+        new CustomEvent<WorkspaceTabCommand>(WORKSPACE_CHILD_EVENT, {
+          detail: { type: "navigate-root", href },
+        }),
+      );
       return;
     }
     e.preventDefault();
-    workspaceTabs.openOrFocusTab({ href, title });
+    workspaceTabs.openOrFocusTab({ href, title, resetToHref: true });
   };
   const [isPending, startTransition] = useTransition();
   const { user, activeOrg } = useAuth();

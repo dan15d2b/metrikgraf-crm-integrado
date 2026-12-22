@@ -82,9 +82,9 @@ export function VitrineCatalogoClient({
   };
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900">
+    <div className="min-h-dvh bg-surface-elevated text-foreground">
       {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div className="flex items-center gap-3.5">
             {empresa.logoUrl ? (
@@ -102,10 +102,10 @@ export function VitrineCatalogoClient({
               </div>
             )}
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+              <h1 className="text-lg font-extrabold tracking-tight text-foreground sm:text-xl">
                 {empresa.nome}
               </h1>
-              <p className="text-xs font-medium text-slate-500">
+              <p className="text-xs font-medium text-muted-foreground">
                 Catálogo de Produtos & Modelos
               </p>
             </div>
@@ -123,11 +123,11 @@ export function VitrineCatalogoClient({
         </div>
 
         {(empresa.endereco || empresa.horario) && (
-          <div className="border-t border-slate-100 bg-slate-50/80">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 text-xs text-slate-600 sm:px-6">
+          <div className="border-t border-border bg-surface-elevated">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
               {empresa.endereco && (
                 <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-text-subtle" />
                   {empresa.endereco}
                   {empresa.localizacaoUrl && (
                     <a
@@ -144,7 +144,7 @@ export function VitrineCatalogoClient({
               )}
               {empresa.horario && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-text-subtle" />
                   {empresa.horario}
                 </span>
               )}
@@ -157,13 +157,13 @@ export function VitrineCatalogoClient({
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 sm:max-w-md">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-subtle" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar produto, acabamento ou modelo..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-3 pl-10 text-sm text-slate-900 shadow-2xs outline-hidden focus:border-slate-400"
+              className="h-10 w-full rounded-xl border border-border bg-surface pr-3 pl-10 text-sm text-foreground shadow-2xs outline-hidden focus:border-primary"
             />
           </div>
 
@@ -193,9 +193,9 @@ export function VitrineCatalogoClient({
 
         {/* Grade de Produtos */}
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <Package className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3 text-sm font-semibold text-slate-700">
+          <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-12 text-center">
+            <Package className="mx-auto h-10 w-10 text-text-subtle" />
+            <p className="mt-3 text-sm font-semibold text-foreground">
               Nenhum produto encontrado neste filtro.
             </p>
           </div>
@@ -206,7 +206,7 @@ export function VitrineCatalogoClient({
               return (
                 <article
                   key={p.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xs transition hover:shadow-md"
                 >
                   <button
                     type="button"
@@ -214,7 +214,7 @@ export function VitrineCatalogoClient({
                       setSelected(p);
                       setPhotoIdx(0);
                     }}
-                    className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 text-left"
+                    className="relative aspect-[4/3] w-full overflow-hidden bg-surface-elevated text-left"
                   >
                     {cover ? (
                       <img
@@ -223,7 +223,7 @@ export function VitrineCatalogoClient({
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-slate-300">
+                      <div className="flex h-full w-full items-center justify-center text-text-subtle">
                         <Package className="h-12 w-12" />
                       </div>
                     )}
@@ -233,7 +233,7 @@ export function VitrineCatalogoClient({
                       </span>
                     )}
                     {p.categoria && (
-                      <span className="absolute top-2.5 left-2.5 rounded-md bg-white/95 px-2 py-0.5 text-[11px] font-bold text-slate-700 shadow-2xs">
+                      <span className="absolute top-2.5 left-2.5 rounded-md bg-surface/95 px-2 py-0.5 text-[11px] font-bold text-foreground shadow-2xs">
                         {p.categoria}
                       </span>
                     )}
@@ -241,9 +241,9 @@ export function VitrineCatalogoClient({
 
                   <div className="flex flex-1 flex-col justify-between p-4">
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">{p.nome}</h2>
+                      <h2 className="text-base font-bold text-foreground">{p.nome}</h2>
                       {p.descricao && (
-                        <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-slate-600">
+                        <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
                           {p.descricao}
                         </p>
                       )}
@@ -255,9 +255,9 @@ export function VitrineCatalogoClient({
                               href={doc.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-elevated px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-surface-elevated"
                             >
-                              <FileText className="h-3 w-3 text-rose-600" />
+                              <FileText className="h-3 w-3 text-error-fg" />
                               <span className="max-w-[160px] truncate">{doc.nome}</span>
                             </a>
                           ))}
@@ -265,12 +265,12 @@ export function VitrineCatalogoClient({
                       )}
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
                       <div>
-                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
                           Referência
                         </span>
-                        <span className="text-sm font-extrabold text-slate-900">
+                        <span className="text-sm font-extrabold text-foreground">
                           {p.preco_cents > 0 ? formatCents(p.preco_cents, p.moeda) : "Sob consulta"}
                         </span>
                       </div>
@@ -300,13 +300,13 @@ export function VitrineCatalogoClient({
           onClick={() => setSelected(null)}
         >
           <div
-            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900">{selected.nome}</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="text-base font-extrabold text-foreground">{selected.nome}</h3>
+                <p className="text-xs text-muted-foreground">
                   Cód. {selected.codigo}
                   {selected.categoria ? ` • ${selected.categoria}` : ""}
                 </p>
@@ -315,7 +315,7 @@ export function VitrineCatalogoClient({
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Fechar"
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                className="rounded-lg border border-border p-1.5 text-muted-foreground hover:bg-surface-elevated"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -323,7 +323,7 @@ export function VitrineCatalogoClient({
 
             <div className="overflow-y-auto p-5 space-y-4">
               {selected.fotosUrls.length > 0 && (
-                <div className="relative overflow-hidden rounded-xl bg-slate-100">
+                <div className="relative overflow-hidden rounded-xl bg-surface-elevated">
                   <img
                     src={selected.fotosUrls[photoIdx] ?? selected.fotosUrls[0]}
                     alt={selected.nome}
@@ -337,7 +337,7 @@ export function VitrineCatalogoClient({
                           setPhotoIdx((i) => (i - 1 + selected.fotosUrls.length) % selected.fotosUrls.length)
                         }
                         aria-label="Foto anterior"
-                        className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 shadow-sm"
+                        className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-surface/90 p-1.5 shadow-sm"
                       >
                         <ChevronLeft className="h-5 w-5" />
                       </button>
@@ -345,7 +345,7 @@ export function VitrineCatalogoClient({
                         type="button"
                         onClick={() => setPhotoIdx((i) => (i + 1) % selected.fotosUrls.length)}
                         aria-label="Próxima foto"
-                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 shadow-sm"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-surface/90 p-1.5 shadow-sm"
                       >
                         <ChevronRight className="h-5 w-5" />
                       </button>
@@ -355,14 +355,14 @@ export function VitrineCatalogoClient({
               )}
 
               {selected.descricao && (
-                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                <p className="whitespace-pre-line text-sm leading-relaxed text-foreground">
                   {selected.descricao}
                 </p>
               )}
 
               {selected.documentos.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
                     Documentos & Modelos (PDF)
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -372,9 +372,9 @@ export function VitrineCatalogoClient({
                         href={doc.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-elevated"
                       >
-                        <FileText className="h-3.5 w-3.5 text-rose-600" />
+                        <FileText className="h-3.5 w-3.5 text-error-fg" />
                         {doc.nome}
                       </a>
                     ))}
@@ -382,10 +382,10 @@ export function VitrineCatalogoClient({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <div>
-                  <span className="block text-xs text-slate-500">Valor de referência</span>
-                  <strong className="text-lg font-extrabold text-slate-900">
+                  <span className="block text-xs text-muted-foreground">Valor de referência</span>
+                  <strong className="text-lg font-extrabold text-foreground">
                     {selected.preco_cents > 0
                       ? formatCents(selected.preco_cents, selected.moeda)
                       : "Sob consulta"}

@@ -115,7 +115,7 @@ export function ModalEnviarProva({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-info-bg text-info-fg">
               <FileText className="size-4" />
             </span>
             Enviar Prova Digital (Arte/Layout)
@@ -167,7 +167,7 @@ export function ModalEnviarProva({
             />
 
             {arquivo ? (
-              <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
+              <div className="flex items-center justify-between rounded-xl border border-info/30 bg-blue-50/70 p-3 text-xs text-info-fg">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {arquivo.type.includes("pdf") ? (
                     <FileText className="size-6 text-red-500 shrink-0" />
@@ -194,15 +194,15 @@ export function ModalEnviarProva({
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-6 text-center hover:border-blue-400 hover:bg-slate-50 cursor-pointer transition-colors"
+                className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border p-6 text-center hover:border-primary hover:bg-surface-elevated cursor-pointer transition-colors"
               >
-                <div className="size-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 mb-2">
+                <div className="size-10 rounded-full bg-surface-elevated flex items-center justify-center text-muted-foreground mb-2">
                   <UploadCloud className="size-5" />
                 </div>
-                <p className="text-xs font-semibold text-slate-700">
+                <p className="text-xs font-semibold text-foreground">
                   Clique para selecionar ou arraste o arquivo aqui
                 </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-text-subtle mt-0.5">
                   PDF de alta qualidade, JPG ou PNG (até 50MB)
                 </p>
               </div>
@@ -210,19 +210,19 @@ export function ModalEnviarProva({
           </div>
 
           {/* Opção de Envio no WhatsApp */}
-          <div className="flex items-start gap-2.5 rounded-lg border border-slate-100 bg-slate-50/80 p-3">
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-elevated p-3">
             <input
               type="checkbox"
               id="enviar-whatsapp"
               checked={enviarWhatsapp}
               onChange={(e) => setEnviarWhatsapp(e.target.checked)}
-              className="mt-0.5 size-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              className="mt-0.5 size-4 rounded-md border-border-strong text-blue-600 focus:ring-blue-500 cursor-pointer"
             />
             <div className="text-xs">
-              <label htmlFor="enviar-whatsapp" className="font-semibold text-slate-800 cursor-pointer">
+              <label htmlFor="enviar-whatsapp" className="font-semibold text-foreground cursor-pointer">
                 Enviar link de aprovação automaticamente no WhatsApp
               </label>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-muted-foreground mt-0.5">
                 O cliente receberá a prévia com botão de aprovação e também poderá responder "Aprovado" no chat.
               </p>
             </div>

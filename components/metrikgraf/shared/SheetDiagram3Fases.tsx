@@ -178,7 +178,58 @@ export function buildSheetDiagramDataFromOsPlano(
   };
 }
 
-function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
+interface DiagramPalette {
+  ink: string;
+  muted: string;
+  subtle: string;
+  sheetFill: string;
+  pieceFill: string;
+  hatchStroke: string;
+  accentFill: string;
+  accentStroke: string;
+  accentText: string;
+  warnFill: string;
+  warnStroke: string;
+  warnText: string;
+  gripperStroke: string;
+  gripperText: string;
+}
+
+const PRINT_PALETTE: DiagramPalette = {
+  ink: "#0F172A",
+  muted: "#334155",
+  subtle: "#475569",
+  sheetFill: "#FFFFFF",
+  pieceFill: "#F1F5F9",
+  hatchStroke: "#CBD5E1",
+  accentFill: "#DBEAFE",
+  accentStroke: "#1D4ED8",
+  accentText: "#1E3A8A",
+  warnFill: "#FEF3C7",
+  warnStroke: "#D97706",
+  warnText: "#B45309",
+  gripperStroke: "#16A34A",
+  gripperText: "#14532D",
+};
+
+const THEME_PALETTE: DiagramPalette = {
+  ink: "var(--color-text)",
+  muted: "var(--color-text-muted)",
+  subtle: "var(--color-text-muted)",
+  sheetFill: "var(--color-surface)",
+  pieceFill: "var(--color-surface-elevated)",
+  hatchStroke: "var(--color-border-strong)",
+  accentFill: "var(--color-info-bg)",
+  accentStroke: "var(--color-info)",
+  accentText: "var(--color-info-fg)",
+  warnFill: "var(--color-warning-bg)",
+  warnStroke: "var(--color-warning)",
+  warnText: "var(--color-warning-fg)",
+  gripperStroke: "var(--color-success)",
+  gripperText: "var(--color-success-fg)",
+};
+
+function Fase1FolhaMaeSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
   const t = useT();
   const maxBoxW = 246;
   const maxBoxH = 124;
@@ -195,8 +246,8 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
 
     return (
       <svg viewBox="0 0 300 176" className="block h-auto w-full">
-        <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke="#475569" strokeWidth="1" />
-        <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0F172A">
+        <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke={pal.subtle} strokeWidth="1" />
+        <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="700" fill={pal.ink}>
           {t("Comprimento:")} {formatNumberBR(data.metrosLinearesBobina ?? 0, 2, 2)} m
         </text>
         <text
@@ -205,12 +256,12 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
           textAnchor="middle"
           fontSize="9.5"
           fontWeight="700"
-          fill="#0F172A"
+          fill={pal.ink}
           transform={`rotate(-90 14 ${sy + sh / 2})`}
         >
           {t("Boca")} {formatNumberBR(mediaW, 0, 1)}cm
         </text>
-        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.5" />
+        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
         {Array.from({ length: Math.max(0, data.cols - 1) }).map((_, idx) => {
           const ly = r1(sy + ((idx + 1) * sh) / data.cols);
           return (
@@ -220,16 +271,16 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
               y1={ly}
               x2={sx + sw}
               y2={ly}
-              stroke="#64748B"
+              stroke={pal.subtle}
               strokeWidth="1"
               strokeDasharray="4,2.5"
             />
           );
         })}
-        <text x={sx + sw / 2} y={sy + sh / 2 + 3} textAnchor="middle" fontSize="10" fontWeight="800" fill="#1E293B">
+        <text x={sx + sw / 2} y={sy + sh / 2 + 3} textAnchor="middle" fontSize="10" fontWeight="800" fill={pal.ink}>
           {data.cols} {t("faixa(s)")} • {formatNumberBR(data.metrosQuadradosTotais ?? 0, 2, 2)} m²
         </text>
-        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#334155">
+        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
           {t("Bobina Estoque:")} {formatNumberBR(mediaW, 0, 1)}cm • {formatNumberBR(data.metrosLinearesBobina ?? 0, 2, 2)} m
         </text>
       </svg>
@@ -268,8 +319,8 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
             width={w}
             height={h}
             rx="1.5"
-            fill={isMachineTarget ? "#DBEAFE" : "#FFFFFF"}
-            stroke={isMachineTarget ? "#1D4ED8" : "#64748B"}
+            fill={isMachineTarget ? pal.accentFill : pal.sheetFill}
+            stroke={isMachineTarget ? pal.accentStroke : pal.subtle}
             strokeWidth={isMachineTarget ? "1.8" : "0.95"}
             strokeDasharray={isMachineTarget ? undefined : "4,2"}
           />
@@ -279,7 +330,7 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
             textAnchor="middle"
             fontSize={w > 50 ? "9.5" : "8"}
             fontWeight="800"
-            fill={isMachineTarget ? "#1E3A8A" : "#334155"}
+            fill={isMachineTarget ? pal.accentText : pal.muted}
           >
             {isMachineTarget ? `#${n} MÁQ.` : `#${n}`}
           </text>
@@ -290,7 +341,7 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
               textAnchor="middle"
               fontSize="7.4"
               fontWeight="700"
-              fill={isMachineTarget ? "#1D4ED8" : "#475569"}
+              fill={isMachineTarget ? pal.accentText : pal.subtle}
             >
               {formatNumberBR(grid.partW, 0, 1)}×{formatNumberBR(grid.partH, 0, 1)}
             </text>
@@ -311,23 +362,23 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" strokeWidth="1.5" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke={pal.hatchStroke} strokeWidth="1.5" />
         </pattern>
       </defs>
 
-      <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke="#475569" strokeWidth="1" />
-      <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#0F172A">
+      <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke={pal.subtle} strokeWidth="1" />
+      <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
         {t("Folha Inteira:")} {formatNumberBR(fmLong, 0, 1)}×{formatNumberBR(fmShort, 0, 1)} cm
       </text>
 
-      <line x1="22" y1={sy} x2="22" y2={sy + sh} stroke="#475569" strokeWidth="1" />
+      <line x1="22" y1={sy} x2="22" y2={sy + sh} stroke={pal.subtle} strokeWidth="1" />
       <text
         x="13"
         y={sy + sh / 2}
         textAnchor="middle"
         fontSize="9"
         fontWeight="700"
-        fill="#0F172A"
+        fill={pal.ink}
         transform={`rotate(-90 13 ${sy + sh / 2})`}
       >
         {formatNumberBR(fmShort, 0, 1)} cm
@@ -340,12 +391,12 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
         height={sh}
         rx="2"
         fill={`url(#${hatchId})`}
-        stroke="#0F172A"
+        stroke={pal.ink}
         strokeWidth="1.5"
       />
       {cuts}
 
-      <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#334155">
+      <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
         {data.substratoTipo === "chapa" ? t("Chapa:") : t("Guilhotina:")}{" "}
         {data.folhasInteirasEstoque} {t("fl(s)")} → {data.formatoCorteN}×{" "}
         {formatNumberBR(grid.partW, 0, 1)}×{formatNumberBR(grid.partH, 0, 1)} cm
@@ -354,7 +405,7 @@ function Fase1FolhaMaeSvg({ data }: { data: SheetDiagram3FasesData }) {
   );
 }
 
-function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
+function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
   const t = useT();
   const maxBoxW = 246;
   const maxBoxH = 124;
@@ -389,8 +440,8 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
             width={pw}
             height={ph}
             rx="1.5"
-            fill="#F1F5F9"
-            stroke="#0F172A"
+            fill={pal.pieceFill}
+            stroke={pal.ink}
             strokeWidth="1.1"
           />,
         );
@@ -400,12 +451,12 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
 
     return (
       <svg viewBox="0 0 300 176" className="block h-auto w-full">
-        <text x="150" y="12" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#0F172A">
+        <text x="150" y="12" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
           {t("Impressão na Bobina")} ({cols} {t("por largura")})
         </text>
-        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
+        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
         {cells}
-        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#334155">
+        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
           {cols} {t("faixa(s)")} ({data.rotated ? t("Rot. 90°") : "0°"}) • {t("Sangria")} {data.sangriaMm}mm
         </text>
       </svg>
@@ -465,8 +516,8 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
             width={pw}
             height={ph}
             rx="1.5"
-            fill={idx === 1 && data.tiroRetiro ? "#E0F2FE" : "#F1F5F9"}
-            stroke="#0F172A"
+            fill={idx === 1 && data.tiroRetiro ? pal.accentFill : pal.pieceFill}
+            stroke={pal.ink}
             strokeWidth="1.05"
             strokeDasharray="3,1.8"
           />
@@ -477,7 +528,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
               textAnchor="middle"
               fontSize={pw > 40 ? "9" : "7.5"}
               fontWeight="800"
-              fill="#0F172A"
+              fill={pal.ink}
             >
               {idx === 1 && data.tiroRetiro ? `#${idx} TR` : `#${idx}`}
             </text>
@@ -489,7 +540,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
               textAnchor="middle"
               fontSize="7"
               fontWeight="600"
-              fill="#475569"
+              fill={pal.subtle}
             >
               {formatNumberBR(pieceDrawW, 1, 1)}×{formatNumberBR(pieceDrawH, 1, 1)}
             </text>
@@ -510,29 +561,29 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <line x1="0" y1="0" x2="0" y2="5" stroke="#16A34A" strokeWidth="1.4" />
+          <line x1="0" y1="0" x2="0" y2="5" stroke={pal.gripperStroke} strokeWidth="1.4" />
         </pattern>
       </defs>
 
-      <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke="#475569" strokeWidth="1" />
-      <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#0F172A">
+      <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke={pal.subtle} strokeWidth="1" />
+      <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
         {t("Folha Máq.:")} {formatNumberBR(sheetW, 0, 1)}×{formatNumberBR(sheetH, 0, 1)} cm
       </text>
 
-      <line x1="22" y1={sy} x2="22" y2={sy + sh} stroke="#475569" strokeWidth="1" />
+      <line x1="22" y1={sy} x2="22" y2={sy + sh} stroke={pal.subtle} strokeWidth="1" />
       <text
         x="13"
         y={sy + sh / 2}
         textAnchor="middle"
         fontSize="9"
         fontWeight="700"
-        fill="#0F172A"
+        fill={pal.ink}
         transform={`rotate(-90 13 ${sy + sh / 2})`}
       >
         {formatNumberBR(sheetH, 0, 1)} cm
       </text>
 
-      <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.5" />
+      <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
 
       {pincaPx > 0 && (
         <g>
@@ -542,7 +593,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
             width={pincaPx}
             height={sh}
             fill={`url(#${hatchId})`}
-            stroke="#16A34A"
+            stroke={pal.gripperStroke}
             strokeWidth="1"
           />
           <text
@@ -551,7 +602,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
             textAnchor="middle"
             fontSize="6.5"
             fontWeight="800"
-            fill="#14532D"
+            fill={pal.gripperText}
             transform={`rotate(-90 ${sx + pincaPx / 2} ${sy + sh / 2})`}
           >
             {t("PINÇA")} {data.gripperMm}mm
@@ -561,7 +612,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
 
       {pieces}
 
-      <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#334155">
+      <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
         {data.pecasPorFolha} {t("pçs/lado")} ({cols}×{rows} •{" "}
         {data.rotated ? t("Rot. 90°") : "0°"}) • {data.folhasBrutasMaquina} {t("fls máq.")}
       </text>
@@ -569,7 +620,7 @@ function Fase2FolhaMaquinaSvg({ data }: { data: SheetDiagram3FasesData }) {
   );
 }
 
-function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
+function Fase3PecaFinalSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
   const t = useT();
   const maxBoxW = 196;
   const maxBoxH = 104;
@@ -596,20 +647,20 @@ function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
   return (
     <svg viewBox="0 0 300 176" className="block h-auto w-full">
       {/* Cota largura final */}
-      <line x1={ix} y1="16" x2={ix + iw} y2="16" stroke="#1D4ED8" strokeWidth="1.2" />
-      <text x={ix + iw / 2} y="12" textAnchor="middle" fontSize="9.8" fontWeight="800" fill="#1E3A8A">
+      <line x1={ix} y1="16" x2={ix + iw} y2="16" stroke={pal.accentStroke} strokeWidth="1.2" />
+      <text x={ix + iw / 2} y="12" textAnchor="middle" fontSize="9.8" fontWeight="800" fill={pal.accentText}>
         {t("Final:")} {formatNumberBR(data.comercialWCm, 1, 1)}×{formatNumberBR(data.comercialHCm, 1, 1)} cm
       </text>
 
       {/* Cota altura final */}
-      <line x1={Math.max(22, ox - 10)} y1={iy} x2={Math.max(22, ox - 10)} y2={iy + ih} stroke="#1D4ED8" strokeWidth="1.2" />
+      <line x1={Math.max(22, ox - 10)} y1={iy} x2={Math.max(22, ox - 10)} y2={iy + ih} stroke={pal.accentStroke} strokeWidth="1.2" />
       <text
         x={Math.max(13, ox - 19)}
         y={iy + ih / 2}
         textAnchor="middle"
         fontSize="9"
         fontWeight="700"
-        fill="#1E3A8A"
+        fill={pal.accentText}
         transform={`rotate(-90 ${Math.max(13, ox - 19)} ${iy + ih / 2})`}
       >
         {formatNumberBR(data.comercialHCm, 1, 1)} cm
@@ -623,8 +674,8 @@ function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
           width={ow}
           height={oh}
           rx="2.5"
-          fill="#FEF3C7"
-          stroke="#D97706"
+          fill={pal.warnFill}
+          stroke={pal.warnStroke}
           strokeWidth="1.15"
           strokeDasharray="4,2.5"
         />
@@ -637,8 +688,8 @@ function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
         width={iw}
         height={ih}
         rx="2"
-        fill="#FFFFFF"
-        stroke="#0F172A"
+        fill={pal.sheetFill}
+        stroke={pal.ink}
         strokeWidth="1.6"
       />
 
@@ -648,7 +699,7 @@ function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
         textAnchor="middle"
         fontSize="11"
         fontWeight="800"
-        fill="#0F172A"
+        fill={pal.ink}
       >
         {formatNumberBR(data.comercialWCm, 1, 1)}×{formatNumberBR(data.comercialHCm, 1, 1)} cm
       </text>
@@ -658,19 +709,19 @@ function Fase3PecaFinalSvg({ data }: { data: SheetDiagram3FasesData }) {
         textAnchor="middle"
         fontSize="8.5"
         fontWeight="700"
-        fill="#475569"
+        fill={pal.subtle}
       >
         {coresLabel}
         {data.tiroRetiro ? " • TR" : ""}
         {data.paginasOuVias > 1 ? ` • ${data.paginasOuVias} p/v` : ""}
       </text>
 
-      <text x="150" y="154" textAnchor="middle" fontSize="8.2" fontWeight="700" fill="#B45309">
+      <text x="150" y="154" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={pal.warnText}>
         {hasBleed
           ? `${t("Bruto c/ sangria:")} ${formatNumberBR(data.prodWCm, 1, 1)}×${formatNumberBR(data.prodHCm, 1, 1)} cm (${data.sangriaMm}mm)`
           : t("Corte seco (sem sangria)")}
       </text>
-      <text x="150" y="168" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#334155">
+      <text x="150" y="168" textAnchor="middle" fontSize="8.5" fontWeight="700" fill={pal.muted}>
         {typeof data.aparaPct === "number"
           ? `${t("Apara:")} ${formatNumberBR(data.aparaPct, 1, 1)}% • ${data.formatoCorteLabel}`
           : data.formatoCorteLabel}
@@ -694,6 +745,13 @@ export function SheetDiagram3Fases({
 }) {
   const t = useT();
   const multiPlano = (totalPlanos ?? 1) > 1;
+  const pal = printMode ? PRINT_PALETTE : THEME_PALETTE;
+  const cardCls = printMode
+    ? "relative flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2"
+    : "relative flex flex-col justify-between rounded-lg border border-border bg-surface-elevated p-2";
+  const titleCls = printMode
+    ? "text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700"
+    : "text-[10.5px] font-extrabold uppercase tracking-wide text-foreground";
   return (
     <div
       className={
@@ -702,32 +760,32 @@ export function SheetDiagram3Fases({
           : "grid grid-cols-1 gap-2.5 md:grid-cols-3"
       }
     >
-      <div className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+      <div className={cardCls}>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-1 px-0.5">
-          <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700">
+          <span className={titleCls}>
             1. {t("Folha Mãe / Corte")}
           </span>
           {multiPlano && (
-            <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[9.5px] font-bold text-blue-800">
+            <span className="rounded-md bg-info-bg px-1.5 py-0.5 text-[9.5px] font-bold text-info-fg">
               {t("Plano")} {(planoIndex ?? 0) + 1}/{totalPlanos}: {formatNumberBR(data.corteWCm, 0, 1)}×{formatNumberBR(data.corteHCm, 0, 1)}cm
             </span>
           )}
         </div>
-        <Fase1FolhaMaeSvg data={data} />
+        <Fase1FolhaMaeSvg data={data} pal={pal} />
       </div>
 
-      <div className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+      <div className={cardCls}>
         <div className="mb-1 flex items-center justify-between gap-1 px-0.5">
-          <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700">
+          <span className={titleCls}>
             2. {t("Folha na Máquina")}
           </span>
         </div>
-        <Fase2FolhaMaquinaSvg data={data} />
+        <Fase2FolhaMaquinaSvg data={data} pal={pal} />
       </div>
 
-      <div className="relative flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+      <div className={cardCls}>
         <div className="mb-1 flex items-center justify-between gap-1 px-0.5">
-          <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700">
+          <span className={titleCls}>
             3. {t("Formato Final / Peça")}
           </span>
           {onExpand && (
@@ -735,13 +793,13 @@ export function SheetDiagram3Fases({
               type="button"
               onClick={onExpand}
               title={t("Expandir esquema de corte interativo")}
-              className="rounded-md border border-slate-200 bg-white p-1 text-slate-600 shadow-2xs transition hover:bg-slate-100 hover:text-slate-900"
+              className="rounded-md border border-border bg-surface p-1 text-muted-foreground shadow-2xs transition hover:bg-surface-elevated hover:text-foreground"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
           )}
         </div>
-        <Fase3PecaFinalSvg data={data} />
+        <Fase3PecaFinalSvg data={data} pal={pal} />
       </div>
     </div>
   );

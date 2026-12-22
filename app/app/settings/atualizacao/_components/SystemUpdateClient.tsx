@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   CheckCircle2,
   GitCommitHorizontal,
+  KeyRound,
   Loader2,
   RefreshCw,
   Save,
@@ -17,7 +18,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
-import type { SystemUpdateSettings } from "@/lib/system/local-version";
+import type {
+  PublicSystemUpdateSettings,
+  SystemUpdateSettings,
+} from "@/lib/system/local-version";
 
 export interface InitialSystemUpdateState {
   current_version: string;
@@ -30,7 +34,7 @@ export interface InitialSystemUpdateState {
   remote_checked: boolean;
   remote_error: string | null;
   update_available: boolean;
-  config: SystemUpdateSettings;
+  config: PublicSystemUpdateSettings;
 }
 
 const FREQUENCIAS: Array<{ value: SystemUpdateSettings["frequencia"]; label: string }> = [
@@ -42,20 +46,23 @@ const FREQUENCIAS: Array<{ value: SystemUpdateSettings["frequencia"]; label: str
 
 export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateState }) {
   const [status, setStatus] = useState<InitialSystemUpdateState>(initial);
-  const [form, setForm] = useState<SystemUpdateSettings>(initial.config);
-  const [savedForm, setSavedForm] = useState<SystemUpdateSettings>(initial.config);
+  const [form, setForm] = useState<PublicSystemUpdateSettings>(initial.config);
+  const [savedForm, setSavedForm] = useState<PublicSystemUpdateSettings>(initial.config);
+  const [githubTokenInput, setGithubTokenInput] = useState("");
   const [checking, setChecking] = useState(false);
   const [triggering, setTriggering] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(savedForm);
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(savedForm) || githubTokenInput.trim().length > 0;
 
   async function verificarAgora() {
     setChecking(true);
     try {
-      const res = await apiClient.get<InitialSystemUpdateState>(
+      const envelope = await apiClient.get<{ data: InitialSystemUpdateState }>(
         "/api/v1/settings/system-update?force=1",
       );
+      const res = envelope?.data;
       if (res) {
         setStatus((prev) => ({
           ...prev,
@@ -80,11 +87,14 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
   async function dispararAtualizacao() {
     setTriggering(true);
     try {
-      const res = await apiClient.post<{
-        triggered: boolean;
-        message: string;
-        config?: SystemUpdateSettings;
+      const envelope = await apiClient.post<{
+        data: {
+          triggered: boolean;
+          message: string;
+          config?: PublicSystemUpdateSettings;
+        };
       }>("/api/v1/settings/system-update", {});
+      const res = envelope?.data;
       if (res?.config) {
         setForm(res.config);
         setSavedForm(res.config);
@@ -101,14 +111,21 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
     e.preventDefault();
     startTransition(async () => {
       try {
-        const res = await apiClient.put<SystemUpdateSettings>(
+        const { has_github_token: _ignored, ...payloadBase } = form;
+        void _ignored;
+        const envelope = await apiClient.put<{ data: PublicSystemUpdateSettings }>(
           "/api/v1/settings/system-update",
-          form,
+          {
+            ...payloadBase,
+            ...(githubTokenInput.trim() ? { github_token: githubTokenInput.trim() } : {}),
+          },
         );
-        const atualizado = res ?? form;
+        const atualizado = envelope?.data ?? form;
         setForm(atualizado);
         setSavedForm(atualizado);
+        setGithubTokenInput("");
         toast.success("Configurações de atualização salvas.");
+        void verificarAgora();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erro ao salvar configuração.");
       }
@@ -137,10 +154,14 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
                   <ArrowUpCircle className="h-3.5 w-3.5" />
                   Atualização disponível
                 </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              ) : status.remote_checked ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2.5 py-0.5 text-xs font-semibold text-success-fg">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Sistema atualizado
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2.5 py-0.5 text-xs font-semibold text-warning-fg">
+                  Verificação pendente
                 </span>
               )}
             </div>
@@ -214,7 +235,7 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
         )}
 
         {status.remote_error && (
-          <p className="text-xs text-amber-600">
+          <p className="rounded-lg border border-warning/30 bg-warning-bg px-3 py-2 text-xs text-warning-fg">
             Aviso na verificação remota: {status.remote_error}
           </p>
         )}
@@ -272,7 +293,7 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
                     frequencia: e.target.value as SystemUpdateSettings["frequencia"],
                   }))
                 }
-                className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-hidden focus:border-primary"
+                className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-hidden focus:border-primary"
               >
                 {FREQUENCIAS.map((f) => (
                   <option key={f.value} value={f.value}>
@@ -317,6 +338,26 @@ export function SystemUpdateClient({ initial }: { initial: InitialSystemUpdateSt
                 value={form.webhook_url}
                 onChange={(e) => setForm((prev) => ({ ...prev, webhook_url: e.target.value }))}
                 placeholder="http://localhost:9000/hooks/update"
+                className="h-9 font-mono text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="update-gh-token" className="flex items-center gap-1.5 text-xs font-semibold">
+                <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                Token do GitHub (opcional — necessário apenas se o repositório for privado)
+              </Label>
+              <Input
+                id="update-gh-token"
+                type="password"
+                autoComplete="new-password"
+                value={githubTokenInput}
+                onChange={(e) => setGithubTokenInput(e.target.value)}
+                placeholder={
+                  form.has_github_token
+                    ? "Token salvo (deixe em branco para manter ou cole um novo para substituir)"
+                    : "github_pat_... (permissão Contents: Read-only)"
+                }
                 className="h-9 font-mono text-xs"
               />
             </div>

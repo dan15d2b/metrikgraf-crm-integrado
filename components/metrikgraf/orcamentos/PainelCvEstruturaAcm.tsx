@@ -126,13 +126,13 @@ export function PainelCvEstruturaAcm({
 
   if (!isPanelActive) {
     return (
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 shadow-2xs">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <Wrench className="h-3.5 w-3.5 text-slate-500" />
-          <span className="font-semibold text-slate-700">
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2 shadow-2xs">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Wrench className="h-3.5 w-3.5 text-muted-foreground" />
+          <span className="font-semibold text-foreground">
             Estrutura Metálica / Bandeja ACM
           </span>
-          <span className="text-slate-500">(desativada)</span>
+          <span className="text-muted-foreground">(desativada)</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {permiteEstruturaMetalica && (
@@ -150,7 +150,7 @@ export function PainelCvEstruturaAcm({
                   },
                 }));
               }}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             >
               <Wrench className="h-3.5 w-3.5" />
               Ativar Estrutura Metálica
@@ -164,7 +164,7 @@ export function PainelCvEstruturaAcm({
                 setExpanded(true);
                 updateChapa({ tipoServico: "bandeja_acm" });
               }}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             >
               <Layers className="h-3.5 w-3.5" />
               Ativar Bandeja ACM
@@ -176,10 +176,10 @@ export function PainelCvEstruturaAcm({
   }
 
   return (
-    <section className="rounded-xl border border-slate-300 bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+    <section className="rounded-xl border border-border-strong bg-surface shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-elevated px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+          <span className="text-xs font-bold uppercase tracking-wide text-foreground">
             Comunicação Visual — Estrutura & Bandeja
           </span>
           <div className="flex items-center gap-1">
@@ -190,7 +190,7 @@ export function PainelCvEstruturaAcm({
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeTab === "metalon"
                     ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    : "border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                 }`}
               >
                 <Wrench className="h-3.5 w-3.5" />
@@ -204,7 +204,7 @@ export function PainelCvEstruturaAcm({
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeTab === "acm"
                     ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    : "border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
@@ -218,7 +218,7 @@ export function PainelCvEstruturaAcm({
           <button
             type="button"
             onClick={onExpandVisual}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-elevated"
           >
             <Maximize2 className="h-3.5 w-3.5" />
             Abrir Raio-X / Corte Ampliado
@@ -233,7 +233,7 @@ export function PainelCvEstruturaAcm({
                 chapaConfig: pl.chapaConfig ? { ...pl.chapaConfig, tipoServico: "chapa_plana" } : pl.chapaConfig,
               }));
             }}
-            className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            className="inline-flex items-center rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-surface-elevated"
           >
             Desativar
           </button>
@@ -243,8 +243,8 @@ export function PainelCvEstruturaAcm({
       <div className="p-4">
         {activeTab === "metalon" && permiteEstruturaMetalica && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated px-3 py-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-foreground">
                 <input
                   type="checkbox"
                   checked={mCfg.enabled}
@@ -266,7 +266,7 @@ export function PainelCvEstruturaAcm({
               </label>
 
               {compensacaoAcmCm > 0 && (
-                <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-900">
+                <span className="rounded-lg border border-info/30 bg-info-bg px-2.5 py-1 text-xs font-semibold text-info-fg">
                   Compensação ACM ({formatNumberBR(espessuraAcmMm, 0, 1)}mm + {formatNumberBR(folgaEncaixeMm, 0, 1)}mm folga): estrutura reduzida em{" "}
                   <strong className="font-mono">-{formatNumberBR(compensacaoAcmCm, 2)} cm/lado</strong> (
                   {formatNumberBR(mRes.larguraCm, 1)}×{formatNumberBR(mRes.alturaCm, 1)} cm)
@@ -301,7 +301,7 @@ export function PainelCvEstruturaAcm({
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <div className="flex flex-col gap-1">
-                <label className="block text-xs font-semibold text-slate-700">Tipo de Montagem ACM</label>
+                <label className="block text-xs font-semibold text-foreground">Tipo de Montagem ACM</label>
                 <select
                   value={chapaCfg.tipoServico}
                   onChange={(e) =>
@@ -309,7 +309,7 @@ export function PainelCvEstruturaAcm({
                       tipoServico: e.target.value as "chapa_plana" | "bandeja_acm" | "totem_3d",
                     })
                   }
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                 >
                   <option value="chapa_plana">Chapa Plana (sem dobra)</option>
                   <option value="bandeja_acm">Bandeja ACM (Dobra V-Groove)</option>
@@ -318,7 +318,7 @@ export function PainelCvEstruturaAcm({
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Espessura do ACM (mm)</label>
+                <label className="text-xs font-semibold text-foreground">Espessura do ACM (mm)</label>
                 <input
                   type="number"
                   min={1}
@@ -329,12 +329,12 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 1) updateChapa({ espessuraAcmMm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Folga de Encaixe (mm/lado)</label>
+                <label className="text-xs font-semibold text-foreground">Folga de Encaixe (mm/lado)</label>
                 <input
                   type="number"
                   min={0}
@@ -345,12 +345,12 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 0) updateChapa({ folgaEncaixeMm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Aba de Dobra (cm)</label>
+                <label className="text-xs font-semibold text-foreground">Aba de Dobra (cm)</label>
                 <input
                   type="number"
                   min={0}
@@ -369,12 +369,12 @@ export function PainelCvEstruturaAcm({
                       });
                     }
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-slate-700">Retorno Interno (cm)</label>
+                <label className="text-xs font-semibold text-foreground">Retorno Interno (cm)</label>
                 <input
                   type="number"
                   min={0}
@@ -385,21 +385,21 @@ export function PainelCvEstruturaAcm({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 0) updateChapa({ retornoDobraCm: v });
                   }}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-900 outline-hidden focus:border-indigo-500"
+                  className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </div>
             </div>
 
             {isBandejaAtiva && (
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-info/30 bg-info-bg p-3.5 text-xs sm:grid-cols-3">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-info-fg">
                     Medida Externa da Bandeja ACM
                   </div>
-                  <div className="mt-0.5 font-mono text-sm font-extrabold text-indigo-950">
+                  <div className="mt-0.5 font-mono text-sm font-extrabold text-info-fg">
                     {formatNumberBR(plano.larguraCm, 1)} × {formatNumberBR(plano.alturaCm, 1)} cm
                   </div>
-                  <div className="mt-0.5 text-[11px] text-indigo-800">
+                  <div className="mt-0.5 text-[11px] text-info-fg">
                     Planificada (com abas):{" "}
                     <strong className="font-mono">
                       {formatNumberBR(
@@ -423,28 +423,28 @@ export function PainelCvEstruturaAcm({
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-info-fg">
                     Compensação de Espessura ({formatNumberBR(espessuraAcmMm, 0, 1)}mm)
                   </div>
-                  <div className="mt-0.5 font-mono text-sm font-extrabold text-indigo-950">
+                  <div className="mt-0.5 font-mono text-sm font-extrabold text-info-fg">
                     -{formatNumberBR(compensacaoAcmCm, 2)} cm por lado (-
                     {formatNumberBR(compensacaoAcmCm * 2, 2)} cm total)
                   </div>
-                  <div className="mt-0.5 text-[11px] text-indigo-800">
+                  <div className="mt-0.5 text-[11px] text-info-fg">
                     ACM {formatNumberBR(espessuraAcmMm, 0, 1)} mm + folga{" "}
                     {formatNumberBR(folgaEncaixeMm, 0, 1)} mm aplicada automaticamente no Metalon.
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-info-fg">
                     Medida Interna da Estrutura Metalon
                   </div>
-                  <div className="mt-0.5 font-mono text-sm font-extrabold text-emerald-800">
+                  <div className="mt-0.5 font-mono text-sm font-extrabold text-success-fg">
                     {formatNumberBR(Math.max(10, plano.larguraCm - compensacaoAcmCm * 2), 2)} ×{" "}
                     {formatNumberBR(Math.max(10, plano.alturaCm - compensacaoAcmCm * 2), 2)} cm
                   </div>
-                  <div className="mt-0.5 text-[11px] text-indigo-800">
+                  <div className="mt-0.5 text-[11px] text-info-fg">
                     Encaixe preciso por dentro da bandeja dobrada.
                   </div>
                 </div>

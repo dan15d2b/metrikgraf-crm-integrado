@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { ArrowCircleUp } from "@/lib/ui/icons";
 import { apiClient } from "@/lib/api/client";
+import { useWorkspaceTabs } from "@/components/shell/WorkspaceTabsProvider";
 import { cn } from "@/lib/utils";
 
 interface LocalSystemVersionResponse {
@@ -15,7 +16,7 @@ interface LocalSystemVersionResponse {
 }
 
 /**
- * Rodapé da sidebar: mostra a versão real instalada (ex.: v0.1.0 · fcdccba)
+ * Rodapé da sidebar: mostra a versão real instalada (ex.: v0.1.0 · 041264a)
  * e exibe o botão/aviso "Atualizar" SOMENTE quando houver atualização disponível.
  */
 export function VersionFooter({
@@ -25,13 +26,14 @@ export function VersionFooter({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
+  const workspaceTabs = useWorkspaceTabs();
   const { data } = useQuery({
     queryKey: ["local-system-version"],
     queryFn: async () => {
-      const res = await apiClient.get<LocalSystemVersionResponse>(
+      const envelope = await apiClient.get<{ data: LocalSystemVersionResponse }>(
         "/api/v1/settings/system-update",
       );
-      return res;
+      return envelope.data;
     },
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
@@ -44,11 +46,33 @@ export function VersionFooter({
   const label = `${ver}${sha}`;
   const mostrarAtualizacao = Boolean(data.can_manage && data.update_available);
 
+  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    onNavigate?.();
+    if (
+      !workspaceTabs ||
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    if (typeof window !== "undefined" && window.innerWidth < 768) return;
+    e.preventDefault();
+    workspaceTabs.openOrFocusTab({
+      href: "/app/settings/atualizacao",
+      title: "Atualização do sistema",
+      resetToHref: true,
+    });
+  };
+
   return (
     <div className="space-y-1">
       <Link
         href="/app/settings/atualizacao"
-        onClick={onNavigate}
+        onClick={handleClick}
         title={`Versão instalada: ${label}`}
         className={cn(
           "block rounded-md px-3 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground",
@@ -61,7 +85,7 @@ export function VersionFooter({
       {mostrarAtualizacao && (
         <Link
           href="/app/settings/atualizacao"
-          onClick={onNavigate}
+          onClick={handleClick}
           title={
             data.latest_sha
               ? `Nova atualização disponível (${data.latest_sha})`

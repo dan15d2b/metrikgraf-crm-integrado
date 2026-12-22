@@ -383,16 +383,6 @@ export function FichaHeader({
             {ativo ? t("Ativo") : t("Inativo")}
           </button>
         )}
-        <span
-          className="rounded-full border px-2.5 py-1 text-[10.5px] font-semibold"
-          style={{
-            borderColor: badgeColor ?? "var(--crm-accent)",
-            backgroundColor: "var(--crm-accent-soft)",
-            color: badgeColor ?? "var(--crm-accent)",
-          }}
-        >
-          {t("100% Editável")}
-        </span>
       </div>
     </div>
   );
@@ -428,7 +418,7 @@ export function PresetImportBar({
           style={{ color: "var(--crm-text-muted)" }}
         >
           <Download className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
-          <span>{t("Importar Preset do Catálogo Mestre (100% Editável)")}</span>
+          <span>{t("Importar Preset do Catálogo Mestre")}</span>
         </div>
         <button
           type="button"

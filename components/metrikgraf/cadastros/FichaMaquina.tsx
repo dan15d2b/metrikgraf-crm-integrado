@@ -541,9 +541,9 @@ export function FichaMaquina({
               <button
                 type="button"
                 onClick={() => setCalcModalOpen(true)}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-info/35 bg-info-bg px-3 text-xs font-bold text-info-fg shadow-2xs transition hover:bg-info-bg"
               >
-                <Calculator className="h-4 w-4 text-sky-700" />
+                <Calculator className="h-4 w-4 text-info-fg" />
                 {t("Calcular Custo Real (Toner + Peças)")}
               </button>
             </div>
@@ -649,9 +649,9 @@ export function FichaMaquina({
               <button
                 type="button"
                 onClick={() => setCalcModalOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-bold text-sky-900 shadow-2xs transition hover:bg-sky-100"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-info/35 bg-info-bg px-3 text-xs font-bold text-info-fg shadow-2xs transition hover:bg-info-bg"
               >
-                <Calculator className="h-4 w-4 text-sky-700" />
+                <Calculator className="h-4 w-4 text-info-fg" />
                 {t("Calcular Custo Real (Tinta + Cabeça + Peças)")}
               </button>
             </div>
@@ -1164,7 +1164,7 @@ export function FichaMaquina({
                       : t("Densidades / Coberturas (DENS — ligadas ao Orçamento)")
                   }
                 />
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-muted-foreground">
                   {isDigitalClickTable
                     ? t(
                         "Cada modo (Leve / Médio / HQ) aplica automaticamente o preço de A4 (≤33cm), A3 (33,1–48,6cm) ou Banner (≥48,7cm) conforme o corte da folha no orçamento.",
@@ -1189,24 +1189,24 @@ export function FichaMaquina({
                     },
                   ])
                 }
-                className="rounded-md border border-sky-700 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                className="rounded-md border border-sky-700 bg-info-bg px-2.5 py-1 text-xs font-semibold text-info-fg hover:bg-info-bg"
               >
                 + {t("Adicionar Densidade")}
               </button>
             </div>
 
-            <div className="overflow-x-auto rounded-md border border-slate-200">
+            <div className="overflow-x-auto rounded-md border border-border">
               {isDigitalClickTable ? (
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600">
+                    <tr className="border-b border-border bg-surface-elevated text-[10px] font-bold uppercase text-muted-foreground">
                       <th className="min-w-[140px] px-2 py-1.5 text-left">Modo / Qualidade</th>
-                      <th className="w-[74px] px-1 py-1.5 text-right text-slate-600">A4 P&amp;B</th>
-                      <th className="w-[74px] px-1 py-1.5 text-right text-slate-600">A3 P&amp;B</th>
-                      <th className="w-[78px] px-1 py-1.5 text-right text-slate-600">Banner P&amp;B</th>
-                      <th className="w-[74px] px-1 py-1.5 text-right text-sky-800">A4 Cor</th>
-                      <th className="w-[74px] px-1 py-1.5 text-right text-sky-800">A3 Cor</th>
-                      <th className="w-[78px] px-1 py-1.5 text-right text-sky-800">Banner Cor</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-muted-foreground">A4 P&amp;B</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-muted-foreground">A3 P&amp;B</th>
+                      <th className="w-[78px] px-1 py-1.5 text-right text-muted-foreground">Banner P&amp;B</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-info-fg">A4 Cor</th>
+                      <th className="w-[74px] px-1 py-1.5 text-right text-info-fg">A3 Cor</th>
+                      <th className="w-[78px] px-1 py-1.5 text-right text-info-fg">Banner Cor</th>
                       <th className="w-[76px] px-1 py-1.5 text-right">Vel (fl/h)</th>
                       <th className="w-8 px-1 py-1.5"></th>
                     </tr>
@@ -1215,7 +1215,7 @@ export function FichaMaquina({
                     {densModes.map((dm, idx) => {
                       const vtb = getModeVtb(dm);
                       return (
-                        <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
+                        <tr key={`${dm.id}-${idx}`} className="border-b border-border">
                           <td className="px-1.5 py-1">
                             <input
                               type="text"
@@ -1225,7 +1225,7 @@ export function FichaMaquina({
                                 next[idx] = { ...dm, label: e.target.value };
                                 saveDensModes(next);
                               }}
-                              className="h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-700"
+                              className="h-7 w-full rounded-md border border-border bg-surface px-2 text-xs font-medium outline-hidden focus:border-primary"
                             />
                           </td>
                           {[0, 1, 2, 3, 4, 5].map((pos) => (
@@ -1236,10 +1236,10 @@ export function FichaMaquina({
                                 min={0}
                                 value={vtb[pos] ?? 0}
                                 onChange={(e) => updateModeVtb(idx, dm, pos, parseFloat(e.target.value))}
-                                className={`h-7 w-full rounded-md border px-1 text-right font-mono text-[11px] font-semibold outline-hidden focus:border-sky-700 ${
+                                className={`h-7 w-full rounded-md border px-1 text-right font-mono text-[11px] font-semibold outline-hidden focus:border-primary ${
                                   pos >= 3
-                                    ? "border-sky-200 bg-sky-50/40 text-sky-950"
-                                    : "border-slate-200 bg-white text-slate-800"
+                                    ? "border-info/30 bg-sky-50/40 text-info-fg"
+                                    : "border-border bg-surface text-foreground"
                                 }`}
                               />
                             </td>
@@ -1259,14 +1259,14 @@ export function FichaMaquina({
                                 };
                                 saveDensModes(next);
                               }}
-                              className="h-7 w-full rounded-md border border-slate-200 bg-white px-1 text-right font-mono text-[11px] outline-hidden focus:border-sky-700"
+                              className="h-7 w-full rounded-md border border-border bg-surface px-1 text-right font-mono text-[11px] outline-hidden focus:border-primary"
                             />
                           </td>
                           <td className="px-1 py-1 text-center">
                             <button
                               type="button"
                               onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
-                              className="text-sm font-bold text-slate-400 hover:text-red-600"
+                              className="text-sm font-bold text-text-subtle hover:text-error-fg"
                             >
                               ×
                             </button>
@@ -1276,7 +1276,7 @@ export function FichaMaquina({
                     })}
                     {densModes.length === 0 && (
                       <tr>
-                        <td colSpan={9} className="px-3 py-4 text-center text-xs text-slate-400">
+                        <td colSpan={9} className="px-3 py-4 text-center text-xs text-text-subtle">
                           Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
                         </td>
                       </tr>
@@ -1286,7 +1286,7 @@ export function FichaMaquina({
               ) : (
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
+                    <tr className="border-b border-border bg-surface-elevated text-[10.5px] font-bold uppercase text-muted-foreground">
                       <th className="w-28 px-2 py-1.5 text-left">Código</th>
                       <th className="px-2 py-1.5 text-left">Nome (exibido em DENS)</th>
                       <th className="w-28 px-2 py-1.5 text-right">Custo (R$)</th>
@@ -1297,7 +1297,7 @@ export function FichaMaquina({
                   </thead>
                   <tbody>
                     {densModes.map((dm, idx) => (
-                      <tr key={`${dm.id}-${idx}`} className="border-b border-slate-100">
+                      <tr key={`${dm.id}-${idx}`} className="border-b border-border">
                         <td className="px-1.5 py-1">
                           <input
                             type="text"
@@ -1307,7 +1307,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, id: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 font-mono text-xs outline-hidden focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-border bg-surface px-1.5 font-mono text-xs outline-hidden focus:border-primary"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1319,7 +1319,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, label: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs font-medium outline-hidden focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-border bg-surface px-2 text-xs font-medium outline-hidden focus:border-primary"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1334,7 +1334,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, custo_unitario: Number.isFinite(v) && v >= 0 ? v : 0 };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-semibold outline-hidden focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-border bg-surface px-1.5 text-right font-mono text-xs font-semibold outline-hidden focus:border-primary"
                           />
                         </td>
                         <td className="px-1.5 py-1">
@@ -1345,7 +1345,7 @@ export function FichaMaquina({
                               next[idx] = { ...dm, unidade: e.target.value };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1 text-xs outline-hidden focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-border bg-surface px-1 text-xs outline-hidden focus:border-primary"
                           >
                             <option value="clq">clq</option>
                             <option value="m2">m²</option>
@@ -1366,14 +1366,14 @@ export function FichaMaquina({
                               };
                               saveDensModes(next);
                             }}
-                            className="h-7 w-full rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs outline-hidden focus:border-sky-700"
+                            className="h-7 w-full rounded-md border border-border bg-surface px-1.5 text-right font-mono text-xs outline-hidden focus:border-primary"
                           />
                         </td>
                         <td className="px-1 py-1 text-center">
                           <button
                             type="button"
                             onClick={() => saveDensModes(densModes.filter((_, i) => i !== idx))}
-                            className="text-sm font-bold text-slate-400 hover:text-red-600"
+                            className="text-sm font-bold text-text-subtle hover:text-error-fg"
                           >
                             ×
                           </button>
@@ -1382,7 +1382,7 @@ export function FichaMaquina({
                     ))}
                     {densModes.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-xs text-slate-400">
+                        <td colSpan={6} className="px-3 py-4 text-center text-xs text-text-subtle">
                           Nenhuma densidade cadastrada ainda. Clique em &ldquo;+ Adicionar Densidade&rdquo;.
                         </td>
                       </tr>
@@ -1653,26 +1653,26 @@ export function FichaMaquina({
 
       {calcModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 sm:p-6"
           onClick={() => setCalcModalOpen(false)}
         >
           <div
-            className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-slate-300 bg-slate-50 p-4 shadow-2xl sm:p-6"
+            className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-border-strong bg-surface-elevated p-4 shadow-2xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3">
+            <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-base font-bold text-slate-950">
+                <h3 className="text-base font-bold text-foreground">
                   {t("Calculadora de Custo Real:")} {machine.nome}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   {t("Calcule tinta/toner + peças periódicas e aplique direto nesta ficha.")}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCalcModalOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-strong bg-surface text-muted-foreground hover:bg-surface-elevated"
                 aria-label="Fechar calculadora"
               >
                 <X className="h-4 w-4" />

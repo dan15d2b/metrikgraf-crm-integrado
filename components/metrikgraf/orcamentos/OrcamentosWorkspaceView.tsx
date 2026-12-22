@@ -18,6 +18,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import {
   focusOrOpenProducaoOs,
+  subscribeWorkspaceTabCommands,
   updateCurrentWorkspaceTabMeta,
 } from "@/lib/ui/workspace-tabs";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
@@ -247,6 +248,19 @@ export function OrcamentosWorkspaceView({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchData, showInactive]);
+
+  useEffect(() => {
+    return subscribeWorkspaceTabCommands((cmd) => {
+      if (cmd.type === "navigate-root") {
+        setActiveDraft(null);
+        setLatestServerCalc(null);
+        setPdfPreviewTarget(null);
+        setMemoriaOpen(false);
+        setMultiQtdItemIdx(null);
+        updateCurrentWorkspaceTabMeta({ title: "Orçamentos", href: "/app/orcamentos" });
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (!activeDraft) {

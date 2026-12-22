@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   lerConfigSystemUpdate,
   lerVersaoLocal,
+  sanitizarConfigSystemUpdate,
   systemUpdateSettingsSchema,
   verificarAtualizacaoRemota,
 } from "@/lib/system/local-version";
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     repoSlug: config.repo_slug,
     branch: config.branch,
     localFullSha: local.full_sha,
+    githubToken: config.github_token,
     force,
   });
 
@@ -74,7 +76,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       remote_error: remote.error ?? null,
       update_available: remote.update_available,
       can_manage: canManage,
-      config: canManage ? config : undefined,
+      config: canManage ? sanitizarConfigSystemUpdate(config) : undefined,
     },
     { requestId },
   );
@@ -103,8 +105,11 @@ export async function PUT(req: NextRequest): Promise<Response> {
     });
   }
 
+  const existingConfig = lerConfigSystemUpdate(lido.settings);
+  const incomingToken = parsed.data.github_token?.trim();
   const nextConfig = {
     ...parsed.data,
+    github_token: incomingToken ? incomingToken : existingConfig.github_token,
     last_checked_at: new Date().toISOString(),
   };
 
@@ -135,7 +140,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
     },
   });
 
-  return ok(nextConfig, { requestId });
+  return ok(sanitizarConfigSystemUpdate(nextConfig), { requestId });
 }
 
 export async function POST(): Promise<Response> {
@@ -159,6 +164,7 @@ export async function POST(): Promise<Response> {
     repoSlug: config.repo_slug,
     branch: config.branch,
     localFullSha: local.full_sha,
+    githubToken: config.github_token,
     force: true,
   });
 
@@ -240,7 +246,7 @@ export async function POST(): Promise<Response> {
       message,
       from_sha: local.sha,
       to_sha: remote.latest_sha,
-      config: updatedConfig,
+      config: sanitizarConfigSystemUpdate(updatedConfig),
     },
     { requestId },
   );

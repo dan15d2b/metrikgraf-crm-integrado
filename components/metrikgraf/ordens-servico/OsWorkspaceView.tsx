@@ -1399,7 +1399,7 @@ export function OsWorkspaceView({
                         <button
                           type="button"
                           onClick={() => handleCobrarSaldoWhatsApp(activeOs)}
-                          className="mt-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-600/15"
+                          className="mt-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3 text-xs font-semibold text-success-fg transition hover:bg-emerald-600/15"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
                           {t("Cobrar Saldo / Pix no WhatsApp")} ({formatBRL(activeFin.saldoRestante)})
@@ -1647,7 +1647,7 @@ export function OsWorkspaceView({
                                 totalPlanos={itemPlanos.length}
                               />
                               {pl.estruturaMetalon && (
-                                <div className="rounded-lg border border-slate-200 bg-white p-1.5">
+                                <div className="rounded-lg border border-border bg-surface p-1.5">
                                   <OsMetalonSvgA4 metalon={pl.estruturaMetalon} />
                                 </div>
                               )}
