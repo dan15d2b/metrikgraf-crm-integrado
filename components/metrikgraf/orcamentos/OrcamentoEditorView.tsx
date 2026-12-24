@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   Calculator,
   ChevronDown,
@@ -470,6 +471,7 @@ export function OrcamentoEditorView({
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
   const [advancedFinOpen, setAdvancedFinOpen] = useState(false);
+  const condicoesSectionRef = useRef<HTMLElement | null>(null);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
   const activeItem = draft.itens[safeItemIdx] ?? draft.itens[0];
@@ -2506,226 +2508,535 @@ export function OrcamentoEditorView({
         )}
         </div>
         )}
-      </div>
 
-      {/* RODAPÉ FINANCEIRO FIXO DE PONTA A PONTA (ESSENCIAL VISÍVEL + GAVETA DE AJUSTES AVANÇADOS) */}
-      <footer className="sticky bottom-0 z-20 mt-auto border-t-2 border-border-strong bg-surface/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur-xs">
-        {advancedFinOpen && (
-          <div className="mb-3 rounded-xl border border-border bg-surface-elevated p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wide text-foreground">
-                Ajustes Avançados (Comissões Detalhadas, Tributos, Mapa RKW e O.S.)
-              </span>
-              <button
-                type="button"
-                onClick={() => setAdvancedFinOpen(false)}
-                className="text-xs font-semibold text-muted-foreground hover:text-foreground"
-              >
-                Recolher
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Com. Vendedor (%)</span>
-                <SafeTextInput
-                  value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, cvPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+        {/* CONDIÇÕES COMERCIAIS, MARGEM & PAGAMENTO (BLOCO NORMAL NO FINAL DO ORÇAMENTO) */}
+        <section
+          ref={condicoesSectionRef}
+          aria-label="Condições comerciais e financeiras"
+          className="rounded-xl border border-border bg-surface p-3.5 shadow-2xs"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              Condições Comerciais, Margem &amp; Pagamento
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {!activeItem.ehTerceirizado && (
+                <button
+                  type="button"
+                  onClick={() => onOpenMultiQtd(safeItemIdx)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface)",
+                    color: "var(--crm-text)",
                   }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Com. Agência (%)</span>
-                <SafeTextInput
-                  value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, caPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Com. Externa (%)</span>
-                <SafeTextInput
-                  value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, cePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Com. Interna (%)</span>
-                <SafeTextInput
-                  value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, ciPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Outras Taxas (%)</span>
-                <SafeTextInput
-                  value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, ovPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Tx. Financeira (%)</span>
-                <SafeTextInput
-                  value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, taxaFinOverridePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">ISS (%)</span>
-                <SafeTextInput
-                  value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, issPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">ICMS (%)</span>
-                <SafeTextInput
-                  value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, icmPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">IPI (%)</span>
-                <SafeTextInput
-                  value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
-                  placeholder="0,0"
-                  align="right"
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({ ...draft, ipiPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
-                  }}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Mapa RKW</span>
-                <select
-                  value={draft.tipoMapaRkw ?? "real"}
-                  onChange={(e) =>
-                    onChangeDraft({ ...draft, tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2" })
-                  }
-                  className="h-8 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold outline-hidden focus:border-primary"
+                  title="Simular preços para múltiplas quantidades deste item"
                 >
-                  <option value="real">Real</option>
-                  <option value="ms1">MS1</option>
-                  <option value="ms2">MS2</option>
-                </select>
+                  <Calculator className="h-3.5 w-3.5" />
+                  Simular Multi-Qtds
+                </button>
+              )}
+
+              <label
+                className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground select-none"
+                title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
+              >
+                <input
+                  type="checkbox"
+                  checked={draft.exibirValorTotalProposta !== false}
+                  onChange={(e) =>
+                    onChangeDraft({ ...draft, exibirValorTotalProposta: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-[var(--crm-accent)]"
+                />
+                Exibir total na proposta
               </label>
-              <div className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Itens O.S. / Prod.</span>
-                <div className="flex h-8 items-center rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
-                  {draft.itens.length} OS • {draft.tempoProducaoDias ?? 0}/{draft.atrasoMedioDias ?? 0}d
-                </div>
-              </div>
-              <div className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold text-muted-foreground">Contrib. CF</span>
-                <div className="flex h-8 items-center justify-end rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
-                  {formatNumberBR(cmSobreCfPct, 2)} %
-                </div>
-              </div>
             </div>
           </div>
-        )}
 
-        {/* FAIXA DE PREÇO & RESUMO NO RODAPÉ */}
-        <div
-          className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5"
-          style={{
-            borderColor: "var(--crm-border-strong)",
-            backgroundColor: "var(--crm-surface-muted)",
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-foreground">
-                  {draft.itens.length > 1
-                    ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
-                    : "Preço de Venda"}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            {/* Esquerda: Parâmetros financeiros essenciais */}
+            <div className="flex flex-wrap items-end gap-2.5">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-xs font-bold text-foreground">Margem</span>
+                <SafeTextInput
+                  value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
+                  align="right"
+                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    const nextItens = draft.itens.map((it, idx) =>
+                      idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                    );
+                    onChangeDraft({
+                      ...draft,
+                      margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
+                      totalManualOverride: null,
+                      itens: nextItens,
+                    });
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-xs font-bold text-foreground">Marg. Real</span>
+                <SafeTextInput
+                  value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
+                  align="right"
+                  className="h-9 w-22 rounded-lg border border-border-strong bg-surface-elevated px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
+                  onCommit={commitMargemReal}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">Imposto</span>
+                <SafeTextInput
+                  value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
+                  align="right"
+                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({
+                      ...draft,
+                      impostosOverridePct: n !== null && n >= 0 && n < 80 ? n : null,
+                      isvPct: null,
+                      issPct: null,
+                      icmPct: null,
+                      ipiPct: null,
+                      totalManualOverride: null,
+                    });
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">Comissão</span>
+                <SafeTextInput
+                  value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
+                  align="right"
+                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw.replace("%", ""));
+                    onChangeDraft({
+                      ...draft,
+                      comissaoOverridePct: n !== null && n >= 0 ? n : null,
+                      totalManualOverride: null,
+                    });
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">Frete (R$)</span>
+                <SafeTextInput
+                  value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
+                  placeholder="0,00"
+                  align="right"
+                  className="h-9 w-22 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    onChangeDraft({
+                      ...draft,
+                      freteValor: n !== null && n >= 0 ? n : 0,
+                      totalManualOverride: null,
+                    });
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-bold text-foreground">
+                  Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
                 </span>
-                {activeItemHasManualOverride && (
-                  <button
-                    type="button"
-                    onClick={() => {
+                <div className="flex h-9 items-center rounded-lg border border-border-strong bg-surface px-2">
+                  <PrazoDiasInput
+                    value={activeItem.prazoDiasUteis ?? 4}
+                    min={1}
+                    max={365}
+                    onChangeValue={(n) => {
                       const nextItens = draft.itens.map((it, idx) =>
-                        idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                        idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
                       );
+                      const included = nextItens.filter((it) => it.incluirNaProposta !== false);
+                      const source = included.length > 0 ? included : nextItens;
+                      const prazos = Array.from(
+                        new Set(source.map((it) => Math.max(1, it.prazoDiasUteis ?? n))),
+                      ).sort((a, b) => a - b);
+                      const prazoTexto =
+                        prazos.length === 1
+                          ? `${prazos[0]} ${prazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
+                          : prazos.length > 1
+                            ? `Conforme cada item (${prazos[0]} a ${prazos[prazos.length - 1]} dias úteis, após aprovação da arte).`
+                            : `${n} ${n === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`;
                       onChangeDraft({
                         ...draft,
-                        totalManualOverride: null,
                         itens: nextItens,
+                        prazoEntregaTexto: prazoTexto,
                       });
                     }}
-                    className="text-[11px] font-semibold underline"
-                    style={{ color: "var(--crm-accent)" }}
-                    title="Voltar para preço calculado automaticamente"
+                    className="w-11 bg-transparent text-right font-mono text-xs font-bold text-foreground outline-hidden"
+                  />
+                  <span className="ml-1 text-[11px] text-muted-foreground">
+                    {(activeItem.prazoDiasUteis ?? 4) === 1 ? "dia útil" : "dias úteis"}
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            {/* Direita: Pagamento individual do item + Entrada 50% / 100% / 0% + Arredondar + Avançados */}
+            <div className="flex flex-wrap items-end gap-2.5">
+              <label className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-bold text-foreground">
+                  Pagamento {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : ""}
+                </span>
+                <select
+                  value={activeCondicaoId}
+                  onChange={(e) => handleChangePagto(e.target.value)}
+                  className="h-9 min-w-[155px] rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                >
+                  {condicoesPagamento.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[11px] font-bold text-foreground">
+                  Entrada{" "}
+                  <span className="font-mono font-normal text-muted-foreground">
+                    {activeEntradaModo === "entrada_personalizada"
+                      ? `(R$ ${formatNumberBR(activeEntradaValorAtual, 2)} + Saldo R$ ${formatNumberBR(round(Math.max(0, activeItemValorVenda - activeEntradaValorAtual), 2), 2)})`
+                      : activeEntradaModo === "sinal_50_50"
+                        ? `(R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)} + R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)})`
+                        : activeEntradaModo === "faturado"
+                          ? "(Sem entrada)"
+                          : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
+                  </span>
+                </span>
+                <div className="flex h-9 items-center gap-1 rounded-lg border border-border bg-surface-elevated p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeEntradaModo("sinal_50_50")}
+                    className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                      activeEntradaModo === "sinal_50_50"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                        : "bg-surface text-foreground hover:bg-surface-elevated"
+                    }`}
                   >
-                    Auto
+                    50%
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => handleChangeEntradaModo("a_vista")}
+                    className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                      activeEntradaModo === "a_vista"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                        : "bg-surface text-foreground hover:bg-surface-elevated"
+                    }`}
+                  >
+                    100%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeEntradaModo("faturado")}
+                    className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors ${
+                      activeEntradaModo === "faturado"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
+                        : "bg-surface text-muted-foreground hover:bg-surface-elevated"
+                    }`}
+                    title="Sem entrada (Boleto / Faturado)"
+                  >
+                    0%
+                  </button>
+                  <div
+                    className={`flex h-7 items-center rounded-md border px-1.5 ${
+                      activeEntradaModo === "entrada_personalizada"
+                        ? "border-[var(--crm-accent)] bg-surface ring-1 ring-[var(--crm-accent)]/30"
+                        : "border-border-strong bg-surface"
+                    }`}
+                    title="Digite outro valor de entrada em R$"
+                  >
+                    <span className="mr-1 text-[10px] font-bold text-muted-foreground">R$</span>
+                    <SafeTextInput
+                      value={
+                        activeEntradaModo === "entrada_personalizada"
+                          ? formatNumberBR(activeEntradaValorAtual, 2)
+                          : ""
+                      }
+                      placeholder="Outro valor"
+                      align="right"
+                      className="w-[74px] bg-transparent font-mono text-xs font-bold text-foreground outline-hidden placeholder:font-sans placeholder:text-[10.5px] placeholder:font-normal placeholder:text-text-subtle"
+                      onCommit={(raw) => {
+                        const trimmed = raw.trim();
+                        if (!trimmed) return;
+                        const parsed = parseLocaleNumber(trimmed);
+                        if (parsed !== null && parsed >= 0) {
+                          handleChangeEntradaValorCustom(parsed);
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold text-muted-foreground">R$</span>
-                <SafeTextInput
-                  value={formatNumberBR(activeItemValorVenda, 2)}
-                  align="right"
-                  title="Preço de venda do item (editável)"
-                  className={`h-9 w-36 rounded-lg border px-2.5 text-lg font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
-                    activeItemHasManualOverride
-                      ? "border-amber-500 bg-warning-bg text-warning-fg"
-                      : "border-border-strong bg-surface text-foreground"
-                  }`}
-                  onCommit={commitPrecoVenda}
+
+              <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-semibold text-foreground select-none">
+                <input
+                  type="checkbox"
+                  checked={draft.arredondarPrecoGe4 ?? true}
+                  onChange={(e) => {
+                    const nextItens = draft.itens.map((it, idx) =>
+                      idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                    );
+                    onChangeDraft({
+                      ...draft,
+                      arredondarPrecoGe4: e.target.checked,
+                      totalManualOverride: null,
+                      itens: nextItens,
+                    });
+                  }}
+                  className="h-4 w-4 accent-[var(--crm-accent)]"
                 />
+                Arredondar
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setAdvancedFinOpen((v) => !v)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
+                  advancedFinOpen
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                }`}
+                title="Abrir campos avançados de comissões, tributos e RKW"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Avançados
+                {advancedFinOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {advancedFinOpen && (
+            <div className="mt-3 rounded-xl border border-border bg-surface-elevated p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-foreground">
+                  Ajustes Avançados (Comissões Detalhadas, Tributos, Mapa RKW e O.S.)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAdvancedFinOpen(false)}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Recolher
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Com. Vendedor (%)</span>
+                  <SafeTextInput
+                    value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, cvPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Com. Agência (%)</span>
+                  <SafeTextInput
+                    value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, caPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Com. Externa (%)</span>
+                  <SafeTextInput
+                    value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, cePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Com. Interna (%)</span>
+                  <SafeTextInput
+                    value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, ciPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Outras Taxas (%)</span>
+                  <SafeTextInput
+                    value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, ovPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Tx. Financeira (%)</span>
+                  <SafeTextInput
+                    value={`${formatNumberBR(calc.taxaPagamentoPct, 1)} %`}
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, taxaFinOverridePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">ISS (%)</span>
+                  <SafeTextInput
+                    value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, issPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">ICMS (%)</span>
+                  <SafeTextInput
+                    value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, icmPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">IPI (%)</span>
+                  <SafeTextInput
+                    value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
+                    placeholder="0,0"
+                    align="right"
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      onChangeDraft({ ...draft, ipiPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Mapa RKW</span>
+                  <select
+                    value={draft.tipoMapaRkw ?? "real"}
+                    onChange={(e) =>
+                      onChangeDraft({ ...draft, tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2" })
+                    }
+                    className="h-8 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold outline-hidden focus:border-primary"
+                  >
+                    <option value="real">Real</option>
+                    <option value="ms1">MS1</option>
+                    <option value="ms2">MS2</option>
+                  </select>
+                </label>
+                <div className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Itens O.S. / Prod.</span>
+                  <div className="flex h-8 items-center rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
+                    {draft.itens.length} OS • {draft.tempoProducaoDias ?? 0}/{draft.atrasoMedioDias ?? 0}d
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-muted-foreground">Contrib. CF</span>
+                  <div className="flex h-8 items-center justify-end rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
+                    {formatNumberBR(cmSobreCfPct, 2)} %
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* BARRA FIXA COMPACTA: APENAS PREÇO DE VENDA, UNITÁRIO, CUSTO E ATALHO PARA CONDIÇÕES */}
+      <footer className="sticky bottom-0 z-20 mt-auto border-t border-border-strong bg-surface/95 px-4 py-2 shadow-[0_-4px_16px_rgba(15,23,42,0.10)] backdrop-blur-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <div className="flex flex-col">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                    {draft.itens.length > 1
+                      ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
+                      : "Preço de Venda"}
+                  </span>
+                  {activeItemHasManualOverride && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextItens = draft.itens.map((it, idx) =>
+                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
+                        );
+                        onChangeDraft({
+                          ...draft,
+                          totalManualOverride: null,
+                          itens: nextItens,
+                        });
+                      }}
+                      className="text-[11px] font-semibold underline"
+                      style={{ color: "var(--crm-accent)" }}
+                      title="Voltar para preço calculado automaticamente"
+                    >
+                      Auto
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-muted-foreground">R$</span>
+                  <SafeTextInput
+                    value={formatNumberBR(activeItemValorVenda, 2)}
+                    align="right"
+                    title="Preço de venda do item (editável)"
+                    className={`h-8 w-32 rounded-lg border px-2 text-base font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
+                      activeItemHasManualOverride
+                        ? "border-amber-500 bg-warning-bg text-warning-fg"
+                        : "border-border-strong bg-surface-elevated text-foreground"
+                    }`}
+                    onCommit={commitPrecoVenda}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold uppercase tracking-wide text-foreground">
+            <div className="flex flex-col">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
                 Preço Unitário
               </span>
               <div className="flex items-center gap-1">
@@ -2734,323 +3045,33 @@ export function OrcamentoEditorView({
                   value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                   align="right"
                   title="Preço unitário do item (editável)"
-                  className="h-9 w-28 rounded-lg border border-border-strong bg-surface px-2.5 text-[15px] font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
+                  className="h-8 w-24 rounded-lg border border-border-strong bg-surface-elevated px-2 text-sm font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
                   onCommit={commitPrecoUnitario}
                 />
               </div>
             </div>
 
             {podeVerCustos && (
-              <div className="flex flex-col gap-0.5 border-l border-border-strong pl-4">
-                <span className="text-xs font-semibold text-muted-foreground">Custo do Item</span>
-                <span className="text-[15px] font-bold tabular-nums text-foreground">
+              <div className="flex flex-col border-l border-border-strong pl-4">
+                <span className="text-[11px] font-semibold text-muted-foreground">Custo do Item</span>
+                <span className="text-sm font-bold tabular-nums text-foreground">
                   R$ {formatNumberBR(activeItemCustoTotal, 2)}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!activeItem.ehTerceirizado && (
-              <button
-                type="button"
-                onClick={() => onOpenMultiQtd(safeItemIdx)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
-                style={{
-                  borderColor: "var(--crm-border-strong)",
-                  backgroundColor: "var(--crm-surface)",
-                  color: "var(--crm-text)",
-                }}
-                title="Simular preços para múltiplas quantidades deste item"
-              >
-                <Calculator className="h-3.5 w-3.5" />
-                Simular Multi-Qtds
-              </button>
-            )}
-
-            <label
-              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground select-none"
-              title="Desmarque para propostas comparativas (ex.: 100 / 200 / 300 un.) sem somar os itens"
-            >
-              <input
-                type="checkbox"
-                checked={draft.exibirValorTotalProposta !== false}
-                onChange={(e) =>
-                  onChangeDraft({ ...draft, exibirValorTotalProposta: e.target.checked })
-                }
-                className="h-4 w-4 accent-[var(--crm-accent)]"
-              />
-              Exibir total na proposta
-            </label>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          {/* Esquerda: Parâmetros financeiros essenciais */}
-          <div className="flex flex-wrap items-end gap-2.5">
-            <label className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold text-foreground">Margem</span>
-              <SafeTextInput
-                value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
-                align="right"
-                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
-                onCommit={(raw) => {
-                  const n = parseLocaleNumber(raw.replace("%", ""));
-                  const nextItens = draft.itens.map((it, idx) =>
-                    idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                  );
-                  onChangeDraft({
-                    ...draft,
-                    margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
-                    totalManualOverride: null,
-                    itens: nextItens,
-                  });
-                }}
-              />
-            </label>
-
-            <label className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold text-foreground">Marg. Real</span>
-              <SafeTextInput
-                value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
-                align="right"
-                className="h-9 w-22 rounded-lg border border-border-strong bg-surface-elevated px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
-                onCommit={commitMargemReal}
-              />
-            </label>
-
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-muted-foreground">Imposto</span>
-              <SafeTextInput
-                value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
-                align="right"
-                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                onCommit={(raw) => {
-                  const n = parseLocaleNumber(raw.replace("%", ""));
-                  onChangeDraft({
-                    ...draft,
-                    impostosOverridePct: n !== null && n >= 0 && n < 80 ? n : null,
-                    isvPct: null,
-                    issPct: null,
-                    icmPct: null,
-                    ipiPct: null,
-                    totalManualOverride: null,
-                  });
-                }}
-              />
-            </label>
-
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-muted-foreground">Comissão</span>
-              <SafeTextInput
-                value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
-                align="right"
-                className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                onCommit={(raw) => {
-                  const n = parseLocaleNumber(raw.replace("%", ""));
-                  onChangeDraft({
-                    ...draft,
-                    comissaoOverridePct: n !== null && n >= 0 ? n : null,
-                    totalManualOverride: null,
-                  });
-                }}
-              />
-            </label>
-
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-muted-foreground">Frete (R$)</span>
-              <SafeTextInput
-                value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
-                placeholder="0,00"
-                align="right"
-                className="h-9 w-22 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                onCommit={(raw) => {
-                  const n = parseLocaleNumber(raw);
-                  onChangeDraft({
-                    ...draft,
-                    freteValor: n !== null && n >= 0 ? n : 0,
-                    totalManualOverride: null,
-                  });
-                }}
-              />
-            </label>
-
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-foreground">
-                Prazo {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : "Entrega"}
-              </span>
-              <div className="flex h-9 items-center rounded-lg border border-border-strong bg-surface px-2">
-                <PrazoDiasInput
-                  value={activeItem.prazoDiasUteis ?? 4}
-                  min={1}
-                  max={365}
-                  onChangeValue={(n) => {
-                    const nextItens = draft.itens.map((it, idx) =>
-                      idx === safeItemIdx ? { ...it, prazoDiasUteis: n } : it,
-                    );
-                    const included = nextItens.filter((it) => it.incluirNaProposta !== false);
-                    const source = included.length > 0 ? included : nextItens;
-                    const prazos = Array.from(
-                      new Set(source.map((it) => Math.max(1, it.prazoDiasUteis ?? n))),
-                    ).sort((a, b) => a - b);
-                    const prazoTexto =
-                      prazos.length === 1
-                        ? `${prazos[0]} ${prazos[0] === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`
-                        : prazos.length > 1
-                          ? `Conforme cada item (${prazos[0]} a ${prazos[prazos.length - 1]} dias úteis, após aprovação da arte).`
-                          : `${n} ${n === 1 ? "dia útil" : "dias úteis"}, após aprovação da arte.`;
-                    onChangeDraft({
-                      ...draft,
-                      itens: nextItens,
-                      prazoEntregaTexto: prazoTexto,
-                    });
-                  }}
-                  className="w-11 bg-transparent text-right font-mono text-xs font-bold text-foreground outline-hidden"
-                />
-                <span className="ml-1 text-[11px] text-muted-foreground">
-                  {(activeItem.prazoDiasUteis ?? 4) === 1 ? "dia útil" : "dias úteis"}
-                </span>
-              </div>
-            </label>
-          </div>
-
-          {/* Direita: Pagamento individual do item + Entrada 50% / 100% / 0% + Arredondar + Avançados */}
-          <div className="flex flex-wrap items-end gap-2.5">
-            <label className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-foreground">
-                Pagamento {draft.itens.length > 1 ? `Item ${String(safeItemIdx + 1).padStart(2, "0")}` : ""}
-              </span>
-              <select
-                value={activeCondicaoId}
-                onChange={(e) => handleChangePagto(e.target.value)}
-                className="h-9 min-w-[155px] rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-              >
-                {condicoesPagamento.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-bold text-foreground">
-                Entrada{" "}
-                <span className="font-mono font-normal text-muted-foreground">
-                  {activeEntradaModo === "entrada_personalizada"
-                    ? `(R$ ${formatNumberBR(activeEntradaValorAtual, 2)} + Saldo R$ ${formatNumberBR(round(Math.max(0, activeItemValorVenda - activeEntradaValorAtual), 2), 2)})`
-                    : activeEntradaModo === "sinal_50_50"
-                      ? `(R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)} + R$ ${formatNumberBR(round(activeItemValorVenda * 0.5, 2), 2)})`
-                      : activeEntradaModo === "faturado"
-                        ? "(Sem entrada)"
-                        : `(100% — R$ ${formatNumberBR(activeItemValorVenda, 2)})`}
-                </span>
-              </span>
-              <div className="flex h-9 items-center gap-1 rounded-lg border border-border bg-surface-elevated p-1">
-                <button
-                  type="button"
-                  onClick={() => handleChangeEntradaModo("sinal_50_50")}
-                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
-                    activeEntradaModo === "sinal_50_50"
-                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-surface text-foreground hover:bg-surface-elevated"
-                  }`}
-                >
-                  50%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeEntradaModo("a_vista")}
-                  className={`h-7 rounded-md px-2.5 text-xs font-semibold transition-colors ${
-                    activeEntradaModo === "a_vista"
-                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-surface text-foreground hover:bg-surface-elevated"
-                  }`}
-                >
-                  100%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleChangeEntradaModo("faturado")}
-                  className={`h-7 rounded-md px-2 text-xs font-semibold transition-colors ${
-                    activeEntradaModo === "faturado"
-                      ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)] shadow-2xs"
-                      : "bg-surface text-muted-foreground hover:bg-surface-elevated"
-                  }`}
-                  title="Sem entrada (Boleto / Faturado)"
-                >
-                  0%
-                </button>
-                <div
-                  className={`flex h-7 items-center rounded-md border px-1.5 ${
-                    activeEntradaModo === "entrada_personalizada"
-                      ? "border-[var(--crm-accent)] bg-surface ring-1 ring-[var(--crm-accent)]/30"
-                      : "border-border-strong bg-surface"
-                  }`}
-                  title="Digite outro valor de entrada em R$"
-                >
-                  <span className="mr-1 text-[10px] font-bold text-muted-foreground">R$</span>
-                  <SafeTextInput
-                    value={
-                      activeEntradaModo === "entrada_personalizada"
-                        ? formatNumberBR(activeEntradaValorAtual, 2)
-                        : ""
-                    }
-                    placeholder="Outro valor"
-                    align="right"
-                    className="w-[74px] bg-transparent font-mono text-xs font-bold text-foreground outline-hidden placeholder:font-sans placeholder:text-[10.5px] placeholder:font-normal placeholder:text-text-subtle"
-                    onCommit={(raw) => {
-                      const trimmed = raw.trim();
-                      if (!trimmed) return;
-                      const parsed = parseLocaleNumber(trimmed);
-                      if (parsed !== null && parsed >= 0) {
-                        handleChangeEntradaValorCustom(parsed);
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-semibold text-foreground select-none">
-              <input
-                type="checkbox"
-                checked={draft.arredondarPrecoGe4 ?? true}
-                onChange={(e) => {
-                  const nextItens = draft.itens.map((it, idx) =>
-                    idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                  );
-                  onChangeDraft({
-                    ...draft,
-                    arredondarPrecoGe4: e.target.checked,
-                    totalManualOverride: null,
-                    itens: nextItens,
-                  });
-                }}
-                className="h-4 w-4 accent-[var(--crm-accent)]"
-              />
-              Arredondar
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setAdvancedFinOpen((v) => !v)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
-                advancedFinOpen
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
-              }`}
-              title="Abrir campos avançados de comissões, tributos e RKW"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Avançados
-              {advancedFinOpen ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronUp className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() =>
+              condicoesSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface-elevated px-2.5 text-xs font-semibold text-muted-foreground transition hover:border-[var(--crm-accent)] hover:text-foreground"
+            title="Descer para Margem, Imposto, Prazo e Condições de Pagamento"
+          >
+            Condições
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
         </div>
       </footer>
       {/* MODAL: PAINEL COMPLETO DE ACABAMENTOS (156 ACABAMENTOS) */}
