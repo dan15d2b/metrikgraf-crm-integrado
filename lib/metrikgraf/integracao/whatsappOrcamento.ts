@@ -31,6 +31,7 @@ import {
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
+import { montarUrlPublicaOrcamento } from "@/lib/metrikgraf/orcamentos/publicToken";
 import { gerarOuAtualizarPropostaDoOrcamento } from "@/lib/metrikgraf/orcamentos/propostaBridge";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
@@ -54,6 +55,7 @@ export interface EnviarOrcamentoWhatsAppResult {
   movedStageId: string | null;
   stageMoveWarning: string | null;
   etapaNome: string | null;
+  linkPublico?: string | null;
   record: OrcamentoRecord;
 }
 
@@ -64,9 +66,10 @@ function parseJsonObj(val: unknown): Record<string, unknown> {
   return {};
 }
 
-function buildCustomerSafeWhatsAppMessage(
+export function buildCustomerSafeWhatsAppMessage(
   orcRow: Record<string, unknown>,
   itensRows: Array<Record<string, unknown>>,
+  linkPublico?: string | null,
 ): string {
   const cliSnap = parseJsonObj(orcRow.cliente_snapshot_json);
   const solicitante = String(
@@ -168,6 +171,12 @@ function buildCustomerSafeWhatsAppMessage(
 
   if (obs) {
     parts.push(`Observações: ${obs}`);
+  }
+
+  if (linkPublico && /^https?:\/\//i.test(linkPublico)) {
+    parts.push("");
+    parts.push("Para conferir os detalhes e aprovar online, acesse:");
+    parts.push(linkPublico);
   }
 
   return parts.join("\n");
@@ -443,6 +452,7 @@ export async function enviarOrcamentoWhatsAppEAvancar(
     userId: string;
     requestId?: string;
     idioma?: Idioma;
+    appBaseUrl?: string | null;
   },
   orcamentoId: string,
 ): Promise<EnviarOrcamentoWhatsAppResult> {
@@ -568,7 +578,8 @@ export async function enviarOrcamentoWhatsAppEAvancar(
   const orcRow = orcData as Record<string, unknown>;
   const itensRows = Array.isArray(itensData) ? (itensData as Array<Record<string, unknown>>) : [];
   const codigoExibicao = String(orcRow.codigo_exibicao ?? orcamentoId);
-  const mensagemResumo = buildCustomerSafeWhatsAppMessage(orcRow, itensRows);
+  const linkPublico = montarUrlPublicaOrcamento(orcamentoId, ctx.appBaseUrl);
+  const mensagemResumo = buildCustomerSafeWhatsAppMessage(orcRow, itensRows, linkPublico);
 
   const orcConvId =
     typeof orcRow.conversation_id === "string" && isUuid(orcRow.conversation_id)
@@ -1041,6 +1052,7 @@ export async function enviarOrcamentoWhatsAppEAvancar(
     movedStageId,
     stageMoveWarning,
     etapaNome,
+    linkPublico,
     record: mapOrcamentoRow(
       updatedOrcData as Record<string, unknown>,
       configFinanceira.margem_minima_alerta_pct,

@@ -14,6 +14,7 @@ import {
   FileCheck2,
   History,
   LayoutGrid,
+  Link2,
   MessageCircle,
   MessageSquare,
   Plus,
@@ -131,6 +132,7 @@ export interface OrcamentoEditorViewProps {
   generatingProposal?: boolean;
   generatingOs?: boolean;
   sendingWhatsApp?: boolean;
+  copyingLink?: boolean;
   whatsAppSyncInfo?: {
     enviadoEm: string | null;
     avancouEtapa: boolean;
@@ -144,6 +146,7 @@ export interface OrcamentoEditorViewProps {
   onGenerateProposal: () => void;
   onGenerateOs?: () => void;
   onSendWhatsApp?: () => void;
+  onCopyPublicLink?: () => void;
   onOpenPdf: () => void;
   onOpenMemoria: () => void;
   onOpenMultiQtd: (itemIndex: number) => void;
@@ -450,6 +453,7 @@ export function OrcamentoEditorView({
   generatingProposal,
   generatingOs,
   sendingWhatsApp,
+  copyingLink,
   onBackToList,
   onSave,
   onSaveAsContact,
@@ -457,6 +461,7 @@ export function OrcamentoEditorView({
   onGenerateProposal,
   onGenerateOs,
   onSendWhatsApp,
+  onCopyPublicLink,
   onOpenPdf,
   onOpenMemoria,
   onOpenMultiQtd,
@@ -1729,6 +1734,28 @@ export function OrcamentoEditorView({
               {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
             </button>
           )}
+          {onCopyPublicLink && (
+            <button
+              type="button"
+              data-testid="btn-copiar-link-publico"
+              disabled={copyingLink || saving}
+              onClick={() => {
+                flushActiveSafeInputs();
+                focusFirstErrorIfAny();
+                onCopyPublicLink();
+              }}
+              title="Copiar link público para o cliente ver e aprovar o orçamento no celular"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
+              style={{
+                borderColor: "var(--crm-border-strong)",
+                backgroundColor: "var(--crm-surface)",
+                color: "var(--crm-text)",
+              }}
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              {copyingLink ? "Copiando..." : "Copiar Link"}
+            </button>
+          )}
           <button
             type="button"
             data-testid="gerar-proposta-btn"
@@ -1827,6 +1854,50 @@ export function OrcamentoEditorView({
       </header>
 
       <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2.5 p-3">
+        {draft.decisaoCliente && (
+          <div
+            data-testid="banner-decisao-cliente-editor"
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+              draft.decisaoCliente.acao === "aprovado"
+                ? "border-emerald-500/40 bg-success-bg text-success-fg"
+                : "border-amber-500/40 bg-warning-bg text-warning-fg"
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <strong>
+                {draft.decisaoCliente.acao === "aprovado"
+                  ? "Cliente aprovou online pelo link público"
+                  : "Cliente solicitou ajuste pelo link público"}
+              </strong>
+              {draft.decisaoCliente.nomeQuemDecidiu
+                ? ` (${draft.decisaoCliente.nomeQuemDecidiu})`
+                : ""}
+              {draft.decisaoCliente.comentario
+                ? ` — "${draft.decisaoCliente.comentario}"`
+                : ""}
+            </div>
+            {draft.decisaoCliente.acao === "aprovado" &&
+              onGenerateOs &&
+              draft.status !== "convertido_os" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushActiveSafeInputs();
+                    focusFirstErrorIfAny();
+                    onGenerateOs();
+                  }}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-xs font-bold shadow-2xs transition hover:brightness-95"
+                  style={{
+                    backgroundColor: "var(--crm-accent)",
+                    color: "var(--crm-accent-fg)",
+                  }}
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  Gerar O.S. agora
+                </button>
+              )}
+          </div>
+        )}
         {/* CABEÇALHO DE DADOS DO CLIENTE */}
         <section className="rounded-lg border border-border-strong bg-surface p-3 shadow-2xs">
           {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}

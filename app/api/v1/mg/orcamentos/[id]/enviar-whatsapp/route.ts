@@ -16,7 +16,7 @@ const paramsSchema = z.object({ id: z.string().uuid("ID de orçamento inválido.
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
+export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
 
@@ -44,6 +44,7 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
         userId: authz.user.id,
         requestId,
         idioma: authz.user.idioma,
+        appBaseUrl: req.nextUrl.origin,
       },
       orcamentoId,
     );

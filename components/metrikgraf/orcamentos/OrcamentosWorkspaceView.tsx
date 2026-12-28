@@ -101,6 +101,7 @@ export function OrcamentosWorkspaceView({
   const [generatingOs, setGeneratingOs] = useState(false);
   const [generatingOsId, setGeneratingOsId] = useState<string | null>(null);
   const [revalidatingId, setRevalidatingId] = useState<string | null>(null);
+  const [copyingLinkId, setCopyingLinkId] = useState<string | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [whatsAppSyncById, setWhatsAppSyncById] = useState<
     Record<
@@ -803,6 +804,103 @@ export function OrcamentosWorkspaceView({
     }
   };
 
+  const copyUrlToClipboard = async (url: string): Promise<boolean> => {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        return true;
+      }
+    } catch {
+      // fallback abaixo
+    }
+    try {
+      if (typeof document !== "undefined") {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return copied;
+      }
+    } catch {
+      // ignora
+    }
+    return false;
+  };
+
+  const handleCopyPublicLinkFromEditor = async () => {
+    flushActiveSafeInputs();
+    const currentDraft = activeDraftRef.current;
+    if (!currentDraft) return;
+    const validationErr = validateDraftBeforePersist(currentDraft, t);
+    if (validationErr) {
+      setShowValidationErrors(true);
+      toast.error(validationErr);
+      return;
+    }
+
+    setCopyingLinkId(currentDraft.id);
+    try {
+      let targetId = currentDraft.id;
+      if (currentDraft.isNew || hasUnsavedChanges) {
+        const savedRes = await persistOrcamento(currentDraft, false);
+        if (!savedRes) return;
+        targetId = savedRes.record.id;
+      }
+
+      const { data: linkRes } = await apiClient.get<{
+        data: { url: string; codigo_exibicao: string };
+      }>(`/api/v1/mg/orcamentos/${targetId}/link-publico`);
+
+      const copied = await copyUrlToClipboard(linkRes.url);
+      toast.success(
+        copied
+          ? t("Link de aprovação copiado! Cole para o cliente aprovar no celular.")
+          : `${t("Link de aprovação gerado:")} ${linkRes.url}`,
+        {
+          action: {
+            label: t("Abrir link"),
+            onClick: () => window.open(linkRes.url, "_blank", "noopener,noreferrer"),
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao gerar link público de aprovação.")));
+    } finally {
+      setCopyingLinkId(null);
+    }
+  };
+
+  const handleCopyPublicLinkFromList = async (orc: OrcamentoRecord) => {
+    setCopyingLinkId(orc.id);
+    try {
+      const { data: linkRes } = await apiClient.get<{
+        data: { url: string; codigo_exibicao: string };
+      }>(`/api/v1/mg/orcamentos/${orc.id}/link-publico`);
+
+      const copied = await copyUrlToClipboard(linkRes.url);
+      toast.success(
+        copied
+          ? `${t("Link do orçamento")} #${orc.codigoExibicao} ${t("copiado!")}`
+          : `${t("Link:")} ${linkRes.url}`,
+        {
+          action: {
+            label: t("Abrir link"),
+            onClick: () => window.open(linkRes.url, "_blank", "noopener,noreferrer"),
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao gerar link público de aprovação.")));
+    } finally {
+      setCopyingLinkId(null);
+    }
+  };
+
   const handleInactivate = async (orc: OrcamentoRecord) => {
     try {
       await apiClient.delete(`/api/v1/mg/orcamentos/${orc.id}`);
@@ -962,6 +1060,8 @@ export function OrcamentosWorkspaceView({
           generatingOsId={generatingOsId}
           onRevalidate={(o) => void handleRevalidate(o)}
           revalidatingId={revalidatingId}
+          onCopyPublicLink={(o) => void handleCopyPublicLinkFromList(o)}
+          copyingLinkId={copyingLinkId}
           onChangeStatus={(o, st) => void handleChangeStatus(o, st)}
           onInactivate={(o) => void handleInactivate(o)}
         />
@@ -993,6 +1093,7 @@ export function OrcamentosWorkspaceView({
           generatingProposal={generatingProposal}
           generatingOs={generatingOs}
           sendingWhatsApp={sendingWhatsApp}
+          copyingLink={copyingLinkId === activeDraft.id}
           whatsAppSyncInfo={whatsAppSyncById[activeDraft.id] ?? null}
           onBackToList={() => {
             flushActiveSafeInputs();
@@ -1010,6 +1111,7 @@ export function OrcamentosWorkspaceView({
           onGenerateProposal={() => void handleGenerateProposal()}
           onGenerateOs={() => void handleGenerateOsFromEditor()}
           onSendWhatsApp={() => void handleSendWhatsApp()}
+          onCopyPublicLink={() => void handleCopyPublicLinkFromEditor()}
           onOpenPdf={() => {
             flushActiveSafeInputs();
             const currentDraft = activeDraftRef.current;

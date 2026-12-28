@@ -192,6 +192,28 @@ export function mapOrcamentoRow(
       typeof snap.dataRespostaPrevista === "string" ? snap.dataRespostaPrevista : null,
     revalidadoEm:
       typeof snap.revalidadoEm === "string" ? snap.revalidadoEm : null,
+    decisaoCliente:
+      snap.decisaoCliente &&
+      typeof snap.decisaoCliente === "object" &&
+      !Array.isArray(snap.decisaoCliente) &&
+      ((snap.decisaoCliente as Record<string, unknown>).acao === "aprovado" ||
+        (snap.decisaoCliente as Record<string, unknown>).acao === "pedir_ajuste") &&
+      typeof (snap.decisaoCliente as Record<string, unknown>).decididoEm === "string"
+        ? {
+            acao: (snap.decisaoCliente as Record<string, unknown>).acao as
+              | "aprovado"
+              | "pedir_ajuste",
+            decididoEm: String((snap.decisaoCliente as Record<string, unknown>).decididoEm),
+            nomeQuemDecidiu:
+              typeof (snap.decisaoCliente as Record<string, unknown>).nomeQuemDecidiu === "string"
+                ? String((snap.decisaoCliente as Record<string, unknown>).nomeQuemDecidiu)
+                : null,
+            comentario:
+              typeof (snap.decisaoCliente as Record<string, unknown>).comentario === "string"
+                ? String((snap.decisaoCliente as Record<string, unknown>).comentario)
+                : null,
+          }
+        : null,
     tjPct: optNumOrNull(snap.tjPct),
     cvPct: optNumOrNull(snap.cvPct),
     caPct: optNumOrNull(snap.caPct),

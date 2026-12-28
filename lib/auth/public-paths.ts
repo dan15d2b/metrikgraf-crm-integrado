@@ -43,6 +43,9 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/catalogo\/[A-Za-z0-9_-]+$/,
   // Acompanhamento público do status da O.S. pelo cliente (sem login)
   /^\/pedido\/[A-Za-z0-9_-]+$/,
+  // Aprovação pública de orçamento pelo cliente (sem login; token HMAC verificado dentro da rota)
+  /^\/orcamento\/[A-Za-z0-9_-]+$/,
+  /^\/api\/v1\/orcamento-publico\/[A-Za-z0-9_-]+(\/decidir)?$/,
   /^\/403$/,
   /^\/admin\/forbidden$/,
   /^\/404$/,

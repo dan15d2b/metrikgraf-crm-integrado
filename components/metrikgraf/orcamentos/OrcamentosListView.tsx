@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Copy,
   FileText,
+  Link2,
   MessageCircle,
   Pencil,
   Plus,
@@ -73,6 +74,8 @@ interface OrcamentosListViewProps {
   generatingOsId?: string | null;
   onRevalidate?: (orcamento: OrcamentoRecord) => void;
   revalidatingId?: string | null;
+  onCopyPublicLink?: (orcamento: OrcamentoRecord) => void;
+  copyingLinkId?: string | null;
   onChangeStatus: (orcamento: OrcamentoRecord, status: OrcamentoStatus) => void;
   onInactivate: (orcamento: OrcamentoRecord) => void;
 }
@@ -93,6 +96,8 @@ export function OrcamentosListView({
   generatingOsId,
   onRevalidate,
   revalidatingId,
+  onCopyPublicLink,
+  copyingLinkId,
   onChangeStatus,
   onInactivate,
 }: OrcamentosListViewProps) {
@@ -531,6 +536,20 @@ export function OrcamentosListView({
                             >
                               {t(STATUS_LABELS[o.status] ?? "Rascunho")}
                             </span>
+                            {o.decisaoCliente?.acao === "pedir_ajuste" &&
+                              o.status !== "aprovado" &&
+                              o.status !== "convertido_os" && (
+                                <span
+                                  className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                  style={{
+                                    backgroundColor: "var(--crm-amber-soft)",
+                                    color: "var(--crm-amber-fg)",
+                                  }}
+                                  title={o.decisaoCliente.comentario ?? t("Cliente pediu ajuste pelo link")}
+                                >
+                                  {t("Ajuste solicitado")}
+                                </span>
+                              )}
                             {isOrcamentoVencido(o, nowMs) && (
                               <>
                                 <span
@@ -614,6 +633,24 @@ export function OrcamentosListView({
                           >
                             <FileText className="h-3.5 w-3.5" />
                           </button>
+
+                          {o.ativo && onCopyPublicLink && (
+                            <button
+                              type="button"
+                              disabled={copyingLinkId === o.id}
+                              onClick={() => onCopyPublicLink(o)}
+                              title={t("Copiar link público de aprovação para o cliente")}
+                              aria-label={t("Copiar link público")}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
+                              style={{
+                                borderColor: "var(--crm-border-strong)",
+                                backgroundColor: "var(--crm-surface)",
+                                color: "var(--crm-text)",
+                              }}
+                            >
+                              <Link2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
 
                           {o.ativo && o.status === "convertido_os" ? (
                             <Link
