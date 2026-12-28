@@ -2431,22 +2431,41 @@ export function OrcamentoEditorView({
                           />
                         </td>
                         <td className="border-r border-border p-0">
-                          <SafeTextInput
-                            value={String(pl.paginasOuVias || 1)}
-                            align="center"
-                            inputMode="numeric"
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
-                            onCommit={(raw) => {
-                              const n = parseLocaleNumber(raw, { integerOnly: true });
-                              if (n !== null && n >= 1 && n <= 2000) {
-                                updatePlano(pIdx, (p) => ({
-                                  ...p,
-                                  paginasOuVias: n,
-                                  ehPaginado: n > 1,
-                                }));
-                              }
-                            }}
-                          />
+                          {activeTipo?.exige_vias || activeMotor === "blocos" ? (
+                            <SafeTextInput
+                              value={String(pl.numVias ?? 1)}
+                              align="center"
+                              inputMode="numeric"
+                              title="Número de vias do bloco (sincronizado com o painel de Blocos abaixo)"
+                              className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
+                              onCommit={(raw) => {
+                                const n = parseLocaleNumber(raw, { integerOnly: true });
+                                if (n !== null && n >= 1 && n <= 20) {
+                                  updatePlano(pIdx, (p) => ({
+                                    ...p,
+                                    numVias: n,
+                                  }));
+                                }
+                              }}
+                            />
+                          ) : (
+                            <SafeTextInput
+                              value={String(pl.paginasOuVias || 1)}
+                              align="center"
+                              inputMode="numeric"
+                              className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
+                              onCommit={(raw) => {
+                                const n = parseLocaleNumber(raw, { integerOnly: true });
+                                if (n !== null && n >= 1 && n <= 2000) {
+                                  updatePlano(pIdx, (p) => ({
+                                    ...p,
+                                    paginasOuVias: n,
+                                    ehPaginado: n > 1,
+                                  }));
+                                }
+                              }}
+                            />
+                          )}
                         </td>
                         <td className="border-r border-border p-0">
                           <SafeTextInput

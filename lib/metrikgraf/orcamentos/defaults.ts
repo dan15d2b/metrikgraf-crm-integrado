@@ -665,8 +665,8 @@ export function createOrcamentoItemFromProduto(
     cores: prefillMedidaEMaquina ? (planoTpl?.cores || "4x4") : "",
     sobraAcabamentoConfig: isBanner
       ? {
-          enabled: false,
-          modo: "menor_2",
+          enabled: true,
+          modo: "cima_baixo",
           valorCm: 12,
           ladoUnico: "cima",
           cimaCm: 12,
@@ -674,12 +674,23 @@ export function createOrcamentoItemFromProduto(
           esquerdaCm: 0,
           direitaCm: 0,
         }
-      : undefined,
+      : isLonaIlhos
+        ? {
+            enabled: true,
+            modo: "todos_4",
+            valorCm: 5,
+            ladoUnico: "cima",
+            cimaCm: 5,
+            baixoCm: 5,
+            esquerdaCm: 5,
+            direitaCm: 5,
+          }
+        : undefined,
     bannerConfig: isBanner
       ? {
-          enabled: true,
+          enabled: false,
           tipoBolsa: "cima_baixo",
-          sobraBolsaCm: 10,
+          sobraBolsaCm: 12,
           incluirBastao: true,
           tipoBastao: "madeira",
           custoBastaoMetro: 1.2,
@@ -691,9 +702,9 @@ export function createOrcamentoItemFromProduto(
       : undefined,
     lonaIlhosConfig: isLonaIlhos
       ? {
-          enabled: true,
+          enabled: false,
           reforcoBainha: true,
-          sobraBainhaCm: 4,
+          sobraBainhaCm: 5,
           modoIlhos: "espacamento",
           espacamentoCm: 30,
           quantidadeManual: 4,
@@ -706,7 +717,7 @@ export function createOrcamentoItemFromProduto(
       : undefined,
     adesivoConfig: isAdesivo
       ? {
-          enabled: true,
+          enabled: false,
           tipoCorte: "meio_corte_digital",
           laminacao: "sem_laminacao",
           custoLaminacaoM2: 8.5,
@@ -720,7 +731,7 @@ export function createOrcamentoItemFromProduto(
       : undefined,
     editorialConfig: isEditorial
       ? {
-          enabled: true,
+          enabled: false,
           tipoPublicacao: "livro",
           paginasMiolo: 80,
           papelMioloNome: "Papel Sulfite/Offset 75g",

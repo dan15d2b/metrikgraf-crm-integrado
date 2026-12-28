@@ -134,7 +134,17 @@ export const EstruturaMetalonConfigSchema = z.object({
 
 export const SobraAcabamentoConfigSchema = z.object({
   enabled: z.boolean().default(false),
-  modo: z.enum(["menor_2", "maior_2", "todos_4", "um_lado", "personalizado"]).default("menor_2"),
+  modo: z
+    .enum([
+      "cima_baixo",
+      "laterais",
+      "menor_2",
+      "maior_2",
+      "todos_4",
+      "um_lado",
+      "personalizado",
+    ])
+    .default("cima_baixo"),
   valorCm: z.number().finite().min(0).max(200).default(12),
   ladoUnico: z.enum(["cima", "baixo", "esquerda", "direita"]).optional().default("cima"),
   cimaCm: z.number().finite().min(0).max(200).default(0),

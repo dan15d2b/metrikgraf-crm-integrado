@@ -636,7 +636,7 @@ export function Ge4PlanoTechGrid({
       {(isBobina || isChapa) && (() => {
         const sobraCfg = plano.sobraAcabamentoConfig ?? {
           enabled: false,
-          modo: "menor_2" as const,
+          modo: "cima_baixo" as const,
           valorCm: 12,
           ladoUnico: "cima" as const,
           cimaCm: 12,
@@ -652,29 +652,103 @@ export function Ge4PlanoTechGrid({
             sobraAcabamentoConfig: { ...sobraCfg, ...patch },
           }));
 
+        const activePreset = !sobraCfg.enabled
+          ? "sem_bolsa"
+          : sobraCfg.modo === "cima_baixo"
+            ? "banner_cima_baixo"
+            : sobraCfg.modo === "laterais"
+              ? "banner_laterais"
+              : sobraCfg.modo === "todos_4"
+                ? "lona_4_lados"
+                : "outro";
+
         return (
           <div className="space-y-2 rounded-lg border border-border bg-surface-elevated px-3 py-2.5 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
-                <input
-                  type="checkbox"
-                  checked={sobraCfg.enabled}
-                  onChange={(e) => updateSobra({ enabled: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--crm-accent)]"
-                />
-                <span>Sobra para Acabamento / Bolsa / Revestimento</span>
-              </label>
-
-              {sobraRes.enabled && sobraRes.resumo && (
-                <span className="rounded-md border border-border-strong bg-surface px-2 py-0.5 text-xs font-semibold text-foreground">
-                  Final {formatNumberBR(plano.larguraCm, 0, 1)}×{formatNumberBR(plano.alturaCm, 0, 1)} cm → c/ sobra{" "}
-                  <strong>
-                    {formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×
-                    {formatNumberBR(sobraRes.alturaComSobraCm, 0, 1)} cm
-                  </strong>{" "}
-                  ({sobraRes.resumo})
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  Bolsa / Bainha / Sobra:
                 </span>
-              )}
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-border-strong bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => updateSobra({ enabled: false })}
+                    className={`rounded-md px-2 py-1 font-semibold transition ${
+                      activePreset === "sem_bolsa"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                        : "text-foreground hover:bg-surface-elevated"
+                    }`}
+                  >
+                    Sem bolsa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSobra({
+                        enabled: true,
+                        modo: "cima_baixo",
+                        valorCm: 12,
+                        cimaCm: 12,
+                        baixoCm: 12,
+                        esquerdaCm: 0,
+                        direitaCm: 0,
+                      })
+                    }
+                    title="Bolsa de banner no topo e na base (padrão 12 cm cada lado)"
+                    className={`rounded-md px-2 py-1 font-semibold transition ${
+                      activePreset === "banner_cima_baixo"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                        : "text-foreground hover:bg-surface-elevated"
+                    }`}
+                  >
+                    Banner Cima/Baixo (12cm)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSobra({
+                        enabled: true,
+                        modo: "laterais",
+                        valorCm: 12,
+                        cimaCm: 0,
+                        baixoCm: 0,
+                        esquerdaCm: 12,
+                        direitaCm: 12,
+                      })
+                    }
+                    title="Bolsa de banner nas laterais esquerda e direita (padrão 12 cm cada lado)"
+                    className={`rounded-md px-2 py-1 font-semibold transition ${
+                      activePreset === "banner_laterais"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                        : "text-foreground hover:bg-surface-elevated"
+                    }`}
+                  >
+                    Banner Laterais (12cm)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSobra({
+                        enabled: true,
+                        modo: "todos_4",
+                        valorCm: 5,
+                        cimaCm: 5,
+                        baixoCm: 5,
+                        esquerdaCm: 5,
+                        direitaCm: 5,
+                      })
+                    }
+                    title="Bolsa / bainha nos 4 lados para Lona com Ilhós (padrão 5 cm cada lado)"
+                    className={`rounded-md px-2 py-1 font-semibold transition ${
+                      activePreset === "lona_4_lados"
+                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                        : "text-foreground hover:bg-surface-elevated"
+                    }`}
+                  >
+                    Lona c/ Ilhós • 4 lados (5cm)
+                  </button>
+                </div>
+              </div>
 
               {isBobina && (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -715,91 +789,117 @@ export function Ge4PlanoTechGrid({
             </div>
 
             {sobraCfg.enabled && (
-              <div className="flex flex-wrap items-end gap-2.5 border-t border-border pt-2">
-                <label className="flex flex-col gap-0.5">
-                  <span className="text-xs font-semibold text-muted-foreground">Aplicação da sobra</span>
-                  <select
-                    value={sobraCfg.modo}
-                    onChange={(e) =>
-                      updateSobra({
-                        modo: e.target.value as
+              <div className="flex flex-wrap items-end justify-between gap-2.5 border-t border-border pt-2">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-xs font-semibold text-muted-foreground">Posição da bolsa / sobra</span>
+                    <select
+                      value={sobraCfg.modo}
+                      onChange={(e) => {
+                        const nextModo = e.target.value as
+                          | "cima_baixo"
+                          | "laterais"
                           | "menor_2"
                           | "maior_2"
                           | "todos_4"
                           | "um_lado"
-                          | "personalizado",
-                      })
-                    }
-                    className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                  >
-                    <option value="menor_2">2 lados menores (ex.: bolsa cima/baixo)</option>
-                    <option value="maior_2">2 lados maiores</option>
-                    <option value="todos_4">Todos os 4 lados (revestimento/dobra)</option>
-                    <option value="um_lado">Apenas 1 lado</option>
-                    <option value="personalizado">Personalizado (Cima / Baixo / Esq / Dir)</option>
-                  </select>
-                </label>
-
-                {sobraCfg.modo === "um_lado" && (
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-xs font-semibold text-muted-foreground">Qual lado</span>
-                    <select
-                      value={sobraCfg.ladoUnico ?? "cima"}
-                      onChange={(e) =>
+                          | "personalizado";
                         updateSobra({
-                          ladoUnico: e.target.value as "cima" | "baixo" | "esquerda" | "direita",
-                        })
-                      }
+                          modo: nextModo,
+                          ...(nextModo === "todos_4" && sobraCfg.valorCm === 12
+                            ? { valorCm: 5 }
+                            : (nextModo === "cima_baixo" || nextModo === "laterais") && sobraCfg.valorCm === 5
+                              ? { valorCm: 12 }
+                              : {}),
+                        });
+                      }}
                       className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                     >
-                      <option value="cima">Cima</option>
-                      <option value="baixo">Baixo</option>
-                      <option value="esquerda">Esquerdo</option>
-                      <option value="direita">Direito</option>
+                      <option value="cima_baixo">2 lados — Cima e Baixo (Banner)</option>
+                      <option value="laterais">2 lados — Laterais Esq./Dir. (Banner)</option>
+                      <option value="todos_4">4 lados — Todos os lados (Lona c/ Ilhós)</option>
+                      <option value="menor_2">2 lados menores (automático)</option>
+                      <option value="maior_2">2 lados maiores (automático)</option>
+                      <option value="um_lado">Apenas 1 lado</option>
+                      <option value="personalizado">Personalizado (Cima / Baixo / Esq / Dir)</option>
                     </select>
                   </label>
-                )}
 
-                {sobraCfg.modo !== "personalizado" ? (
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-xs font-semibold text-muted-foreground">Medida por lado (cm)</span>
-                    <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
-                      <SafeTechInput
-                        value={formatNumberBR(sobraCfg.valorCm, 0, 1)}
-                        align="right"
-                        onCommit={(raw) => {
-                          const n = parsePtNumber(raw);
-                          if (n !== null && n >= 0 && n <= 200) updateSobra({ valorCm: n });
-                        }}
-                      />
-                      <span className="text-xs text-muted-foreground">cm</span>
+                  {sobraCfg.modo === "um_lado" && (
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-muted-foreground">Qual lado</span>
+                      <select
+                        value={sobraCfg.ladoUnico ?? "cima"}
+                        onChange={(e) =>
+                          updateSobra({
+                            ladoUnico: e.target.value as "cima" | "baixo" | "esquerda" | "direita",
+                          })
+                        }
+                        className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                      >
+                        <option value="cima">Cima</option>
+                        <option value="baixo">Baixo</option>
+                        <option value="esquerda">Esquerdo</option>
+                        <option value="direita">Direito</option>
+                      </select>
+                    </label>
+                  )}
+
+                  {sobraCfg.modo !== "personalizado" ? (
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-xs font-semibold text-muted-foreground">Medida por lado (cm)</span>
+                      <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
+                        <SafeTechInput
+                          value={formatNumberBR(sobraCfg.valorCm, 0, 1)}
+                          align="right"
+                          onCommit={(raw) => {
+                            const n = parsePtNumber(raw);
+                            if (n !== null && n >= 0 && n <= 200) updateSobra({ valorCm: n });
+                          }}
+                        />
+                        <span className="text-xs text-muted-foreground">cm</span>
+                      </div>
+                    </label>
+                  ) : (
+                    <div className="flex flex-wrap items-end gap-2">
+                      {(
+                        [
+                          { key: "cimaCm", label: "Cima (cm)" },
+                          { key: "baixoCm", label: "Baixo (cm)" },
+                          { key: "esquerdaCm", label: "Esq. (cm)" },
+                          { key: "direitaCm", label: "Dir. (cm)" },
+                        ] as const
+                      ).map((f) => (
+                        <label key={f.key} className="flex flex-col gap-0.5">
+                          <span className="text-xs font-semibold text-muted-foreground">{f.label}</span>
+                          <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                            <SafeTechInput
+                              value={formatNumberBR(sobraCfg[f.key], 0, 1)}
+                              align="right"
+                              onCommit={(raw) => {
+                                const n = parsePtNumber(raw);
+                                if (n !== null && n >= 0 && n <= 200) updateSobra({ [f.key]: n });
+                              }}
+                            />
+                          </div>
+                        </label>
+                      ))}
                     </div>
-                  </label>
-                ) : (
-                  <div className="flex flex-wrap items-end gap-2">
-                    {(
-                      [
-                        { key: "cimaCm", label: "Cima (cm)" },
-                        { key: "baixoCm", label: "Baixo (cm)" },
-                        { key: "esquerdaCm", label: "Esq. (cm)" },
-                        { key: "direitaCm", label: "Dir. (cm)" },
-                      ] as const
-                    ).map((f) => (
-                      <label key={f.key} className="flex flex-col gap-0.5">
-                        <span className="text-xs font-semibold text-muted-foreground">{f.label}</span>
-                        <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
-                          <SafeTechInput
-                            value={formatNumberBR(sobraCfg[f.key], 0, 1)}
-                            align="right"
-                            onCommit={(raw) => {
-                              const n = parsePtNumber(raw);
-                              if (n !== null && n >= 0 && n <= 200) updateSobra({ [f.key]: n });
-                            }}
-                          />
-                        </div>
-                      </label>
-                    ))}
-                  </div>
+                  )}
+                </div>
+
+                {sobraRes.enabled && sobraRes.resumo && (
+                  <span
+                    data-testid="bolsa-sobra-resumo"
+                    className="rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-foreground"
+                  >
+                    Final {formatNumberBR(plano.larguraCm, 0, 1)}×{formatNumberBR(plano.alturaCm, 0, 1)} cm → c/ bolsa{" "}
+                    <strong>
+                      {formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×
+                      {formatNumberBR(sobraRes.alturaComSobraCm, 0, 1)} cm
+                    </strong>{" "}
+                    ({sobraRes.resumo})
+                  </span>
                 )}
               </div>
             )}
@@ -809,7 +909,7 @@ export function Ge4PlanoTechGrid({
 
       {/* ESPECIALIZAÇÃO CONTEXTUAL: CHAPA RETALHO | BLOCOS VIAS | REVISTA CADERNOS */}
       {(isChapa || isBloco || isEditorial) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-info/30 bg-sky-50/60 px-2.5 py-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-info/30 bg-info-bg px-2.5 py-2 text-[12px]">
           {isChapa && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-info-fg">Cobrança da Chapa:</span>
@@ -1136,7 +1236,7 @@ export function Ge4PlanoTechGrid({
                     onChangePlano((pl) => ({
                       ...pl,
                       paginasOuVias: n,
-                      ehPaginado: n > 2 ? true : pl.ehPaginado,
+                      ehPaginado: n > 1,
                     }));
                   }
                 }}

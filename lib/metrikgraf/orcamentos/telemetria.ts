@@ -127,24 +127,32 @@ export function calcularTelemetriaPainelVisual(
   const qty = Math.max(1, input.tiragem);
 
   if (input.substratoTipo === "bobina") {
+    const sobraExtraW = Math.max(0, Number(input.sobraLarguraExtraCm ?? 0) || 0);
+    const sobraExtraH = Math.max(0, Number(input.sobraAlturaExtraCm ?? 0) || 0);
+    const pecaBobinaW = round2(Math.max(0.5, input.comercialWidthCm) + sobraExtraW);
+    const pecaBobinaH = round2(Math.max(0.5, input.comercialHeightCm) + sobraExtraH);
+    const grossBobinaW = round2(pecaBobinaW + bleedCm * 2);
+    const grossBobinaH = round2(pecaBobinaH + bleedCm * 2);
     const bobRes = calcularNestingBobina({
-      larguraPecaCm: input.comercialWidthCm,
-      alturaPecaCm: input.comercialHeightCm,
+      larguraPecaCm: pecaBobinaW,
+      alturaPecaCm: pecaBobinaH,
       sangriaMm: input.bleedMm,
       quantidade: qty * pages,
       bocaBobinaCm: input.stockWidthCm,
-      margemLateralMm: 10,
-      sobreposicaoEmendaMm: 20,
+      margemLateralMm: input.margemLateralBobinaMm ?? 10,
+      sobreposicaoEmendaMm: Math.max(10, (input.larguraSoldaCm ?? 2) * 10),
       perdaInicialMetros: 0.5,
+      rotacaoModo: input.bobinaRotacaoModo ?? (rotatedManual ? "90" : "auto"),
     });
     const aparaPct = round1(Math.max(2, (2 / Math.max(10, input.stockWidthCm)) * 100));
     const retalhoPct = round1(Math.max(0, 100 - bobRes.aproveitamentoBocaPct - aparaPct));
+    const sobraTag = input.sobraResumo ? ` • ${input.sobraResumo}` : "";
     return {
-      grossWCm,
-      grossHCm,
+      grossWCm: grossBobinaW,
+      grossHCm: grossBobinaH,
       cutLabel: bobRes.precisaEmenda
-        ? `Bobina ${input.stockWidthCm}cm (${bobRes.numeroFaixas} faixas)`
-        : `Bobina ${input.stockWidthCm}cm`,
+        ? `Bobina ${input.stockWidthCm}cm (${bobRes.numeroFaixas} faixas${sobraTag})`
+        : `Bobina ${input.stockWidthCm}cm${sobraTag}`,
       cutParts: bobRes.numeroFaixas,
       cutWCm: input.stockWidthCm,
       cutHCm: Math.round(bobRes.metrosLinearesBrutos * 100),
@@ -154,8 +162,8 @@ export function calcularTelemetriaPainelVisual(
       rows: bobRes.numeroFaixas,
       effectiveUp: bobRes.colunasPorBoca,
       rotated: bobRes.rotacionada90,
-      pieceDrawWCm: bobRes.rotacionada90 ? grossHCm : grossWCm,
-      pieceDrawHCm: bobRes.rotacionada90 ? grossWCm : grossHCm,
+      pieceDrawWCm: bobRes.rotacionada90 ? grossBobinaH : grossBobinaW,
+      pieceDrawHCm: bobRes.rotacionada90 ? grossBobinaW : grossBobinaH,
       utilPct: bobRes.aproveitamentoBocaPct,
       retalhoPct,
       aparaPct,

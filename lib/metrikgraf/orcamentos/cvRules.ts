@@ -100,9 +100,18 @@ export function isImpressaoTerceiros(maquinaCodigo?: string | null): boolean {
   return norm === MAQUINA_IMPRESSAO_TERCEIROS_CODIGO || norm === "IMPRESSAO-TERCEIROS";
 }
 
+export type SobraAcabamentoModo =
+  | "cima_baixo"
+  | "laterais"
+  | "menor_2"
+  | "maior_2"
+  | "todos_4"
+  | "um_lado"
+  | "personalizado";
+
 export interface SobraAcabamentoInput {
   enabled?: boolean;
-  modo?: "menor_2" | "maior_2" | "todos_4" | "um_lado" | "personalizado";
+  modo?: SobraAcabamentoModo;
   valorCm?: number;
   ladoUnico?: "cima" | "baixo" | "esquerda" | "direita";
   cimaCm?: number;
@@ -151,13 +160,19 @@ export function calcularSobrasAcabamentoCm(
   }
 
   const v = Math.max(0, Number(cfg.valorCm ?? 0) || 0);
-  const modo = cfg.modo ?? "menor_2";
+  const modo = cfg.modo ?? "cima_baixo";
   let cimaCm = 0;
   let baixoCm = 0;
   let esquerdaCm = 0;
   let direitaCm = 0;
 
-  if (modo === "menor_2") {
+  if (modo === "cima_baixo") {
+    cimaCm = v;
+    baixoCm = v;
+  } else if (modo === "laterais") {
+    esquerdaCm = v;
+    direitaCm = v;
+  } else if (modo === "menor_2") {
     // Se largura <= altura, os lados menores são topo e base (somam na altura)
     if (w <= h) {
       cimaCm = v;
@@ -198,7 +213,7 @@ export function calcularSobrasAcabamentoCm(
   if (cimaCm > 0 && cimaCm === baixoCm && esquerdaCm === 0 && direitaCm === 0) {
     parts.push(`+${cimaCm}cm cima/baixo`);
   } else if (esquerdaCm > 0 && esquerdaCm === direitaCm && cimaCm === 0 && baixoCm === 0) {
-    parts.push(`+${esquerdaCm}cm esq./dir.`);
+    parts.push(`+${esquerdaCm}cm laterais`);
   } else if (cimaCm > 0 && cimaCm === baixoCm && cimaCm === esquerdaCm && cimaCm === direitaCm) {
     parts.push(`+${cimaCm}cm nos 4 lados`);
   } else {

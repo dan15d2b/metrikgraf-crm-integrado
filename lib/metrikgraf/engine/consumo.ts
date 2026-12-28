@@ -294,8 +294,16 @@ export function calcularPlanoConsumo(
     horasCalculadas = round(horasAcerto + horasImpr, 4);
   } else if (hasGe4ClickVtb) {
     const velFlsHora = Math.max(10, input.velocidadeNominal * input.fatorEficiencia);
-    const acertoRaw = (tempoAcertoEfetivoMin * numeroAcertos) / 60;
-    const imprRaw = impressoesLiquidas / velFlsHora;
+    // Quando o papel exige 2 passadas manuais (sem duplex automático), há um segundo acerto de virada
+    // e as folhas de perda entram nas passadas efetivas de máquina.
+    const acertosEfetivos =
+      ehFrenteVerso && input.requer2PassadasManuais ? numeroAcertos * 2 : numeroAcertos;
+    const acertoRaw = (tempoAcertoEfetivoMin * acertosEfetivos) / 60;
+    const passadasClick =
+      ehFrenteVerso && input.requer2PassadasManuais
+        ? folhasBrutasMaq * 2
+        : impressoesLiquidas;
+    const imprRaw = passadasClick / velFlsHora;
     horasAcerto = round(acertoRaw, 2);
     horasImpr = round(imprRaw, 2);
     horasCalculadas = round(acertoRaw + imprRaw, 2);

@@ -122,6 +122,12 @@ export interface PainelVisualInput {
   perdaVariavelPct?: number;
   manualNestingOverride?: number | null;
   multiPlanoChapa?: PlanoChapaMultiInput[];
+  sobraLarguraExtraCm?: number;
+  sobraAlturaExtraCm?: number;
+  sobraResumo?: string;
+  bobinaRotacaoModo?: "auto" | "0" | "90";
+  margemLateralBobinaMm?: number;
+  larguraSoldaCm?: number;
 }
 
 export interface CatalogoCalculo {
@@ -2152,6 +2158,24 @@ export function buildPainelVisualInputFromPlano(params: {
     plano.cores.endsWith("1") ||
     plano.cores.includes("x4") ||
     plano.cores.includes("x1");
+  const sobraInfo =
+    substrate.formato_tipo === "bobina" || substrate.formato_tipo === "chapa"
+      ? calcularSobrasAcabamentoCm(
+          Math.max(0, plano.larguraCm),
+          Math.max(0, plano.alturaCm),
+          plano.sobraAcabamentoConfig,
+        )
+      : null;
+  const sobraLarguraExtraCm = sobraInfo?.enabled
+    ? round(sobraInfo.esquerdaCm + sobraInfo.direitaCm, 2)
+    : 0;
+  const sobraAlturaExtraCm = sobraInfo?.enabled
+    ? round(sobraInfo.cimaCm + sobraInfo.baixoCm, 2)
+    : 0;
+  const larguraSoldaCm = Math.max(
+    1,
+    Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) || 2,
+  );
 
   return {
     itemLabel: item.tituloServico,
@@ -2184,6 +2208,12 @@ export function buildPainelVisualInputFromPlano(params: {
     perdaFixaFolhas: machine.perda_acerto_fixa,
     perdaVariavelPct: machine.perda_variavel_pct,
     manualNestingOverride: plano.montagemManualOverride,
+    sobraLarguraExtraCm,
+    sobraAlturaExtraCm,
+    sobraResumo: sobraInfo?.enabled ? sobraInfo.resumo : undefined,
+    bobinaRotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
+    margemLateralBobinaMm: machine.margem_lateral_mm || 10,
+    larguraSoldaCm,
   };
 }
 
@@ -3077,20 +3107,25 @@ export function calcularItemOrcamento(
       (!plano.substratoCodigo && !plano.substratoPerfilKey);
 
     if (isUnconfiguredZeroed) {
-      const zeroSub = plano.substratoCodigo
-        ? findSubstrate(catalog.substrates, plano.substratoCodigo)
-        : FALLBACK_SUBSTRATE;
+      const zeroSub =
+        plano.substratoCodigo
+          ? catalog.substrates.find(
+              (s) => s.preset_origem_codigo === plano.substratoCodigo || s.id === plano.substratoCodigo,
+            ) ?? null
+          : plano.substratoPerfilKey
+            ? subGroups.find((g) => g.profileKey === plano.substratoPerfilKey)?.candidates[0]?.substrate ?? null
+            : null;
       const zeroMaq = plano.maquinaCodigo
         ? catalog.machines.find(
             (m) => m.preset_origem_codigo === plano.maquinaCodigo || m.id === plano.maquinaCodigo
-          ) ?? FALLBACK_MACHINE
-        : FALLBACK_MACHINE;
+          ) ?? null
+        : null;
       return {
         planoId: plano.id,
         planoNome: plano.nome,
         substrate: zeroSub,
         machine: zeroMaq,
-        substratoTipo: zeroSub.formato_tipo,
+        substratoTipo: zeroSub?.formato_tipo ?? "folha",
         custoHoraRkwAuto: 0,
         custoHoraRkwAplicado: 0,
         custoUnitarioSubstratoAuto: 0,
@@ -3486,6 +3521,11 @@ export function calcularItemOrcamento(
       custoMaquinaRkw: evaluated.custoMaquinaRkw,
       custoHoraHomem: evaluated.custoHoraHomem,
       custoMetalon: evaluated.custoMetalon,
+      custoAcessoriosBanner: evaluated.custoAcessoriosBanner ?? 0,
+      custoAcessoriosLona: evaluated.custoAcessoriosLona ?? 0,
+      custoAcessoriosFitaDuplaFace: evaluated.custoAcessoriosFitaDuplaFace ?? 0,
+      custoAcessoriosAdesivo: evaluated.custoAcessoriosAdesivo ?? 0,
+      custoAcessoriosEditorial: evaluated.custoAcessoriosEditorial ?? 0,
       barrasMetalon: evaluated.barrasMetalon,
       pesoMetalonKg: evaluated.pesoMetalonKg,
       custoTotalPlano: evaluated.custoTotalPlano,
@@ -3496,10 +3536,10 @@ export function calcularItemOrcamento(
     };
   });
 
-  const qtdProducaoItem = Math.max(
-    1,
-    resolveQuantidadeProducao(item.quantidade, item.unidadeComercial),
-  );
+  const itemZeradoSemQtd = item.quantidade <= 0;
+  const qtdProducaoItem = itemZeradoSemQtd
+    ? 0
+    : Math.max(1, resolveQuantidadeProducao(item.quantidade, item.unidadeComercial));
   const areaTotalM2 = round(
     item.planos.reduce(
       (acc, p) =>
@@ -3522,6 +3562,23 @@ export function calcularItemOrcamento(
   const folhasBrutasTotal = planosCalc.reduce((acc, p) => acc + p.folhasBrutasMaquina, 0);
 
   const acabamentosCalc: CalculatedAcabamentoResult[] = item.acabamentos.map((ac) => {
+    if (itemZeradoSemQtd) {
+      return {
+        id: ac.id,
+        nome: ac.nome,
+        categoria: ac.categoria,
+        unidadeCalculo: ac.unidadeCalculo,
+        checked: ac.checked,
+        custoAutomatico: 0,
+        custoAplicado: 0,
+        hasManualOverride: ac.custoManualOverride !== null && ac.custoManualOverride !== undefined,
+        detalhe: "Aguardando quantidade",
+        tempoSetupMinAplicado: 0,
+        velocidadeHoraAplicada: 0,
+        tempoMin: 0,
+        exigeOperador: ac.exigeOperador ?? true,
+      };
+    }
     const auto = calcularAcabamentoAutomatico(
       ac,
       {
@@ -3594,17 +3651,37 @@ export function calcularItemOrcamento(
         planosCalc.reduce((s, p) => s + p.custoMetalon, 0),
         2,
       );
-  const custoAcabamentosTotal = round(
-    acabamentosCalc.filter((a) => a.checked).reduce((s, a) => s + a.custoAplicado, 0),
-    2
-  );
-  const custoInsumosAvulsosTotal = round(
-    item.insumosAvulsos.reduce((s, i) => s + i.quantidade * i.custoUnitario, 0),
-    2
-  );
+  const custoAcabamentosTotal = itemZeradoSemQtd
+    ? 0
+    : round(
+        acabamentosCalc.filter((a) => a.checked).reduce((s, a) => s + a.custoAplicado, 0),
+        2
+      );
+  const custoAcessoriosPlanosTotal = itemZeradoSemQtd
+    ? 0
+    : round(
+        planosCalc.reduce(
+          (s, p) =>
+            s +
+            (p.custoAcessoriosBanner ?? 0) +
+            (p.custoAcessoriosLona ?? 0) +
+            (p.custoAcessoriosFitaDuplaFace ?? 0) +
+            (p.custoAcessoriosAdesivo ?? 0) +
+            (p.custoAcessoriosEditorial ?? 0),
+          0,
+        ),
+        2,
+      );
+  const custoInsumosAvulsosTotal = itemZeradoSemQtd
+    ? 0
+    : round(
+        item.insumosAvulsos.reduce((s, i) => s + i.quantidade * i.custoUnitario, 0) +
+          custoAcessoriosPlanosTotal,
+        2
+      );
 
   let custoInstalacaoTotal = 0;
-  if (item.instalacao.ativo) {
+  if (!itemZeradoSemQtd && item.instalacao.ativo) {
     const baseInst =
       item.instalacao.horasCampo * item.instalacao.valorHoraEquipe +
       item.instalacao.deslocamentoKm * item.instalacao.valorKm +
@@ -3616,7 +3693,7 @@ export function calcularItemOrcamento(
   }
 
   const custoMatrizesTotal =
-    item.matriz.ativo && !item.matriz.reaproveitar
+    !itemZeradoSemQtd && item.matriz.ativo && !item.matriz.reaproveitar
       ? round(item.matriz.custoConfeccao, 2)
       : 0;
 
@@ -3903,6 +3980,20 @@ export function calcularItemOrcamento(
         tipo: "MP",
       });
     }
+  }
+
+  // 6b. Acessórios de plano explicitamente ativados (Banner / Lona / Fita / Adesivo / Editorial)
+  if (custoAcessoriosPlanosTotal > 0) {
+    f5Linhas.push({
+      ordem: f5Ord++,
+      planoNumero: null,
+      descricao: "Acessórios do Plano (Banner / Lona / Adesivo)",
+      quantidade: Math.max(1, qtdProducaoItem),
+      unidade: "un",
+      precoUnitario: round(custoAcessoriosPlanosTotal / Math.max(1, qtdProducaoItem), 4),
+      custoTotal: custoAcessoriosPlanosTotal,
+      tipo: "MP",
+    });
   }
 
   // 7. Estrutura metálica / Metalon (MP)
