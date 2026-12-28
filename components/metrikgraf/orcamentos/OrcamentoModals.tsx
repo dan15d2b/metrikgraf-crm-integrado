@@ -291,10 +291,15 @@ export function MemoriaCalculoModal({
     0.05,
     1 -
       (calculado.impostosAplicadosPct +
+        calculado.comissaoAplicadaPct +
         calculado.margemConfiguradaPct +
         calculado.taxaPagamentoPct) /
         100,
   );
+  const subtotalItens = calculado.subtotalItensComTaxas ?? calculado.valorCalculadoComTaxas;
+  const descontoAplicado = calculado.descontoValorAplicado ?? 0;
+  const acrescimoAplicado = calculado.acrescimoValorAplicado ?? 0;
+  const freteAplicado = calculado.freteAplicado ?? 0;
 
   return (
     <div className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -337,12 +342,35 @@ export function MemoriaCalculoModal({
               {t("Equação de Fechamento (Mark-up Divisor)")}
             </div>
             <div className="mt-1.5 font-mono text-xs">
-              {t("Preço")} = {t("Custo")} ({formatBRL(calculado.custoTotal)}) ÷ [1 − ({t("Impostos")}{" "}
-              {formatNumberBR(calculado.impostosAplicadosPct, 1, 2)}% + {t("Margem")}{" "}
+              {t("Preço Base")} = {t("Custo")} ({formatBRL(calculado.custoTotal)}) ÷ [1 − ({t("Impostos")}{" "}
+              {formatNumberBR(calculado.impostosAplicadosPct, 1, 2)}% + {t("Comissão")}{" "}
+              {formatNumberBR(calculado.comissaoAplicadaPct, 1, 2)}% + {t("Margem")}{" "}
               {formatNumberBR(calculado.margemConfiguradaPct, 1, 2)}% + {t("Taxa")}{" "}
               {formatNumberBR(calculado.taxaPagamentoPct, 1, 2)}%)] ={" "}
               <strong>{formatBRL(calculado.custoTotal)} ÷ {formatNumberBR(divisor, 4, 4)}</strong> ={" "}
-              <strong>{formatBRL(calculado.valorCalculadoComTaxas)}</strong>
+              <strong>{formatBRL(subtotalItens)}</strong>
+            </div>
+            {(descontoAplicado > 0 || acrescimoAplicado > 0 || freteAplicado > 0) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11.5px]">
+                <span>Subtotal Itens: <strong>{formatBRL(subtotalItens)}</strong></span>
+                {descontoAplicado > 0 && (
+                  <span className="text-error-fg">
+                    Desconto{calculado.descontoTipo === "percent" ? ` (${formatNumberBR(calculado.descontoValorInput ?? 0, 1)}%)` : ""}:{" "}
+                    <strong>−{formatBRL(descontoAplicado)}</strong>
+                  </span>
+                )}
+                {acrescimoAplicado > 0 && (
+                  <span>Acréscimo: <strong>+{formatBRL(acrescimoAplicado)}</strong></span>
+                )}
+                {freteAplicado > 0 && (
+                  <span>Frete (embutido na nota): <strong>+{formatBRL(freteAplicado)}</strong></span>
+                )}
+                <span>Total Final: <strong>{formatBRL(calculado.valorFinalComTaxas)}</strong></span>
+              </div>
+            )}
+            <div className="mt-1.5 font-mono text-[11.5px]" style={{ color: "var(--crm-text-muted)" }}>
+              Lucro Líquido Real (após impostos, comissão, taxa e repasse do frete):{" "}
+              <strong>{formatBRL(calculado.lucroLiquidoReal)}</strong> ({formatNumberBR(calculado.margemRealSobreVendaPct, 2, 2)}%)
             </div>
             {calculado.hasTotalManualOverride && (
               <div className="mt-2 font-semibold" style={{ color: "var(--crm-amber-fg)" }}>

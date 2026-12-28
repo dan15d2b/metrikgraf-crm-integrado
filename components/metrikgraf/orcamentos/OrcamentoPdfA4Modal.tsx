@@ -15,6 +15,7 @@ import {
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import type { CalculatedOrcamentoResult } from "@/lib/metrikgraf/orcamentos/calculator";
+import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
 import type {
   ConfigFinanceiraCompleta,
   OrcamentoRecord,
@@ -83,15 +84,29 @@ export function OrcamentoPdfA4Modal({
     [orcamento.itens, calculado.itens, validSelectedIds],
   );
 
-  const freteExtra = Math.max(0, Number(orcamento.freteValor ?? 0) || 0);
-  const totalSelecionado = useMemo(() => {
+  const fechamentoPdf = useMemo(() => {
     const somaItens = selectedEntries.reduce(
       (sum, entry) => sum + (entry.calcItem?.valorVendaItemComTaxas ?? 0),
       0,
     );
-    const total = Math.round((somaItens + freteExtra) * 100) / 100;
-    return total > 0 || selectedEntries.length > 0 ? total : calculado.valorFinalComTaxas;
-  }, [selectedEntries, freteExtra, calculado.valorFinalComTaxas]);
+    return calcularFechamentoFinanceiro({
+      subtotalItens: somaItens,
+      descontoTipo: orcamento.descontoTipo,
+      descontoValor: orcamento.descontoValor,
+      acrescimoValor: orcamento.acrescimoValor,
+      freteValor: orcamento.freteValor,
+    });
+  }, [
+    selectedEntries,
+    orcamento.descontoTipo,
+    orcamento.descontoValor,
+    orcamento.acrescimoValor,
+    orcamento.freteValor,
+  ]);
+  const totalSelecionado =
+    fechamentoPdf.totalFinal > 0 || selectedEntries.length > 0
+      ? fechamentoPdf.totalFinal
+      : calculado.valorFinalComTaxas;
 
   const numParcelasEfetivo =
     orcamento.formaPagamento === "CartaoCredito"
@@ -549,25 +564,68 @@ export function OrcamentoPdfA4Modal({
             </div>
 
             {exibirValorTotal && (
-              <div className="mt-4 flex items-center justify-between rounded-lg border-2 border-slate-800 bg-slate-50 px-4 py-3">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-800">
-                    {t("VALOR TOTAL DO ORÇAMENTO")}
+              <div className="mt-4 rounded-lg border-2 border-slate-800 bg-slate-50 px-4 py-3">
+                {(fechamentoPdf.descontoValorAplicado > 0 ||
+                  fechamentoPdf.acrescimoValorAplicado > 0 ||
+                  fechamentoPdf.freteAplicado > 0) && (
+                  <div className="mb-2 space-y-1 border-b border-slate-300 pb-2 text-xs text-slate-700">
+                    <div className="flex items-center justify-between">
+                      <span>{t("Subtotal dos itens")}</span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatBRL(fechamentoPdf.subtotalItens)}
+                      </span>
+                    </div>
+                    {fechamentoPdf.descontoValorAplicado > 0 && (
+                      <div className="flex items-center justify-between text-rose-700">
+                        <span>
+                          {t("Desconto")}
+                          {fechamentoPdf.descontoTipo === "percent"
+                            ? ` (${formatNumberBR(fechamentoPdf.descontoValorInput, 1)}%)`
+                            : ""}
+                        </span>
+                        <span className="font-mono font-semibold tabular-nums">
+                          − {formatBRL(fechamentoPdf.descontoValorAplicado)}
+                        </span>
+                      </div>
+                    )}
+                    {fechamentoPdf.acrescimoValorAplicado > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span>{t("Acréscimo")}</span>
+                        <span className="font-mono font-semibold tabular-nums">
+                          + {formatBRL(fechamentoPdf.acrescimoValorAplicado)}
+                        </span>
+                      </div>
+                    )}
+                    {fechamentoPdf.freteAplicado > 0 && (
+                      <div className="flex items-center justify-between">
+                        <span>{t("Frete")}</span>
+                        <span className="font-mono font-semibold tabular-nums">
+                          + {formatBRL(fechamentoPdf.freteAplicado)}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <div className="mt-0.5 text-xs font-medium text-slate-700">
-                    {t("Condição selecionada:")}{" "}
-                    <strong>
-                      {selectedEntries.length === 1 && selectedEntries[0]?.item.condicaoPagamentoTextoItem
-                        ? selectedEntries[0].item.condicaoPagamentoTextoItem
-                        : orcamento.condicaoPagamentoTexto}
-                    </strong>
-                    {orcamento.formaPagamento === "CartaoCredito" &&
-                      orcamento.parcelasCredito > 1 &&
-                      ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
+                )}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-800">
+                      {t("VALOR TOTAL DO ORÇAMENTO")}
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-slate-700">
+                      {t("Condição selecionada:")}{" "}
+                      <strong>
+                        {selectedEntries.length === 1 && selectedEntries[0]?.item.condicaoPagamentoTextoItem
+                          ? selectedEntries[0].item.condicaoPagamentoTextoItem
+                          : orcamento.condicaoPagamentoTexto}
+                      </strong>
+                      {orcamento.formaPagamento === "CartaoCredito" &&
+                        orcamento.parcelasCredito > 1 &&
+                        ` (${orcamento.parcelasCredito}× ${t("de")} ${formatBRL(valorParcelaSelecionado)})`}
+                    </div>
                   </div>
-                </div>
-                <div className="font-mono text-2xl font-extrabold tabular-nums text-slate-950">
-                  {formatBRL(totalSelecionado)}
+                  <div className="font-mono text-2xl font-extrabold tabular-nums text-slate-950">
+                    {formatBRL(totalSelecionado)}
+                  </div>
                 </div>
               </div>
             )}

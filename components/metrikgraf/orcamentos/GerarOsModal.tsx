@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ClipboardCheck, FileCheck2, MessageCircle, Truck, X } from "lucide-react";
 import { useT } from "@/hooks/i18n/useT";
 import { formatBRL } from "@/lib/metrikgraf/format";
+import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
 import type { OrcamentoRecord } from "@/lib/metrikgraf/orcamentos/defaults";
 
 export interface GerarOsFormValues {
@@ -111,13 +112,16 @@ export function GerarOsModal({
 
   const computeTotalForIndexes = (idxs: number[]): number => {
     if (!orcamento) return 0;
-    if (
-      orcamento.itens.length > 1 &&
-      Array.isArray(itemValores) &&
-      itemValores.length === orcamento.itens.length
-    ) {
+    if (Array.isArray(itemValores) && itemValores.length === orcamento.itens.length) {
       const sum = idxs.reduce((acc, idx) => acc + Math.max(0, itemValores[idx] ?? 0), 0);
-      return Math.round(sum * 100) / 100;
+      const fech = calcularFechamentoFinanceiro({
+        subtotalItens: sum,
+        descontoTipo: orcamento.descontoTipo,
+        descontoValor: orcamento.descontoValor,
+        acrescimoValor: orcamento.acrescimoValor,
+        freteValor: orcamento.freteValor,
+      });
+      return fech.totalFinal;
     }
     return Math.max(0, valorTotalOverride ?? orcamento.valorTotalCalculado ?? 0);
   };

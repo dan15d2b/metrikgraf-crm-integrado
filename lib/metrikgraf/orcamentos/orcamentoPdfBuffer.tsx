@@ -45,6 +45,10 @@ export interface OrcamentoPdfDocumentInput {
   condicaoPagamentoTexto: string;
   prazoEntregaTexto?: string | null;
   observacoesComerciais?: string | null;
+  subtotalItens?: number;
+  descontoValor?: number;
+  descontoLabel?: string | null;
+  acrescimoValor?: number;
   freteValor?: number;
   valorTotal: number;
   exibirValorTotal?: boolean;
@@ -399,10 +403,30 @@ function OrcamentoPdfDocument({ d }: { d: OrcamentoPdfDocumentInput }): React.Re
 
           {d.exibirValorTotal !== false ? (
             <View style={[styles.totalBox, { borderColor: accent }]}>
+              {(d.descontoValor && d.descontoValor > 0) ||
+              (d.acrescimoValor && d.acrescimoValor > 0) ||
+              (d.freteValor && d.freteValor > 0) ? (
+                <View style={styles.totalRow}>
+                  <Text>Subtotal itens:</Text>
+                  <Text>{formatBRL(d.subtotalItens ?? d.valorTotal)}</Text>
+                </View>
+              ) : null}
+              {d.descontoValor && d.descontoValor > 0 ? (
+                <View style={styles.totalRow}>
+                  <Text>{d.descontoLabel || "Desconto"}:</Text>
+                  <Text>- {formatBRL(d.descontoValor)}</Text>
+                </View>
+              ) : null}
+              {d.acrescimoValor && d.acrescimoValor > 0 ? (
+                <View style={styles.totalRow}>
+                  <Text>Acréscimo:</Text>
+                  <Text>+ {formatBRL(d.acrescimoValor)}</Text>
+                </View>
+              ) : null}
               {d.freteValor && d.freteValor > 0 ? (
                 <View style={styles.totalRow}>
                   <Text>Frete:</Text>
-                  <Text>{formatBRL(d.freteValor)}</Text>
+                  <Text>+ {formatBRL(d.freteValor)}</Text>
                 </View>
               ) : null}
               <View style={styles.totalGrandRow}>

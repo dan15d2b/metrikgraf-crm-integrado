@@ -8,6 +8,7 @@ import { listarCatalogoCalculoOrg, RepoError } from "@/lib/metrikgraf/cadastros/
 import { encontrarEtapaDoFunilPorTipo } from "@/lib/metrikgraf/integracao/travasFunil";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
+import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
 import { buildOrdemServicoFromOrcamento } from "@/lib/metrikgraf/ordens-servico/defaults";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import type { OsEtapaKanban, OsStatusArte } from "@/lib/metrikgraf/validators/ordensServico";
@@ -582,15 +583,25 @@ export async function criarOsDeOrcamento(
           0,
         )
       : 0;
+  const fechamentoSelectedOs =
+    selectedSumValor > 0
+      ? calcularFechamentoFinanceiro({
+          subtotalItens: selectedSumValor,
+          descontoTipo: payloadJson.descontoTipo === "valor" ? "valor" : "percent",
+          descontoValor: Number(payloadJson.descontoValor ?? 0) || 0,
+          acrescimoValor: Number(payloadJson.acrescimoValor ?? 0) || 0,
+          freteValor: Number(payloadJson.freteValor ?? 0) || 0,
+        })
+      : null;
   const valorTotal =
-    selectedRawItemsList.length > 1 && selectedSumValor > 0
-      ? Math.round(selectedSumValor * 100) / 100
+    selectedRawItemsList.length > 1 && fechamentoSelectedOs && fechamentoSelectedOs.totalFinal > 0
+      ? fechamentoSelectedOs.totalFinal
       : mappedOrc.itens.length === 1 && rawOrcValorTotal > 0
         ? rawOrcValorTotal
         : builtFromEngine && builtFromEngine.valorTotal > 0
           ? builtFromEngine.valorTotal
-          : selectedSumValor > 0
-            ? Math.round(selectedSumValor * 100) / 100
+          : fechamentoSelectedOs && fechamentoSelectedOs.totalFinal > 0
+            ? fechamentoSelectedOs.totalFinal
             : rawOrcValorTotal;
   const entradaPct = Math.max(0, Math.min(100, Number(payloadJson.entradaPct ?? 50)));
   const entradaValorOverrideRaw =

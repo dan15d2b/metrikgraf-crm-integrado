@@ -30,6 +30,7 @@ import {
   formatCoresLabel,
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
+import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
 import { gerarOuAtualizarPropostaDoOrcamento } from "@/lib/metrikgraf/orcamentos/propostaBridge";
 import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
@@ -110,16 +111,57 @@ function buildCustomerSafeWhatsAppMessage(
     return `• ${qty.toLocaleString("pt-BR")} ${unidade} — ${titulo}: ${formatBRL(valorItem)} (${formatBRL(valorUnit)}/${unidade.toLowerCase()}, ${prazo} ${prazo === 1 ? "dia útil" : "dias úteis"}${pagtoItem})`;
   });
 
+  const somaItensResumo = items.reduce((sum, it, idx) => {
+    const dados = parseJsonObj(it.dados_json ?? it);
+    const val = Math.max(
+      0,
+      Number(it.valor_total ?? dados.valorTotal ?? (idx === 0 && items.length === 1 ? valorTotal : 0)),
+    );
+    return sum + val;
+  }, 0);
+  const fechResumo = calcularFechamentoFinanceiro({
+    subtotalItens: somaItensResumo,
+    descontoTipo: payloadJson.descontoTipo === "valor" ? "valor" : "percent",
+    descontoValor: Number(payloadJson.descontoValor ?? 0) || 0,
+    acrescimoValor: Number(payloadJson.acrescimoValor ?? 0) || 0,
+    freteValor: Number(payloadJson.freteValor ?? 0) || 0,
+  });
+
   const condicao = String(orcRow.condicao_pagamento_texto ?? "A combinar").trim();
   const validadeDias = Math.max(1, Math.trunc(Number(orcRow.validade_dias ?? 15)));
   const obs = String(orcRow.observacoes_comerciais ?? "").trim();
+
+  const linhasFechamento: string[] = [];
+  if (exibirValorTotal) {
+    if (
+      fechResumo.descontoValorAplicado > 0 ||
+      fechResumo.acrescimoValorAplicado > 0 ||
+      fechResumo.freteAplicado > 0
+    ) {
+      linhasFechamento.push(`Subtotal itens: ${formatBRL(fechResumo.subtotalItens)}`);
+    }
+    if (fechResumo.descontoValorAplicado > 0) {
+      const dLbl =
+        fechResumo.descontoTipo === "percent"
+          ? `Desconto (${formatNumberBR(fechResumo.descontoValorInput, 1)}%)`
+          : "Desconto";
+      linhasFechamento.push(`${dLbl}: -${formatBRL(fechResumo.descontoValorAplicado)}`);
+    }
+    if (fechResumo.acrescimoValorAplicado > 0) {
+      linhasFechamento.push(`Acréscimo: +${formatBRL(fechResumo.acrescimoValorAplicado)}`);
+    }
+    if (fechResumo.freteAplicado > 0) {
+      linhasFechamento.push(`Frete: +${formatBRL(fechResumo.freteAplicado)}`);
+    }
+    linhasFechamento.push(`Total: ${formatBRL(valorTotal)}`);
+  }
 
   const parts = [
     `Olá${solicitante ? ` ${solicitante}` : ""}! Segue o orçamento #${codigo}:`,
     "",
     ...linhasItens,
     "",
-    ...(exibirValorTotal ? [`Total: ${formatBRL(valorTotal)}`] : []),
+    ...linhasFechamento,
     `Condição de pagamento: ${condicao}`,
     `Validade da proposta: ${validadeDias} dias.`,
   ];
@@ -335,6 +377,15 @@ export async function buildOrcamentoPdfInput(
     payloadJson,
   );
 
+  const somaItensPdf = itens.reduce((sum, it) => sum + it.valorTotal, 0);
+  const fechPdf = calcularFechamentoFinanceiro({
+    subtotalItens: somaItensPdf,
+    descontoTipo: payloadJson.descontoTipo === "valor" ? "valor" : "percent",
+    descontoValor: Number(payloadJson.descontoValor ?? 0) || 0,
+    acrescimoValor: Number(payloadJson.acrescimoValor ?? 0) || 0,
+    freteValor: Number(payloadJson.freteValor ?? 0) || 0,
+  });
+
   return {
     codigoExibicao,
     dataEmissao,
@@ -345,7 +396,14 @@ export async function buildOrcamentoPdfInput(
     observacoesComerciais: orcRow.observacoes_comerciais
       ? String(orcRow.observacoes_comerciais).trim()
       : null,
-    freteValor: Number(payloadJson.freteValor ?? 0) || 0,
+    subtotalItens: fechPdf.subtotalItens,
+    descontoValor: fechPdf.descontoValorAplicado,
+    descontoLabel:
+      fechPdf.descontoTipo === "percent" && fechPdf.descontoValorInput > 0
+        ? `Desconto (${formatNumberBR(fechPdf.descontoValorInput, 1)}%)`
+        : "Desconto",
+    acrescimoValor: fechPdf.acrescimoValorAplicado,
+    freteValor: fechPdf.freteAplicado,
     valorTotal,
     exibirValorTotal: payloadJson.exibirValorTotalProposta !== false,
     empresa,

@@ -19,6 +19,7 @@ import {
   type CalculatedOrcamentoResult,
   type CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
+import { avaliarSemaforoMargem } from "@/lib/metrikgraf/orcamentos/fechamento";
 import {
   DEFAULT_TENANT_EMPRESA,
   formatCodigoOrcamento,
@@ -54,10 +55,8 @@ function throwOrcPgError(error: { code?: string; message?: string }, context: st
   throw new RepoError("internal_error", `${context}: ${error.message ?? "erro desconhecido"}`, 500);
 }
 
-function deriveSemaforo(margemRealPct: number, minAlertPct = 20): SemaforoMargem {
-  if (margemRealPct < minAlertPct) return "coral_abaixo_minimo";
-  if (margemRealPct < minAlertPct + 8) return "ambar_atencao";
-  return "indigo_saudavel";
+function deriveSemaforo(margemRealPct: number, _minAlertPct = 10): SemaforoMargem {
+  return avaliarSemaforoMargem(margemRealPct);
 }
 
 function normalizeEmailOrNull(raw: unknown): string | null {
@@ -152,6 +151,23 @@ export function mapOrcamentoRow(
         : r.taxa_pagamento_pct !== undefined && r.taxa_pagamento_pct !== null
           ? Number(r.taxa_pagamento_pct)
           : null,
+    freteValor:
+      snap.freteValor !== undefined && snap.freteValor !== null
+        ? Number(snap.freteValor)
+        : 0,
+    descontoTipo: snap.descontoTipo === "valor" ? "valor" : "percent",
+    descontoValor:
+      snap.descontoValor !== undefined && snap.descontoValor !== null
+        ? Number(snap.descontoValor)
+        : 0,
+    acrescimoValor:
+      snap.acrescimoValor !== undefined && snap.acrescimoValor !== null
+        ? Number(snap.acrescimoValor)
+        : 0,
+    arredondarPrecoGe4:
+      typeof snap.arredondarPrecoGe4 === "boolean" ? snap.arredondarPrecoGe4 : true,
+    exibirValorTotalProposta:
+      typeof snap.exibirValorTotalProposta === "boolean" ? snap.exibirValorTotalProposta : true,
     condicaoPagamentoId:
       typeof snap.condicaoPagamentoId === "string" ? snap.condicaoPagamentoId : null,
     quantidadeOs: Number(r.quantidade_os ?? snap.quantidadeOs ?? 1),
@@ -205,6 +221,17 @@ export function mapOrcamentoRow(
         condicaoPagamentoTexto: String(r.condicao_pagamento_texto ?? "PIX — À Vista"),
         margemOverridePct: null,
         impostosOverridePct: null,
+        freteValor:
+          snap.freteValor !== undefined && snap.freteValor !== null ? Number(snap.freteValor) : 0,
+        descontoTipo: snap.descontoTipo === "valor" ? "valor" : "percent",
+        descontoValor:
+          snap.descontoValor !== undefined && snap.descontoValor !== null
+            ? Number(snap.descontoValor)
+            : 0,
+        acrescimoValor:
+          snap.acrescimoValor !== undefined && snap.acrescimoValor !== null
+            ? Number(snap.acrescimoValor)
+            : 0,
         totalManualOverride:
           r.total_manual_override !== null && r.total_manual_override !== undefined
             ? Number(r.total_manual_override)

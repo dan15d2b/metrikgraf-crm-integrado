@@ -47,6 +47,10 @@ import {
   parseLocaleNumber,
   resolveQuantidadeProducao,
 } from "@/lib/metrikgraf/orcamentos/numberFormat";
+import {
+  getSemaforoMargemInfo,
+  type DescontoTipoOrcamento,
+} from "@/lib/metrikgraf/orcamentos/fechamento";
 import { apiClient } from "@/lib/api/client";
 import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
 import type {
@@ -600,6 +604,9 @@ export function OrcamentoEditorView({
         ipiPct: draft.ipiPct ?? null,
         isvPct: draft.isvPct ?? null,
         freteValor: draft.freteValor ?? 0,
+        descontoTipo: draft.descontoTipo ?? "percent",
+        descontoValor: draft.descontoValor ?? 0,
+        acrescimoValor: draft.acrescimoValor ?? 0,
         arredondarPrecoGe4: draft.arredondarPrecoGe4 ?? true,
       },
       catalog,
@@ -1045,7 +1052,9 @@ export function OrcamentoEditorView({
           : "a_vista";
 
   const activeItemVendaBase =
-    calc.itens[safeItemIdx]?.valorVendaItemComTaxas ?? calc.valorFinalComTaxas;
+    draft.itens.length <= 1
+      ? calc.valorFinalComTaxas
+      : (calc.itens[safeItemIdx]?.valorVendaItemComTaxas ?? calc.valorFinalComTaxas);
   const activeEntradaValorAtual =
     activeEntradaModo === "entrada_personalizada"
       ? effEntradaValorOverride != null && Number.isFinite(effEntradaValorOverride)
@@ -1223,12 +1232,13 @@ export function OrcamentoEditorView({
     const val = parseLocaleNumber(raw.replace("%", ""));
     if (val === null) return;
     const itemCusto = activeItemCalc?.custoTotalItem ?? calc.custoTotal;
+    const itemTaxaFin = activeItemCalc?.taxaPagamentoAplicadaItemPct ?? calc.taxaPagamentoPct;
     const novaVenda = calcularVendaPorMargemReal({
       custoProducaoTotal: itemCusto,
       margemRealDesejadaPct: val,
       impostosPct: calc.impostosAplicadosPct,
       comissaoPct: calc.comissaoAplicadaPct,
-      taxaFinPct: calc.taxaPagamentoPct,
+      taxaFinPct: itemTaxaFin,
     });
     const nextItens = draft.itens.map((it, idx) =>
       idx === safeItemIdx ? { ...it, valorManualOverride: novaVenda } : it,
@@ -1378,9 +1388,11 @@ export function OrcamentoEditorView({
     Boolean(activeItemCalc?.hasManualOverride) ||
     (activeItem.valorManualOverride !== null && activeItem.valorManualOverride !== undefined) ||
     (draft.totalManualOverride !== null && draft.totalManualOverride !== undefined);
+  const activeItemTaxaPagtoPct =
+    activeItemCalc?.taxaPagamentoAplicadaItemPct ?? calc.taxaPagamentoPct;
   const activeItemDeducoes =
     activeItemValorVenda *
-    ((calc.impostosAplicadosPct + calc.comissaoAplicadaPct + calc.taxaPagamentoPct) / 100);
+    ((calc.impostosAplicadosPct + calc.comissaoAplicadaPct + activeItemTaxaPagtoPct) / 100);
   const activeItemMargemRealPct =
     draft.itens.length <= 1
       ? calc.margemRealSobreVendaPct
@@ -1395,10 +1407,18 @@ export function OrcamentoEditorView({
   const precoUnitarioAtual = activeItemValorVenda / qtyTotal;
   const includedItemsCount = draft.itens.filter((it) => it.incluirNaProposta !== false).length;
   const f5Resumo = activeItemCalc?.f5Resumo;
-  const cmSobreCfPct =
-    f5Resumo && f5Resumo.cfAtingidoValor > 0
-      ? round((f5Resumo.contribuicaoMarginalValor / 46800) * 100, 2)
-      : 0;
+  const cmSobreCfPct = f5Resumo ? f5Resumo.contribuicaoMarginalPct : 0;
+  const descontoTipoAtual: DescontoTipoOrcamento =
+    draft.descontoTipo === "valor" ? "valor" : "percent";
+  const descontoAplicadoAtual = calc.descontoValorAplicado ?? 0;
+  const acrescimoAplicadoAtual = calc.acrescimoValorAplicado ?? 0;
+  const freteAplicadoAtual = calc.freteAplicado ?? 0;
+  const hasFechamentoExtra =
+    draft.itens.length > 1 ||
+    descontoAplicadoAtual > 0 ||
+    acrescimoAplicadoAtual > 0 ||
+    freteAplicadoAtual > 0;
+  const margemSemaforoInfo = getSemaforoMargemInfo(calc.margemRealSobreVendaPct);
 
   const activeMotor =
     activeTipo?.motor_calculo ??
@@ -2742,8 +2762,111 @@ export function OrcamentoEditorView({
                 </>
               )}
 
+              {/* Desconto (% ou R$) */}
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Desconto</span>
+                  {descontoAplicadoAtual > 0 && (
+                    <span className="font-mono text-[10px] font-bold text-error-fg tabular-nums">
+                      −R$ {formatNumberBR(descontoAplicadoAtual, 2)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex h-9 items-center overflow-hidden rounded-lg border border-border-strong bg-surface focus-within:border-primary">
+                  <div className="flex h-full border-r border-border bg-surface-elevated p-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeDraft({
+                          ...draft,
+                          descontoTipo: "percent",
+                          descontoValor: 0,
+                          totalManualOverride: null,
+                        })
+                      }
+                      className={`h-full rounded-md px-1.5 text-[11px] font-bold transition ${
+                        descontoTipoAtual === "percent"
+                          ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                      title="Desconto em percentual (%)"
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeDraft({
+                          ...draft,
+                          descontoTipo: "valor",
+                          descontoValor: 0,
+                          totalManualOverride: null,
+                        })
+                      }
+                      className={`h-full rounded-md px-1.5 text-[11px] font-bold transition ${
+                        descontoTipoAtual === "valor"
+                          ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                      title="Desconto em reais (R$)"
+                    >
+                      R$
+                    </button>
+                  </div>
+                  <SafeTextInput
+                    value={
+                      draft.descontoValor && draft.descontoValor > 0
+                        ? formatNumberBR(draft.descontoValor, descontoTipoAtual === "percent" ? 1 : 2)
+                        : ""
+                    }
+                    placeholder={descontoTipoAtual === "percent" ? "0,0" : "0,00"}
+                    align="right"
+                    liveCommitEmpty
+                    className="h-full w-18 bg-transparent px-2 font-mono text-xs font-semibold text-foreground outline-hidden"
+                    onCommit={(raw) => {
+                      const n = parseLocaleNumber(raw.replace("%", ""));
+                      const nextVal =
+                        n !== null && n > 0
+                          ? descontoTipoAtual === "percent"
+                            ? Math.min(100, n)
+                            : n
+                          : 0;
+                      onChangeDraft({
+                        ...draft,
+                        descontoValor: nextVal,
+                        totalManualOverride: null,
+                      });
+                    }}
+                  />
+                </div>
+              </div>
+
               <label className="flex flex-col gap-0.5">
-                <span className="text-[11px] font-semibold text-muted-foreground">Frete (R$)</span>
+                <span className="text-[11px] font-semibold text-muted-foreground">Acréscimo (R$)</span>
+                <SafeTextInput
+                  value={draft.acrescimoValor ? formatNumberBR(draft.acrescimoValor, 2) : ""}
+                  placeholder="0,00"
+                  align="right"
+                  liveCommitEmpty
+                  className="h-9 w-22 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                  onCommit={(raw) => {
+                    const n = parseLocaleNumber(raw);
+                    onChangeDraft({
+                      ...draft,
+                      acrescimoValor: n !== null && n >= 0 ? n : 0,
+                      totalManualOverride: null,
+                    });
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-0.5">
+                <span
+                  className="text-[11px] font-semibold text-muted-foreground"
+                  title="Frete embutido na nota fiscal (entra no Total Geral e na base de impostos)"
+                >
+                  Frete (embutido R$)
+                </span>
                 <SafeTextInput
                   value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
                   placeholder="0,00"
@@ -2756,7 +2879,6 @@ export function OrcamentoEditorView({
                       ...draft,
                       freteValor: n !== null && n >= 0 ? n : 0,
                       totalManualOverride: null,
-                      itens: clearItemsManualOverride(draft.itens, true),
                     });
                   }}
                 />
@@ -3152,9 +3274,9 @@ export function OrcamentoEditorView({
                   </div>
                 </div>
                 <div className="flex flex-col gap-1 text-xs">
-                  <span className="font-semibold text-muted-foreground">Contrib. CF</span>
+                  <span className="font-semibold text-muted-foreground">Contrib. Marginal</span>
                   <div className="flex h-8 items-center justify-end rounded-lg border border-border bg-surface-elevated px-2 font-mono text-xs text-foreground">
-                    {formatNumberBR(cmSobreCfPct, 2)} %
+                    {formatNumberBR(cmSobreCfPct, 1)} %
                   </div>
                 </div>
               </div>
@@ -3218,7 +3340,7 @@ export function OrcamentoEditorView({
                     data-testid="total-venda-somente-leitura"
                     className="flex h-8 min-w-[8rem] items-center justify-end rounded-lg border border-border-strong bg-surface-elevated px-2.5 font-mono text-base font-extrabold tabular-nums text-foreground"
                   >
-                    R$ {formatNumberBR(activeItemValorVenda, 2)}
+                    R$ {formatNumberBR(draft.itens.length <= 1 ? calc.valorFinalComTaxas : activeItemValorVenda, 2)}
                   </div>
                 )}
               </div>
@@ -3270,6 +3392,52 @@ export function OrcamentoEditorView({
                 <span className="text-[11px] font-semibold text-muted-foreground">Custo do Item</span>
                 <span className="text-sm font-bold tabular-nums text-foreground">
                   R$ {formatNumberBR(activeItemCustoTotal, 2)}
+                </span>
+              </div>
+            )}
+
+            {hasFechamentoExtra && (
+              <div className="flex flex-col border-l border-border-strong pl-4">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                    Total Geral
+                  </span>
+                  <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                    {[
+                      descontoAplicadoAtual > 0
+                        ? `−R$ ${formatNumberBR(descontoAplicadoAtual, 2)} desc.`
+                        : null,
+                      acrescimoAplicadoAtual > 0
+                        ? `+R$ ${formatNumberBR(acrescimoAplicadoAtual, 2)} acr.`
+                        : null,
+                      freteAplicadoAtual > 0
+                        ? `+R$ ${formatNumberBR(freteAplicadoAtual, 2)} frete`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+                <span
+                  data-testid="rodape-total-geral"
+                  className="font-mono text-base font-extrabold tabular-nums"
+                  style={{ color: "var(--crm-accent)" }}
+                >
+                  R$ {formatNumberBR(calc.valorFinalComTaxas, 2)}
+                </span>
+              </div>
+            )}
+
+            {podeVerCustos && calc.valorFinalComTaxas > 0 && (
+              <div
+                data-testid="semaforo-margem-rodape"
+                title={margemSemaforoInfo.label}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold tabular-nums ${margemSemaforoInfo.badgeClass}`}
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${margemSemaforoInfo.dotClass}`} />
+                <span>{formatNumberBR(calc.margemRealSobreVendaPct, 1)}%</span>
+                <span className="hidden text-[10.5px] font-semibold sm:inline">
+                  {margemSemaforoInfo.shortLabel}
                 </span>
               </div>
             )}

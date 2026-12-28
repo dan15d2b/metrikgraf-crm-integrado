@@ -48,11 +48,21 @@ import {
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import {
+  avaliarSemaforoMargem,
+  calcularFechamentoFinanceiro,
+  type DescontoTipoOrcamento,
+} from "@/lib/metrikgraf/orcamentos/fechamento";
+import {
   getFatorUnidadeComercial,
   resolveQuantidadeProducao,
 } from "@/lib/metrikgraf/orcamentos/numberFormat";
 
-export { getFatorUnidadeComercial, resolveQuantidadeProducao };
+export {
+  avaliarSemaforoMargem,
+  calcularFechamentoFinanceiro,
+  getFatorUnidadeComercial,
+  resolveQuantidadeProducao,
+};
 import {
   isFinishingOrCutMachine,
   isMachineColorCompatible,
@@ -325,6 +335,7 @@ export interface CalculatedItemResult {
   valorEntradaItem?: number;
   valorSaldoItem?: number;
   valorParcelaItem?: number;
+  taxaPagamentoAplicadaItemPct?: number;
 }
 
 export interface OverrideAuditEntry {
@@ -346,6 +357,12 @@ export interface CalculatedOrcamentoResult {
   comissaoAplicadaPct: number;
   margemConfiguradaPct: number;
   taxaPagamentoPct: number;
+  subtotalItensComTaxas?: number;
+  descontoTipo?: DescontoTipoOrcamento;
+  descontoValorInput?: number;
+  descontoValorAplicado?: number;
+  acrescimoValorAplicado?: number;
+  freteAplicado?: number;
   valorVendaAvista: number;
   valorCalculadoComTaxas: number;
   valorFinalComTaxas: number;
@@ -3045,6 +3062,7 @@ export function calcularItemOrcamento(
       wireoBitolaSugerida: null,
       valorVendaItemComTaxas: precoTerc.valorVendaFinalComTaxas,
       valorUnitarioFinal: precoTerc.valorUnitarioFinal,
+      taxaPagamentoAplicadaItemPct: precoTerc.taxaPagamentoAplicadaPct,
     };
   }
 
@@ -3887,6 +3905,51 @@ export function calcularItemOrcamento(
     }
   }
 
+  // 7. Estrutura metálica / Metalon (MP)
+  planosCalc.forEach((p, idx) => {
+    if (p.custoMetalon > 0) {
+      const barras = Math.max(1, p.barrasMetalon || 1);
+      f5Linhas.push({
+        ordem: f5Ord++,
+        planoNumero: idx + 1,
+        descricao: `Estrutura Metalon (${p.planoNome})`,
+        quantidade: barras,
+        unidade: "br",
+        precoUnitario: round(p.custoMetalon / barras, 2),
+        custoTotal: p.custoMetalon,
+        tipo: "MP",
+      });
+    }
+  });
+
+  // 8. Matrizes / Facas (3os)
+  if (custoMatrizesTotal > 0) {
+    f5Linhas.push({
+      ordem: f5Ord++,
+      planoNumero: null,
+      descricao: item.matriz.descricao || "Faca Especial / Matriz CNC",
+      quantidade: 1,
+      unidade: "un",
+      precoUnitario: custoMatrizesTotal,
+      custoTotal: custoMatrizesTotal,
+      tipo: "3os",
+    });
+  }
+
+  // 9. Instalação em Campo (3os)
+  if (custoInstalacaoTotal > 0) {
+    f5Linhas.push({
+      ordem: f5Ord++,
+      planoNumero: null,
+      descricao: item.instalacao.equipeDescricao || "Instalação em Campo",
+      quantidade: Math.max(1, item.instalacao.horasCampo || 1),
+      unidade: "h",
+      precoUnitario: round(custoInstalacaoTotal / Math.max(1, item.instalacao.horasCampo || 1), 2),
+      custoTotal: custoInstalacaoTotal,
+      tipo: "3os",
+    });
+  }
+
   const f5MateriaPrima = round(
     f5Linhas.filter((l) => l.tipo === "MP").reduce((s, l) => s + l.custoTotal, 0),
     2
@@ -3955,6 +4018,76 @@ export function calcularItemOrcamento(
     acabamentosComPendencia,
     valorVendaItemComTaxas: precoItem.valorVendaFinalComTaxas,
     valorUnitarioFinal: precoItem.valorUnitarioFinal,
+    taxaPagamentoAplicadaItemPct: precoItem.taxaPagamentoAplicadaPct,
+  };
+}
+
+function resolveHierarquiaFinanceira(
+  orcamento: {
+    margemOverridePct: number | null;
+    impostosOverridePct: number | null;
+    comissaoOverridePct?: number | null;
+    taxaFinOverridePct?: number | null;
+    tjPct?: number | null;
+    cvPct?: number | null;
+    caPct?: number | null;
+    cePct?: number | null;
+    ciPct?: number | null;
+    ovPct?: number | null;
+    issPct?: number | null;
+    icmPct?: number | null;
+    ipiPct?: number | null;
+    isvPct?: number | null;
+  },
+  configFin: ConfigFinanceiraCompleta,
+): ConfigFinanceiraHierarquia {
+  // Soma impostos detalhados (ISS + ICM + IPI + ISV) se informados; senão usa impostosOverridePct
+  const hasImpostoDetalhado =
+    (orcamento.issPct ?? 0) > 0 ||
+    (orcamento.icmPct ?? 0) > 0 ||
+    (orcamento.ipiPct ?? 0) > 0 ||
+    (orcamento.isvPct ?? 0) > 0;
+  const impostosTelaEfetivo = hasImpostoDetalhado
+    ? round(
+        (orcamento.issPct ?? 0) +
+          (orcamento.icmPct ?? 0) +
+          (orcamento.ipiPct ?? 0) +
+          (orcamento.isvPct ?? 0),
+        2
+      )
+    : orcamento.impostosOverridePct;
+
+  // Soma comissões detalhadas (CV + CA + CE + CI + OV) se informadas; senão usa comissaoOverridePct
+  const hasComissaoDetalhada =
+    (orcamento.cvPct ?? 0) > 0 ||
+    (orcamento.caPct ?? 0) > 0 ||
+    (orcamento.cePct ?? 0) > 0 ||
+    (orcamento.ciPct ?? 0) > 0 ||
+    (orcamento.ovPct ?? 0) > 0;
+  const comissaoTelaEfetiva = hasComissaoDetalhada
+    ? round(
+        (orcamento.cvPct ?? 0) +
+          (orcamento.caPct ?? 0) +
+          (orcamento.cePct ?? 0) +
+          (orcamento.ciPct ?? 0) +
+          (orcamento.ovPct ?? 0),
+        2
+      )
+    : (orcamento.comissaoOverridePct ?? null);
+
+  return {
+    margemGlobalPct: configFin.margem_lucro_padrao_pct,
+    margemMinimaAlertaPct: configFin.margem_minima_alerta_pct,
+    impostosGlobalPct: configFin.impostos_padrao_pct,
+    comissaoGlobalPct: configFin.comissao_padrao_pct ?? 0,
+    taxaPixPct: configFin.taxa_pix_pct,
+    taxaDinheiroPct: configFin.taxa_dinheiro_pct,
+    taxaDebitoPct: configFin.taxa_debito_pct,
+    taxasCreditoParcelasPct: configFin.taxas_credito_parcelas_json,
+    margemTelaOverridePct: orcamento.margemOverridePct,
+    impostosTelaOverridePct: impostosTelaEfetivo,
+    comissaoTelaOverridePct: comissaoTelaEfetiva,
+    taxaFinTelaOverridePct: orcamento.taxaFinOverridePct ?? orcamento.tjPct ?? null,
   };
 }
 
@@ -3984,59 +4117,15 @@ export function calcularOrcamentoCompleto(
     ipiPct?: number | null;
     isvPct?: number | null;
     freteValor?: number | null;
+    descontoTipo?: DescontoTipoOrcamento | null;
+    descontoValor?: number | null;
+    acrescimoValor?: number | null;
     arredondarPrecoGe4?: boolean;
   },
   catalog: CatalogoCalculo,
   configFin: ConfigFinanceiraCompleta
 ): CalculatedOrcamentoResult {
-  // Soma impostos detalhados GE4 (ISS + ICM + IPI + ISV) se informados; senão usa impostosOverridePct
-  const hasImpostoDetalhado =
-    (orcamento.issPct ?? 0) > 0 ||
-    (orcamento.icmPct ?? 0) > 0 ||
-    (orcamento.ipiPct ?? 0) > 0 ||
-    (orcamento.isvPct ?? 0) > 0;
-  const impostosTelaEfetivo = hasImpostoDetalhado
-    ? round(
-        (orcamento.issPct ?? 0) +
-          (orcamento.icmPct ?? 0) +
-          (orcamento.ipiPct ?? 0) +
-          (orcamento.isvPct ?? 0),
-        2
-      )
-    : orcamento.impostosOverridePct;
-
-  // Soma comissões detalhadas GE4 (CV + CA + CE + CI + OV) se informadas; senão usa comissaoOverridePct
-  const hasComissaoDetalhada =
-    (orcamento.cvPct ?? 0) > 0 ||
-    (orcamento.caPct ?? 0) > 0 ||
-    (orcamento.cePct ?? 0) > 0 ||
-    (orcamento.ciPct ?? 0) > 0 ||
-    (orcamento.ovPct ?? 0) > 0;
-  const comissaoTelaEfetiva = hasComissaoDetalhada
-    ? round(
-        (orcamento.cvPct ?? 0) +
-          (orcamento.caPct ?? 0) +
-          (orcamento.cePct ?? 0) +
-          (orcamento.ciPct ?? 0) +
-          (orcamento.ovPct ?? 0),
-        2
-      )
-    : (orcamento.comissaoOverridePct ?? null);
-
-  const hierarquiaBase: ConfigFinanceiraHierarquia = {
-    margemGlobalPct: configFin.margem_lucro_padrao_pct,
-    margemMinimaAlertaPct: configFin.margem_minima_alerta_pct,
-    impostosGlobalPct: configFin.impostos_padrao_pct,
-    comissaoGlobalPct: configFin.comissao_padrao_pct ?? 0,
-    taxaPixPct: configFin.taxa_pix_pct,
-    taxaDinheiroPct: configFin.taxa_dinheiro_pct,
-    taxaDebitoPct: configFin.taxa_debito_pct,
-    taxasCreditoParcelasPct: configFin.taxas_credito_parcelas_json,
-    margemTelaOverridePct: orcamento.margemOverridePct,
-    impostosTelaOverridePct: impostosTelaEfetivo,
-    comissaoTelaOverridePct: comissaoTelaEfetiva,
-    taxaFinTelaOverridePct: orcamento.taxaFinOverridePct ?? orcamento.tjPct ?? null,
-  };
+  const hierarquiaBase = resolveHierarquiaFinanceira(orcamento, configFin);
 
   const formaEng = mapFormaPagamentoToEngine(orcamento.formaPagamento);
 
@@ -4153,36 +4242,53 @@ export function calcularOrcamentoCompleto(
     2,
   );
 
-  const valorBrutoCalc = isSingleIncludedWithoutItemOverride
-    ? round(consolidado.valorVendaFinalComTaxas + freteExtra, 2)
-    : round(sumIncludedAuto + freteExtra, 2);
-  const valorCalculadoComTaxas =
-    isSingleIncludedWithoutItemOverride && orcamento.arredondarPrecoGe4
-      ? Math.round(valorBrutoCalc)
-      : valorBrutoCalc;
+  const singleItemBasePrice = orcamento.arredondarPrecoGe4
+    ? Math.round(consolidado.valorVendaFinalComTaxas)
+    : round(consolidado.valorVendaFinalComTaxas, 2);
 
+  const subtotalItensAuto = isSingleIncludedWithoutItemOverride
+    ? singleItemBasePrice
+    : sumIncludedAuto;
+  const subtotalItensTarget = isSingleIncludedWithoutItemOverride
+    ? singleItemBasePrice
+    : sumIncludedTarget;
+
+  const fechamentoAuto = calcularFechamentoFinanceiro({
+    subtotalItens: subtotalItensAuto,
+    descontoTipo: orcamento.descontoTipo,
+    descontoValor: orcamento.descontoValor,
+    acrescimoValor: orcamento.acrescimoValor,
+    freteValor: freteExtra,
+  });
+  const fechamentoFinal = calcularFechamentoFinanceiro({
+    subtotalItens: subtotalItensTarget,
+    descontoTipo: orcamento.descontoTipo,
+    descontoValor: orcamento.descontoValor,
+    acrescimoValor: orcamento.acrescimoValor,
+    freteValor: freteExtra,
+  });
+
+  const valorCalculadoComTaxas = fechamentoAuto.totalFinal;
   const valorFinalComTaxas = hasLegacyQuoteOverride
     ? round(orcamento.totalManualOverride!, 2)
-    : isSingleIncludedWithoutItemOverride
-      ? valorCalculadoComTaxas
-      : round(sumIncludedTarget + freteExtra, 2);
+    : fechamentoFinal.totalFinal;
 
+  // Frete embutido na nota: impostos/comissões/taxas incidem sobre o total da nota (valorFinalComTaxas),
+  // e o repasse do frete (freteAplicado) entra como custo de entrega na apuração do lucro real.
   const deducoes =
     valorFinalComTaxas *
     ((consolidado.impostosAplicadosPct +
       consolidado.comissaoAplicadaPct +
       consolidado.taxaPagamentoAplicadaPct) /
       100);
-  const lucroLiquidoReal = round(valorFinalComTaxas - custoTotal - deducoes, 2);
+  const lucroLiquidoReal = round(
+    valorFinalComTaxas - custoTotal - fechamentoFinal.freteAplicado - deducoes,
+    2,
+  );
   const margemRealSobreVendaPct =
     valorFinalComTaxas > 0 ? round((lucroLiquidoReal / valorFinalComTaxas) * 100, 2) : 0;
 
-  const semaforoMargem: SemaforoMargem =
-    margemRealSobreVendaPct < configFin.margem_minima_alerta_pct
-      ? "coral_abaixo_minimo"
-      : margemRealSobreVendaPct < configFin.margem_minima_alerta_pct + 8
-        ? "ambar_atencao"
-        : "indigo_saudavel";
+  const semaforoMargem: SemaforoMargem = avaliarSemaforoMargem(margemRealSobreVendaPct);
 
   const numParcelas =
     orcamento.formaPagamento === "CartaoCredito"
@@ -4227,7 +4333,7 @@ export function calcularOrcamentoCompleto(
         ? round(it.valorVendaItemComTaxas * legacyScaleFactor, 2)
         : round(valorFinalComTaxas / Math.max(1, includedCalcIndices.length), 2)
       : isSingleIncludedWithoutItemOverride && isIncluded
-        ? valorFinalComTaxas
+        ? singleItemBasePrice
         : itemTargetPrices[idx]!;
     const f5Imp = round(val * (consolidado.impostosAplicadosPct / 100), 2);
     const f5Com = round(val * (consolidado.comissaoAplicadaPct / 100), 2);
@@ -4377,6 +4483,12 @@ export function calcularOrcamentoCompleto(
     comissaoAplicadaPct: consolidado.comissaoAplicadaPct,
     margemConfiguradaPct: consolidado.margemAplicadaPct,
     taxaPagamentoPct: consolidado.taxaPagamentoAplicadaPct,
+    subtotalItensComTaxas: fechamentoFinal.subtotalItens,
+    descontoTipo: fechamentoFinal.descontoTipo,
+    descontoValorInput: fechamentoFinal.descontoValorInput,
+    descontoValorAplicado: fechamentoFinal.descontoValorAplicado,
+    acrescimoValorAplicado: fechamentoFinal.acrescimoValorAplicado,
+    freteAplicado: fechamentoFinal.freteAplicado,
     valorVendaAvista: consolidado.valorVendaAvista,
     valorCalculadoComTaxas,
     valorFinalComTaxas,
@@ -4406,21 +4518,22 @@ export function calcularSimulacaoMultiQtd(
     new Set([targetItem.quantidade, ...quantidades.filter((q) => q > 0)])
   ).sort((a, b) => a - b);
 
-  const hierarquia: ConfigFinanceiraHierarquia = {
-    margemGlobalPct: configFin.margem_lucro_padrao_pct,
-    margemMinimaAlertaPct: configFin.margem_minima_alerta_pct,
-    impostosGlobalPct: configFin.impostos_padrao_pct,
-    taxaPixPct: configFin.taxa_pix_pct,
-    taxaDinheiroPct: configFin.taxa_dinheiro_pct,
-    taxaDebitoPct: configFin.taxa_debito_pct,
-    taxasCreditoParcelasPct: configFin.taxas_credito_parcelas_json,
-    margemTelaOverridePct: orcamento.margemOverridePct,
-    impostosTelaOverridePct: orcamento.impostosOverridePct,
-  };
+  const hierarquia = resolveHierarquiaFinanceira(orcamento, configFin);
   const formaEng = mapFormaPagamentoToEngine(orcamento.formaPagamento);
+  const arredondar = orcamento.arredondarPrecoGe4 ?? true;
+  const impostosEfetivoPct =
+    hierarquia.impostosTelaOverridePct ??
+    targetItem.impostosTipoPct ??
+    hierarquia.impostosGlobalPct;
+  const comissaoEfetivaPct =
+    hierarquia.comissaoTelaOverridePct ?? hierarquia.comissaoGlobalPct ?? 0;
 
   return uniqueQty.map((qtd) => {
-    const simulatedItem: OrcamentoItemDraft = { ...targetItem, quantidade: qtd };
+    const simulatedItem: OrcamentoItemDraft = {
+      ...targetItem,
+      quantidade: qtd,
+      valorManualOverride: null,
+    };
     const calcItem = calcularItemOrcamento(
       simulatedItem,
       catalog,
@@ -4429,17 +4542,29 @@ export function calcularSimulacaoMultiQtd(
       orcamento.parcelasCredito,
       configFin.custo_hora_homem_padrao ?? 0,
     );
+    const itemBase = arredondar
+      ? Math.round(calcItem.valorVendaItemComTaxas)
+      : round(calcItem.valorVendaItemComTaxas, 2);
+    const fech = calcularFechamentoFinanceiro({
+      subtotalItens: itemBase,
+      descontoTipo: orcamento.descontoTipo,
+      descontoValor: orcamento.descontoValor,
+      acrescimoValor: orcamento.acrescimoValor,
+      freteValor: orcamento.freteValor,
+    });
+    const taxaFinEfetivaPct =
+      calcItem.taxaPagamentoAplicadaItemPct ??
+      hierarquia.taxaFinTelaOverridePct ??
+      0;
     const deducoes =
-      calcItem.valorVendaItemComTaxas * ((hierarquia.impostosGlobalPct + 0) / 100);
+      fech.totalFinal *
+      ((impostosEfetivoPct + comissaoEfetivaPct + taxaFinEfetivaPct) / 100);
+    const lucroReal = round(
+      fech.totalFinal - calcItem.custoTotalItem - fech.freteAplicado - deducoes,
+      2,
+    );
     const margemRealPct =
-      calcItem.valorVendaItemComTaxas > 0
-        ? round(
-            ((calcItem.valorVendaItemComTaxas - calcItem.custoTotalItem - deducoes) /
-              calcItem.valorVendaItemComTaxas) *
-              100,
-            2
-          )
-        : 0;
+      fech.totalFinal > 0 ? round((lucroReal / fech.totalFinal) * 100, 2) : 0;
 
     return {
       quantidade: qtd,
@@ -4448,8 +4573,8 @@ export function calcularSimulacaoMultiQtd(
         0
       ),
       custoTotal: calcItem.custoTotalItem,
-      valorVendaTotal: calcItem.valorVendaItemComTaxas,
-      valorUnitario: calcItem.valorUnitarioFinal,
+      valorVendaTotal: fech.totalFinal,
+      valorUnitario: round(fech.totalFinal / Math.max(1, qtd), 4),
       margemRealPct,
       isCurrent: qtd === targetItem.quantidade,
     };
