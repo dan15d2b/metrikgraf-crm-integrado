@@ -21,6 +21,12 @@ import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { FinishRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { Ge4AcChecklistItem, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
+import { calcularPerimetroRealPlanoM } from "@/lib/metrikgraf/orcamentos/extrasTecnicos";
+import {
+  buildInsumosFromKitF8,
+  KITS_INSUMOS_F8,
+  type KitF8Id,
+} from "@/lib/metrikgraf/orcamentos/kitsF8";
 import {
   getGe4FinishSpec,
   getGe4QuoteTypeSpec,
@@ -1222,12 +1228,38 @@ export function Ge4PainelDireito({
         </div>
       )}
 
-      {/* ABA F8-O.Mat (Outros Materiais / Insumos / Faca Especial) */}
-      {rightTab === "out" && (
-        <div className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-2 text-[11px]">
-          <div className="flex items-center justify-between border-b border-border pb-1">
+      {/* ABA F8-O.Mat (Outros Materiais / Kits Prontos / Faca Especial) */}
+      {rightTab === "out" && (() => {
+        const planoRef = activePlano ?? activeItem.planos[0];
+        const largRef = planoRef?.larguraCm ?? 0;
+        const altRef = planoRef?.alturaCm ?? 0;
+        const perimAtual = planoRef ? calcularPerimetroRealPlanoM(planoRef, 1) : null;
+        const totalInsumosF8 = activeItem.insumosAvulsos.reduce(
+          (sum, x) => sum + (Number(x.quantidade) || 0) * (Number(x.custoUnitario) || 0),
+          0,
+        );
+        const handleApplyKitF8 = (kitId: KitF8Id) => {
+          const novos = buildInsumosFromKitF8(kitId, {
+            quantidade: activeItem.quantidade,
+            unidadeComercial: activeItem.unidadeComercial,
+            larguraCm: largRef,
+            alturaCm: altRef,
+            perimetroPorPecaM: perimAtual?.perimetroPorPecaM ?? null,
+          });
+          onUpdateItem((it) => ({
+            ...it,
+            insumosAvulsos: [...it.insumosAvulsos, ...novos],
+          }));
+        };
+
+        return (
+        <div
+          data-testid="aba-f8-outros-materiais"
+          className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-2 text-[11px]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border pb-1.5">
             <span className="font-semibold text-foreground">
-              Outros Materiais / Insumos Avulsos
+              Outros Materiais / Kits &amp; Insumos Avulsos (F8)
             </span>
             <button
               type="button"
@@ -1246,115 +1278,184 @@ export function Ge4PainelDireito({
                   ],
                 }))
               }
-              className="inline-flex items-center gap-1 rounded-md border border-info/35 bg-info-bg px-2 py-0.5 text-[10.5px] font-semibold text-info-fg hover:bg-info-bg"
+              className="inline-flex items-center gap-1 rounded-md border border-info/35 bg-info-bg px-2 py-0.5 text-[10.5px] font-semibold text-info-fg hover:opacity-90"
             >
               <Plus className="h-3 w-3" /> Adicionar material
             </button>
           </div>
+
+          {/* Kits / Combos Prontos em 1 clique */}
+          <div className="rounded-md border border-border bg-surface-elevated p-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                Kits prontos (calculados por medida / qtd)
+              </span>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {largRef > 0 && altRef > 0
+                  ? `${formatNumberBR(largRef, 0, 1)}×${formatNumberBR(altRef, 0, 1)} cm`
+                  : "Medida padrão"}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {KITS_INSUMOS_F8.map((kit) => (
+                <button
+                  key={kit.id}
+                  type="button"
+                  data-testid={`kit-f8-${kit.id}`}
+                  title={kit.descricao}
+                  onClick={() => handleApplyKitF8(kit.id)}
+                  className="inline-flex h-6 items-center gap-1 rounded-md border border-border-strong bg-surface px-2 text-[10.5px] font-semibold text-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
+                >
+                  <Plus className="h-3 w-3 text-[var(--crm-accent)]" />
+                  {kit.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {activeItem.insumosAvulsos.length === 0 ? (
             <p className="py-2 text-center text-text-subtle">
-              Nenhum material avulso adicionado (envelopes, ilhós avulsos, embalagem, etc.).
+              Nenhum material avulso adicionado. Use um kit pronto acima ou clique em &ldquo;+ Adicionar material&rdquo;.
             </p>
           ) : (
             <div className="space-y-1">
-              {activeItem.insumosAvulsos.map((ins) => (
-                <div
-                  key={ins.id}
-                  className="grid grid-cols-[1fr_54px_48px_72px_22px] items-center gap-1"
-                >
-                  <input
-                    type="text"
-                    value={ins.nome}
-                    onChange={(e) =>
-                      onUpdateItem((it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((x) =>
-                          x.id === ins.id ? { ...x, nome: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                    className="h-6 rounded-md border border-border-strong px-1.5 text-[11px]"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={ins.quantidade}
-                    onChange={(e) =>
-                      onUpdateItem((it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((x) =>
-                          x.id === ins.id
-                            ? { ...x, quantidade: Math.max(0, Number(e.target.value) || 0) }
-                            : x,
-                        ),
-                      }))
-                    }
-                    className="h-6 rounded-md border border-border-strong px-1 text-right font-mono text-[11px]"
-                  />
-                  <input
-                    type="text"
-                    value={ins.unidade}
-                    onChange={(e) =>
-                      onUpdateItem((it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((x) =>
-                          x.id === ins.id ? { ...x, unidade: e.target.value } : x,
-                        ),
-                      }))
-                    }
-                    className="h-6 rounded-md border border-border-strong px-1 text-center text-[10.5px]"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={ins.custoUnitario}
-                    onChange={(e) =>
-                      onUpdateItem((it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.map((x) =>
-                          x.id === ins.id
-                            ? { ...x, custoUnitario: Math.max(0, Number(e.target.value) || 0) }
-                            : x,
-                        ),
-                      }))
-                    }
-                    className="h-6 rounded-md border border-border-strong px-1 text-right font-mono text-[11px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateItem((it) => ({
-                        ...it,
-                        insumosAvulsos: it.insumosAvulsos.filter((x) => x.id !== ins.id),
-                      }))
-                    }
-                    className="flex h-6 w-5 items-center justify-center text-text-subtle hover:text-error-fg"
+              <div className="grid grid-cols-[1fr_54px_42px_66px_64px_22px] items-center gap-1 px-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                <span>Descrição</span>
+                <span className="text-right">Qtd</span>
+                <span className="text-center">Un</span>
+                <span className="text-right">Unit R$</span>
+                <span className="text-right">Subt.</span>
+                <span />
+              </div>
+              {activeItem.insumosAvulsos.map((ins) => {
+                const subRow = (Number(ins.quantidade) || 0) * (Number(ins.custoUnitario) || 0);
+                return (
+                  <div
+                    key={ins.id}
+                    className="grid grid-cols-[1fr_54px_42px_66px_64px_22px] items-center gap-1"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <input
+                      type="text"
+                      value={ins.nome}
+                      onChange={(e) =>
+                        onUpdateItem((it) => ({
+                          ...it,
+                          insumosAvulsos: it.insumosAvulsos.map((x) =>
+                            x.id === ins.id ? { ...x, nome: e.target.value } : x,
+                          ),
+                        }))
+                      }
+                      className="h-6 rounded-md border border-border-strong bg-surface px-1.5 text-[11px] text-foreground"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={ins.quantidade}
+                      onChange={(e) =>
+                        onUpdateItem((it) => ({
+                          ...it,
+                          insumosAvulsos: it.insumosAvulsos.map((x) =>
+                            x.id === ins.id
+                              ? { ...x, quantidade: Math.max(0, Number(e.target.value) || 0) }
+                              : x,
+                          ),
+                        }))
+                      }
+                      className="h-6 rounded-md border border-border-strong bg-surface px-1 text-right font-mono text-[11px] text-foreground"
+                    />
+                    <input
+                      type="text"
+                      value={ins.unidade}
+                      onChange={(e) =>
+                        onUpdateItem((it) => ({
+                          ...it,
+                          insumosAvulsos: it.insumosAvulsos.map((x) =>
+                            x.id === ins.id ? { ...x, unidade: e.target.value } : x,
+                          ),
+                        }))
+                      }
+                      className="h-6 rounded-md border border-border-strong bg-surface px-1 text-center text-[10.5px] text-foreground"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={ins.custoUnitario}
+                      onChange={(e) =>
+                        onUpdateItem((it) => ({
+                          ...it,
+                          insumosAvulsos: it.insumosAvulsos.map((x) =>
+                            x.id === ins.id
+                              ? { ...x, custoUnitario: Math.max(0, Number(e.target.value) || 0) }
+                              : x,
+                          ),
+                        }))
+                      }
+                      className="h-6 rounded-md border border-border-strong bg-surface px-1 text-right font-mono text-[11px] text-foreground"
+                    />
+                    <span className="truncate text-right font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                      R$ {formatNumberBR(subRow, 2)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateItem((it) => ({
+                          ...it,
+                          insumosAvulsos: it.insumosAvulsos.filter((x) => x.id !== ins.id),
+                        }))
+                      }
+                      aria-label={`Remover ${ins.nome}`}
+                      className="flex h-6 w-5 items-center justify-center text-text-subtle hover:text-error-fg"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between border-t border-border pt-1.5 text-[11px] font-bold text-foreground">
+                <span>Total Outros Materiais (F8)</span>
+                <span data-testid="total-insumos-f8" className="font-mono tabular-nums">
+                  R$ {formatNumberBR(totalInsumosF8, 2)}
+                </span>
+              </div>
             </div>
           )}
 
           {/* Faca Especial / Matriz */}
           <div className="mt-1 rounded-md border border-border bg-surface-elevated p-2">
-            <label className="flex items-center gap-2 font-semibold text-foreground">
-              <input
-                type="checkbox"
-                checked={activeItem.matriz.ativo}
-                onChange={(e) =>
-                  onUpdateItem((it) => ({
-                    ...it,
-                    matriz: { ...it.matriz, ativo: e.target.checked },
-                  }))
-                }
-                className="accent-[var(--crm-accent)]"
-              />
-              <span>Incluir Faca Especial / Clichê / Matriz</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+                <input
+                  type="checkbox"
+                  checked={activeItem.matriz.ativo}
+                  onChange={(e) =>
+                    onUpdateItem((it) => ({
+                      ...it,
+                      matriz: { ...it.matriz, ativo: e.target.checked },
+                    }))
+                  }
+                  className="accent-[var(--crm-accent)]"
+                />
+                <span>Incluir Faca Especial / Clichê / Matriz</span>
+              </label>
+              {activeItem.matriz.ativo && (
+                <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] font-semibold text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeItem.matriz.reaproveitar)}
+                    onChange={(e) =>
+                      onUpdateItem((it) => ({
+                        ...it,
+                        matriz: { ...it.matriz, reaproveitar: e.target.checked },
+                      }))
+                    }
+                    className="accent-[var(--crm-accent)]"
+                  />
+                  <span>Reaproveitar faca existente (R$ 0)</span>
+                </label>
+              )}
+            </div>
             {activeItem.matriz.ativo && (
               <div className="mt-1.5 grid grid-cols-[1fr_110px] gap-1.5">
                 <input
@@ -1366,13 +1467,14 @@ export function Ge4PainelDireito({
                       matriz: { ...it.matriz, descricao: e.target.value },
                     }))
                   }
-                  className="h-6 rounded-md border border-border-strong bg-surface px-1.5 text-[11px]"
+                  className="h-6 rounded-md border border-border-strong bg-surface px-1.5 text-[11px] text-foreground"
                   placeholder="Descrição da faca / clichê"
                 />
                 <input
                   type="number"
                   min={0}
                   step="0.01"
+                  disabled={Boolean(activeItem.matriz.reaproveitar)}
                   value={activeItem.matriz.custoConfeccao}
                   onChange={(e) =>
                     onUpdateItem((it) => ({
@@ -1383,14 +1485,15 @@ export function Ge4PainelDireito({
                       },
                     }))
                   }
-                  className="h-6 rounded-md border border-border-strong bg-surface px-1.5 text-right font-mono text-[11px]"
+                  className="h-6 rounded-md border border-border-strong bg-surface px-1.5 text-right font-mono text-[11px] text-foreground disabled:opacity-45"
                   placeholder="R$ Custo"
                 />
               </div>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ABA F9-OA/Obs (Observações Comerciais / O.S. / Instalação) */}
       {rightTab === "obs" && (

@@ -154,6 +154,33 @@ export const SobraAcabamentoConfigSchema = z.object({
 });
 export type SobraAcabamentoConfig = z.infer<typeof SobraAcabamentoConfigSchema>;
 
+export const TintaBrancaUvConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  modo: z.enum(["calco_total", "seletivo", "sanduiche_2x"]).default("calco_total"),
+  custoM2: z.number().finite().min(0).max(500).default(18),
+  fatorVelocidade: z.number().finite().min(1).max(4).default(1.5),
+});
+export type TintaBrancaUvConfig = z.infer<typeof TintaBrancaUvConfigSchema>;
+
+export const CortePerimetroConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  tipoCorte: z.enum(["reto", "contorno_simples", "contorno_complexo", "manual"]).default("reto"),
+  fatorComplexidade: z.number().finite().min(1).max(10).default(1),
+  perimetroManualPorPecaM: z.number().finite().min(0).max(500).nullable().optional().default(null),
+  custoMetroLinear: z.number().finite().min(0).max(500).default(0),
+});
+export type CortePerimetroConfig = z.infer<typeof CortePerimetroConfigSchema>;
+
+export const BlocoCapaContracapaConfigSchema = z.object({
+  incluirCapa: z.boolean().default(false),
+  descricaoCapa: z.string().trim().max(120).default("Capa Offset/Kraft 180g"),
+  custoUnitarioCapa: z.number().finite().min(0).max(500).default(0.45),
+  incluirContracapa: z.boolean().default(false),
+  descricaoContracapa: z.string().trim().max(120).default("Contracapa Cartão Duplex/Paraná"),
+  custoUnitarioContracapa: z.number().finite().min(0).max(500).default(0.65),
+});
+export type BlocoCapaContracapaConfig = z.infer<typeof BlocoCapaContracapaConfigSchema>;
+
 export const OrcamentoPlanoDraftSchema = z.object({
   id: z.string().min(1),
   nome: z.string().trim().min(1, "Nome do plano é obrigatório").max(160),
@@ -220,6 +247,9 @@ export const OrcamentoPlanoDraftSchema = z.object({
   fitaDuplaFaceConfig: FitaDuplaFaceConfigSchema.optional(),
   adesivoConfig: AdesivoConfigSchema.optional(),
   editorialConfig: EditorialConfigSchema.optional(),
+  tintaBrancaUvConfig: TintaBrancaUvConfigSchema.optional(),
+  cortePerimetroConfig: CortePerimetroConfigSchema.optional(),
+  blocoCapaContracapaConfig: BlocoCapaContracapaConfigSchema.optional(),
 });
 export type OrcamentoPlanoDraft = z.infer<typeof OrcamentoPlanoDraftSchema>;
 

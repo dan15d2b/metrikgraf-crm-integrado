@@ -53,6 +53,11 @@ import {
   type DescontoTipoOrcamento,
 } from "@/lib/metrikgraf/orcamentos/fechamento";
 import {
+  calcularCapaContracapaBloco,
+  calcularPerimetroRealPlanoM,
+  calcularTintaBrancaUvPlano,
+} from "@/lib/metrikgraf/orcamentos/extrasTecnicos";
+import {
   getFatorUnidadeComercial,
   resolveQuantidadeProducao,
 } from "@/lib/metrikgraf/orcamentos/numberFormat";
@@ -251,6 +256,13 @@ export interface CalculatedPlanoResult {
   custoAcessoriosFitaDuplaFace?: number;
   custoAcessoriosAdesivo?: number;
   custoAcessoriosEditorial?: number;
+  custoTintaBrancaUv?: number;
+  custoCortePerimetro?: number;
+  custoCapaContracapaBloco?: number;
+  perimetroRealPlanoM?: number;
+  tintaBrancaUvDetalhe?: string | null;
+  cortePerimetroDetalhe?: string | null;
+  capaContracapaDetalhe?: string | null;
   barrasMetalon: number;
   pesoMetalonKg: number;
   custoTotalPlano: number;
@@ -1147,7 +1159,9 @@ function resolveMachineSpeedAndSetup(
     allowOverrides && plano.tempoAcertoMinOverride !== null && plano.tempoAcertoMinOverride !== undefined
       ? Math.max(0, plano.tempoAcertoMinOverride)
       : machine.tempo_acerto_min;
-  const fatorEficiencia = activeProfile?.fator_eficiencia ?? machine.fator_eficiencia;
+  const rawEff = activeProfile?.fator_eficiencia ?? machine.fator_eficiencia;
+  const fatorEficiencia =
+    typeof rawEff === "number" && Number.isFinite(rawEff) && rawEff > 0 ? rawEff : 1;
   const perfilLabel =
     plano.perfilVelocidadeLabel ??
     (plano.densidadeModoId ? activeDensity?.label : null) ??
@@ -1180,6 +1194,13 @@ function evaluateSingleMachineOnPlano(params: {
   custoAcessoriosFitaDuplaFace?: number;
   custoAcessoriosAdesivo?: number;
   custoAcessoriosEditorial?: number;
+  custoTintaBrancaUv?: number;
+  custoCortePerimetro?: number;
+  custoCapaContracapaBloco?: number;
+  perimetroRealPlanoM?: number;
+  tintaBrancaUvDetalhe?: string | null;
+  cortePerimetroDetalhe?: string | null;
+  capaContracapaDetalhe?: string | null;
   barrasMetalon: number;
   pesoMetalonKg: number;
   custoTotalPlano: number;
@@ -3418,6 +3439,48 @@ export function calcularItemOrcamento(
       finishesCatalog: catalog.finishes,
     });
 
+    const qtdProdPlano =
+      item.quantidade <= 0
+        ? 0
+        : Math.max(1, resolveQuantidadeProducao(item.quantidade, item.unidadeComercial));
+    const areaRefUvM2 =
+      evaluated.metrosQuadradosTotais > 0
+        ? evaluated.metrosQuadradosTotais
+        : round(((plano.larguraCm * plano.alturaCm) / 10000) * qtdProdPlano, 3);
+    const horasImprBaseUv =
+      evaluated.horasImpressaoMaquina !== undefined
+        ? evaluated.horasImpressaoMaquina
+        : Math.max(0, evaluated.tempoMinCalculado / 60 - evaluated.tempoAcertoMinAplicado / 60);
+    const uvExtra = calcularTintaBrancaUvPlano(
+      plano,
+      qtdProdPlano > 0 ? areaRefUvM2 : 0,
+      plano.horasMaquinaOverride === null ? horasImprBaseUv : 0,
+      custoHoraRkwAplicado,
+    );
+    const perimExtra = calcularPerimetroRealPlanoM(plano, qtdProdPlano);
+    const blocoCapaExtra = calcularCapaContracapaBloco(plano, qtdProdPlano);
+
+    const custoImpressaoFinal = round(evaluated.custoImpressaoInsumos + uvExtra.custoTintaBranca, 2);
+    const custoMaquinaRkwFinal = round(
+      evaluated.custoMaquinaRkw + uvExtra.custoRkwExtraPassada,
+      2,
+    );
+    const tempoMinAplicadoFinal = round(
+      evaluated.tempoMinAplicado + uvExtra.horasExtrasPassada * 60,
+      1,
+    );
+    const insumoDetalheFinal = uvExtra.resumo
+      ? `${evaluated.insumoDetalhe ? `${evaluated.insumoDetalhe} + ` : ""}${uvExtra.resumo}`
+      : evaluated.insumoDetalhe;
+    const custoTotalPlanoFinal = round(
+      evaluated.custoTotalPlano +
+        uvExtra.custoTintaBranca +
+        uvExtra.custoRkwExtraPassada +
+        perimExtra.custoCortePerimetro +
+        blocoCapaExtra.custoTotal,
+      2,
+    );
+
     const comparadorMaquinas = calcularComparadorMaquinasPlano({
       item,
       plano,
@@ -3509,16 +3572,16 @@ export function calcularItemOrcamento(
       metrosLinearesBobina: evaluated.metrosLinearesBobina,
       metrosQuadradosTotais: evaluated.metrosQuadradosTotais,
       tempoMinCalculado: evaluated.tempoMinCalculado,
-      tempoMinAplicado: evaluated.tempoMinAplicado,
+      tempoMinAplicado: tempoMinAplicadoFinal,
       velocidadeNominalAplicada: evaluated.velocidadeNominalAplicada,
       tempoAcertoMinAplicado: evaluated.tempoAcertoMinAplicado,
       perfilVelocidadeLabel: evaluated.perfilVelocidadeLabel,
       formatoCorteLabel: evaluated.formatoCorteLabel,
-      insumoDetalhe: evaluated.insumoDetalhe,
+      insumoDetalhe: insumoDetalheFinal,
       machineVelocidadeLabel: `${evaluated.velocidadeNominalAplicada} ${selectedMachine.unidade_velocidade} • acerto ${evaluated.tempoAcertoMinAplicado} min${evaluated.perfilVelocidadeLabel ? ` (${evaluated.perfilVelocidadeLabel})` : ""}`,
       custoSubstrato: evaluated.custoSubstrato,
-      custoImpressaoInsumos: evaluated.custoImpressaoInsumos,
-      custoMaquinaRkw: evaluated.custoMaquinaRkw,
+      custoImpressaoInsumos: custoImpressaoFinal,
+      custoMaquinaRkw: custoMaquinaRkwFinal,
       custoHoraHomem: evaluated.custoHoraHomem,
       custoMetalon: evaluated.custoMetalon,
       custoAcessoriosBanner: evaluated.custoAcessoriosBanner ?? 0,
@@ -3526,9 +3589,16 @@ export function calcularItemOrcamento(
       custoAcessoriosFitaDuplaFace: evaluated.custoAcessoriosFitaDuplaFace ?? 0,
       custoAcessoriosAdesivo: evaluated.custoAcessoriosAdesivo ?? 0,
       custoAcessoriosEditorial: evaluated.custoAcessoriosEditorial ?? 0,
+      custoTintaBrancaUv: uvExtra.custoTintaBranca,
+      custoCortePerimetro: perimExtra.custoCortePerimetro,
+      custoCapaContracapaBloco: blocoCapaExtra.custoTotal,
+      perimetroRealPlanoM: perimExtra.perimetroTotalM,
+      tintaBrancaUvDetalhe: uvExtra.resumo,
+      cortePerimetroDetalhe: perimExtra.resumo,
+      capaContracapaDetalhe: blocoCapaExtra.resumo,
       barrasMetalon: evaluated.barrasMetalon,
       pesoMetalonKg: evaluated.pesoMetalonKg,
-      custoTotalPlano: evaluated.custoTotalPlano,
+      custoTotalPlano: custoTotalPlanoFinal,
       substratoAutoEscolhidoLabel: winningLabel,
       substratoOpcoesTestadas: opcoesTestadas,
       comparadorMaquinas,
@@ -3553,8 +3623,7 @@ export function calcularItemOrcamento(
   );
   const perimetroTotalM = round(
     item.planos.reduce(
-      (acc, p) =>
-        acc + ((p.larguraCm * 2 + p.alturaCm * 2) / 100) * qtdProducaoItem,
+      (acc, p) => acc + calcularPerimetroRealPlanoM(p, qtdProducaoItem).perimetroTotalM,
       0
     ),
     3
@@ -3667,7 +3736,9 @@ export function calcularItemOrcamento(
             (p.custoAcessoriosLona ?? 0) +
             (p.custoAcessoriosFitaDuplaFace ?? 0) +
             (p.custoAcessoriosAdesivo ?? 0) +
-            (p.custoAcessoriosEditorial ?? 0),
+            (p.custoAcessoriosEditorial ?? 0) +
+            (p.custoCortePerimetro ?? 0) +
+            (p.custoCapaContracapaBloco ?? 0),
           0,
         ),
         2,

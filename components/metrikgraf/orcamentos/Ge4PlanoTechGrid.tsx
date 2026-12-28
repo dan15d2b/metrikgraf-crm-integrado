@@ -8,6 +8,12 @@ import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import { parseGe4MontagemInput } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
 import type { CalculatedPlanoResult } from "@/lib/metrikgraf/orcamentos/calculator";
+import {
+  calcularCapaContracapaBloco,
+  calcularPerimetroRealPlanoM,
+  FATOR_CORTE_PERIMETRO_PRESETS,
+  TINTA_BRANCA_UV_PRESETS,
+} from "@/lib/metrikgraf/orcamentos/extrasTecnicos";
 import { parseLocaleNumber } from "@/lib/metrikgraf/orcamentos/numberFormat";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
 import type { OrcamentoPlanoDraft } from "@/lib/metrikgraf/validators/orcamentos";
@@ -940,8 +946,23 @@ export function Ge4PlanoTechGrid({
             </div>
           )}
 
-          {isBloco && (
-            <div className="flex flex-wrap items-center gap-3">
+          {isBloco && (() => {
+            const capaCfg = plano.blocoCapaContracapaConfig ?? {
+              incluirCapa: false,
+              descricaoCapa: "Capa Offset/Kraft 180g",
+              custoUnitarioCapa: 0.45,
+              incluirContracapa: false,
+              descricaoContracapa: "Contracapa Cartão Duplex/Paraná",
+              custoUnitarioContracapa: 0.65,
+            };
+            const capaCalc = calcularCapaContracapaBloco(plano, quantidadeItem);
+            const updateCapaCfg = (patch: Partial<typeof capaCfg>) =>
+              onChangePlano((pl) => ({
+                ...pl,
+                blocoCapaContracapaConfig: { ...capaCfg, ...patch },
+              }));
+            return (
+            <div className="flex w-full flex-wrap items-center gap-3">
               <span className="rounded-md bg-warning-bg px-2 py-0.5 text-[11px] font-bold text-warning-fg">
                 Configuração de Bloco / Talão
               </span>
@@ -973,14 +994,68 @@ export function Ge4PlanoTechGrid({
                   className="h-7 w-20 rounded-md border border-border-strong bg-surface px-2 text-center font-mono text-[12px] font-bold text-foreground outline-hidden focus:border-primary"
                 />
               </label>
+              <div className="flex flex-wrap items-center gap-2 border-l border-border pl-2.5">
+                <label className="flex cursor-pointer items-center gap-1.5 font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-bloco-capa"
+                    checked={capaCfg.incluirCapa}
+                    onChange={(e) => updateCapaCfg({ incluirCapa: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                  />
+                  <span>Capa</span>
+                </label>
+                {capaCfg.incluirCapa && (
+                  <div className="flex h-7 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
+                    <span className="text-[10.5px] text-muted-foreground">R$</span>
+                    <SafeTechInput
+                      value={formatNumberBR(capaCfg.custoUnitarioCapa, 2)}
+                      align="right"
+                      title="Custo unitário da capa por bloco"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0) updateCapaCfg({ custoUnitarioCapa: n });
+                      }}
+                    />
+                  </div>
+                )}
+                <label className="flex cursor-pointer items-center gap-1.5 font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-bloco-contracapa"
+                    checked={capaCfg.incluirContracapa}
+                    onChange={(e) => updateCapaCfg({ incluirContracapa: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                  />
+                  <span>Contracapa</span>
+                </label>
+                {capaCfg.incluirContracapa && (
+                  <div className="flex h-7 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
+                    <span className="text-[10.5px] text-muted-foreground">R$</span>
+                    <SafeTechInput
+                      value={formatNumberBR(capaCfg.custoUnitarioContracapa, 2)}
+                      align="right"
+                      title="Custo unitário da contracapa rígida por bloco"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0) updateCapaCfg({ custoUnitarioContracapa: n });
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
               {quantidadeItem > 0 && (
                 <span className="font-mono text-[11.5px] font-semibold text-muted-foreground">
                   Total: {formatNumberBR(quantidadeItem * numVias * folhasPorBloco, 0)} folhas ({numVias}v ×{" "}
                   {folhasPorBloco}f)
+                  {capaCalc.custoTotal > 0
+                    ? ` • +R$ ${formatNumberBR(capaCalc.custoTotal, 2)} capa/contracapa`
+                    : ""}
                 </span>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {isEditorial && (
             <div className="flex flex-wrap items-center gap-3">
@@ -1028,6 +1103,202 @@ export function Ge4PlanoTechGrid({
           )}
         </div>
       )}
+
+      {/* EXTRAS TÉCNICOS DO PLANO: TINTA BRANCA UV + PERÍMETRO REAL DE CORTE */}
+      {(() => {
+        const uvCfg = plano.tintaBrancaUvConfig ?? {
+          enabled: false,
+          modo: "calco_total" as const,
+          custoM2: 18,
+          fatorVelocidade: 1.5,
+        };
+        const perimCfg = plano.cortePerimetroConfig ?? {
+          enabled: false,
+          tipoCorte: "reto" as const,
+          fatorComplexidade: 1,
+          perimetroManualPorPecaM: null,
+          custoMetroLinear: 0,
+        };
+        const perimLive = calcularPerimetroRealPlanoM(plano, Math.max(0, quantidadeItem));
+
+        const updateUv = (patch: Partial<typeof uvCfg>) =>
+          onChangePlano((pl) => ({
+            ...pl,
+            tintaBrancaUvConfig: { ...uvCfg, ...patch },
+          }));
+
+        const updatePerim = (patch: Partial<typeof perimCfg>) =>
+          onChangePlano((pl) => ({
+            ...pl,
+            cortePerimetroConfig: { ...perimCfg, ...patch },
+          }));
+
+        return (
+          <div
+            data-testid="extras-tecnicos-plano-bar"
+            className="flex flex-col gap-2 rounded-md border border-border bg-surface-elevated px-2.5 py-2 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-foreground">
+                <input
+                  type="checkbox"
+                  data-testid="toggle-tinta-branca-uv"
+                  checked={uvCfg.enabled}
+                  onChange={(e) => updateUv({ enabled: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                />
+                <span>Tinta Branca / Calço UV</span>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-foreground">
+                <input
+                  type="checkbox"
+                  data-testid="toggle-corte-perimetro"
+                  checked={perimCfg.enabled}
+                  onChange={(e) => updatePerim({ enabled: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                />
+                <span>Perímetro de Corte (Plotter / Router / Laser)</span>
+              </label>
+
+              {(planoCalc?.custoTintaBrancaUv ?? 0) > 0 && (
+                <span
+                  data-testid="badge-custo-tinta-branca"
+                  className="rounded-md bg-info-bg px-2 py-0.5 font-mono text-[11px] font-bold text-info-fg"
+                >
+                  +R$ {formatNumberBR(planoCalc?.custoTintaBrancaUv ?? 0, 2)} tinta branca
+                </span>
+              )}
+              {perimCfg.enabled && (
+                <span
+                  data-testid="badge-perimetro-real"
+                  className="rounded-md bg-warning-bg px-2 py-0.5 font-mono text-[11px] font-bold text-warning-fg"
+                >
+                  Perímetro real: {formatNumberBR(perimLive.perimetroTotalM, 2)} m
+                </span>
+              )}
+            </div>
+
+            {uvCfg.enabled && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">Modo UV:</span>
+                {(["calco_total", "seletivo", "sanduiche_2x"] as const).map((modoKey) => {
+                  const preset = TINTA_BRANCA_UV_PRESETS[modoKey];
+                  const active = uvCfg.modo === modoKey;
+                  return (
+                    <button
+                      key={modoKey}
+                      type="button"
+                      onClick={() =>
+                        updateUv({ modo: modoKey, fatorVelocidade: preset.fatorVel })
+                      }
+                      className={`h-7 rounded-md border px-2 text-[11px] font-semibold transition ${
+                        active
+                          ? "border-[var(--crm-accent)] bg-[var(--crm-accent-soft)] text-[var(--crm-accent)]"
+                          : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+                <label className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                  <span>Custo R$/m²:</span>
+                  <div className="flex h-7 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={formatNumberBR(uvCfg.custoM2, 2)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0) updateUv({ custoM2: n });
+                      }}
+                    />
+                  </div>
+                </label>
+                <label className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                  <span>Passada (×):</span>
+                  <div className="flex h-7 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={formatNumberBR(uvCfg.fatorVelocidade, 1)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 1 && n <= 4) updateUv({ fatorVelocidade: n });
+                      }}
+                    />
+                  </div>
+                </label>
+              </div>
+            )}
+
+            {perimCfg.enabled && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">Tipo corte:</span>
+                <select
+                  aria-label="Tipo de corte por perímetro"
+                  value={perimCfg.tipoCorte}
+                  onChange={(e) => {
+                    const nextTipo = e.target.value as keyof typeof FATOR_CORTE_PERIMETRO_PRESETS;
+                    const preset = FATOR_CORTE_PERIMETRO_PRESETS[nextTipo];
+                    updatePerim({
+                      tipoCorte: nextTipo,
+                      fatorComplexidade: preset.fator,
+                    });
+                  }}
+                  className="h-7 rounded-md border border-border-strong bg-surface px-2 text-[11.5px] font-semibold text-foreground outline-hidden focus:border-primary"
+                >
+                  {(
+                    Object.keys(FATOR_CORTE_PERIMETRO_PRESETS) as Array<
+                      keyof typeof FATOR_CORTE_PERIMETRO_PRESETS
+                    >
+                  ).map((k) => (
+                    <option key={k} value={k}>
+                      {FATOR_CORTE_PERIMETRO_PRESETS[k].label}
+                    </option>
+                  ))}
+                </select>
+
+                {perimCfg.tipoCorte === "manual" && (
+                  <label className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                    <span>m / peça:</span>
+                    <div className="flex h-7 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={
+                          perimCfg.perimetroManualPorPecaM
+                            ? formatNumberBR(perimCfg.perimetroManualPorPecaM, 2)
+                            : ""
+                        }
+                        placeholder="Ex: 1,80"
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          updatePerim({
+                            perimetroManualPorPecaM: n !== null && n >= 0 ? n : null,
+                          });
+                        }}
+                      />
+                    </div>
+                  </label>
+                )}
+
+                <label className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+                  <span>Taxa direta R$/m (opc.):</span>
+                  <div className="flex h-7 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={formatNumberBR(perimCfg.custoMetroLinear ?? 0, 2)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0) updatePerim({ custoMetroLinear: n });
+                      }}
+                    />
+                  </div>
+                </label>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* GRADE TÉCNICA PRINCIPAL EM 3 BLOCOS RESPONSIVOS (todos os campos editáveis + labels claros) */}
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
