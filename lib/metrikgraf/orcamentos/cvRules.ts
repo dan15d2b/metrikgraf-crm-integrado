@@ -267,6 +267,9 @@ export function avaliarElegibilidadeCv(input: CvEligibilityInput): CvEligibility
     tipoTxt.includes("comunicacao visual") ||
     tipoTxt.includes("comunicacao_visual") ||
     tipoTxt.includes("fachadas_metalon") ||
+    tipoTxt.includes("fachadas_acm") ||
+    tipoTxt.includes("perfis_metalon") ||
+    tipoTxt.includes("lonas_banners") ||
     tipoTxt.includes("grandes_formatos");
 
   const permiteEstruturaMetalica =

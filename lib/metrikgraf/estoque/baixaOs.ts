@@ -107,30 +107,68 @@ export function baixarEstoqueAoLiberarOs(params: {
 
     if (plano.estruturaMetalon && plano.estruturaMetalon.totalBarrasEstoque > 0) {
       const barrasQtd = plano.estruturaMetalon.totalBarrasEstoque;
-      const metIdx = nextInsumos.findIndex((i) => i.nome.toLowerCase().includes("metalon"));
-      if (metIdx >= 0) {
-        const ins = nextInsumos[metIdx]!;
-        const nextSaldo = r3(ins.estoque_atual - barrasQtd);
-        nextInsumos[metIdx] = { ...ins, estoque_atual: nextSaldo };
+      const perfilLower = (plano.estruturaMetalon.perfilLabel || "").toLowerCase();
+      const metSubIdx = nextSubs.findIndex(
+        (s) =>
+          (s.formato_tipo === "barra" ||
+            s.categoria === "perfis_metalon" ||
+            s.nome.toLowerCase().includes("metalon")) &&
+          (perfilLower ? s.nome.toLowerCase().includes(perfilLower.replace(/\s+/g, "")) || s.nome.toLowerCase().includes("metalon") : true),
+      );
+      if (metSubIdx >= 0) {
+        const subMet = nextSubs[metSubIdx]!;
+        const qtdBaixaMet =
+          subMet.unidade_consumo === "metro_linear"
+            ? r3(plano.estruturaMetalon.metrosLinearesTotais || barrasQtd * 6)
+            : barrasQtd;
+        const nextSaldo = r3(subMet.estoque_atual - qtdBaixaMet);
+        nextSubs[metSubIdx] = { ...subMet, estoque_atual: nextSaldo };
         movimentacoes.push({
           id: `mov-met-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          entidade_tipo: "insumo",
-          entidade_id: ins.id,
-          item_nome: ins.nome,
+          entidade_tipo: "substrato",
+          entidade_id: subMet.id,
+          item_nome: subMet.nome,
           tipo: "baixa_os",
-          quantidade: barrasQtd,
-          custo_unitario: ins.custo_unitario,
+          quantidade: qtdBaixaMet,
+          custo_unitario: subMet.custo_unitario,
           os_id: params.os.id,
-          observacao: `Baixa automática barras 6m — ${params.os.codigoExibicao}`,
+          observacao: `Baixa automática estrutura metalon (${barrasQtd} barra(s) 6m) — ${params.os.codigoExibicao}`,
           usuario_nome: user,
           criado_em: nowIso,
         });
         if (nextSaldo < 0) {
-          alertas.push(`Saldo negativo em "${ins.nome}": ${nextSaldo} ${ins.unidade}.`);
-        } else if (ins.estoque_minimo > 0 && nextSaldo <= ins.estoque_minimo) {
+          alertas.push(`Saldo negativo em "${subMet.nome}": ${nextSaldo} ${subMet.unidade_consumo}.`);
+        } else if (subMet.estoque_minimo > 0 && nextSaldo <= subMet.estoque_minimo) {
           alertas.push(
-            `Estoque abaixo do mínimo em "${ins.nome}": ${nextSaldo} / mín. ${ins.estoque_minimo} ${ins.unidade}.`,
+            `Estoque abaixo do mínimo em "${subMet.nome}": ${nextSaldo} / mín. ${subMet.estoque_minimo} ${subMet.unidade_consumo}.`,
           );
+        }
+      } else {
+        const metIdx = nextInsumos.findIndex((i) => i.nome.toLowerCase().includes("metalon"));
+        if (metIdx >= 0) {
+          const ins = nextInsumos[metIdx]!;
+          const nextSaldo = r3(ins.estoque_atual - barrasQtd);
+          nextInsumos[metIdx] = { ...ins, estoque_atual: nextSaldo };
+          movimentacoes.push({
+            id: `mov-met-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            entidade_tipo: "insumo",
+            entidade_id: ins.id,
+            item_nome: ins.nome,
+            tipo: "baixa_os",
+            quantidade: barrasQtd,
+            custo_unitario: ins.custo_unitario,
+            os_id: params.os.id,
+            observacao: `Baixa automática barras 6m — ${params.os.codigoExibicao}`,
+            usuario_nome: user,
+            criado_em: nowIso,
+          });
+          if (nextSaldo < 0) {
+            alertas.push(`Saldo negativo em "${ins.nome}": ${nextSaldo} ${ins.unidade}.`);
+          } else if (ins.estoque_minimo > 0 && nextSaldo <= ins.estoque_minimo) {
+            alertas.push(
+              `Estoque abaixo do mínimo em "${ins.nome}": ${nextSaldo} / mín. ${ins.estoque_minimo} ${ins.unidade}.`,
+            );
+          }
         }
       }
     }

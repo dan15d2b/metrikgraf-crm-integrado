@@ -11,11 +11,44 @@ export type MachineFamilyId =
 
 export type SubstrateFamilyId =
   | "papeis"
-  | "bobinas_vinis"
+  | "vinis_adesivos"
+  | "lonas_banners"
   | "chapas_rigidas"
-  | "fachadas_metalon"
+  | "fachadas_acm"
+  | "perfis_metalon"
   | "madeiras"
-  | "tecidos_outros";
+  | "tecidos_sublimacao"
+  | "tintas_quimicos"
+  | "led_acessorios";
+
+export type SubstrateFormatTipo =
+  | "folha"
+  | "bobina"
+  | "chapa"
+  | "barra"
+  | "liquido"
+  | "unidade";
+
+export const SUBSTRATE_FORMAT_OPTIONS: ReadonlyArray<{
+  value: SubstrateFormatTipo;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: "folha", label: "Folha Plana (Papel / Cartão)", shortLabel: "Folha" },
+  { value: "bobina", label: "Bobina / Rolo Contínuo (Vinil / Lona / Tecido)", shortLabel: "Bobina" },
+  { value: "chapa", label: "Chapa Rígida (ACM / PVC / PS / Acrílico / MDF)", shortLabel: "Chapa" },
+  { value: "barra", label: "Barra / Perfil Linear (Metalon / Alumínio 6m)", shortLabel: "Barra" },
+  { value: "liquido", label: "Líquido / Tinta / Frasco / Kg", shortLabel: "Líquido/Tinta" },
+  { value: "unidade", label: "Unidade / Peça / Kit (LED / Fonte / Ilhós)", shortLabel: "Unidade" },
+];
+
+export function toImpositionFormatTipo(
+  formato: string | null | undefined,
+): "folha" | "chapa" | "bobina" {
+  if (formato === "bobina") return "bobina";
+  if (formato === "chapa") return "chapa";
+  return "folha";
+}
 
 export interface FamilyMeta<T extends string> {
   id: T;
@@ -84,39 +117,63 @@ export const MACHINE_FAMILIES: ReadonlyArray<FamilyMeta<MachineFamilyId>> = [
 export const SUBSTRATE_FAMILIES: ReadonlyArray<FamilyMeta<SubstrateFamilyId>> = [
   {
     id: "papeis",
-    label: "1. Papéis & Cartões",
+    label: "1. Papéis & Cartões (Offset / Digital)",
     shortLabel: "Papéis",
-    description: "Couché, Offset, Supremo, Kraft, Adesivos folha e plásticos rígidos.",
+    description: "Couché, Offset, Supremo, Triplex, Kraft, Adesivos em folha e cartões.",
   },
   {
-    id: "bobinas_vinis",
-    label: "2. Bobinas, Vinis & Lonas",
-    shortLabel: "Bobinas/Vinis",
-    description: "Lonas, vinis adesivos, DTF, BOPP e filmes em rolo contínuo.",
+    id: "vinis_adesivos",
+    label: "2. Vinis Adesivos, Filmes & Laminações",
+    shortLabel: "Vinis / Filmes",
+    description: "Vinil monomérico, polimérico, cast, perfurado, jateado, BOPP e filmes DTF.",
+  },
+  {
+    id: "lonas_banners",
+    label: "3. Lonas, Banners & Telas",
+    shortLabel: "Lonas / Banners",
+    description: "Lonas Frontlight 280g–510g, Backlight, Blockout dupla face e Mesh perfurada.",
   },
   {
     id: "chapas_rigidas",
-    label: "3. Chapas Rígidas",
+    label: "4. Chapas Rígidas (PVC, PS, Acrílico, Policarbonato)",
     shortLabel: "Chapas Rígidas",
-    description: "PVC Expandido, PS, Acrílico e Policarbonato para router/laser/UV.",
+    description: "PVC Expandido, PS, Acrílico Cast/Extrusado e Policarbonato para CNC/Laser/UV.",
   },
   {
-    id: "fachadas_metalon",
-    label: "4. Materiais p/ Fachadas (ACM / Metal)",
+    id: "fachadas_acm",
+    label: "5. Fachadas & Revestimentos (ACM & Chapas Metálicas)",
     shortLabel: "Fachadas / ACM",
-    description: "Chapas ACM 3–4mm, Aço Galvanizado, Metalon e perfis de fachada.",
+    description: "Chapas ACM 3–4mm (0,21/0,30mm), Chapa Galvanizada #24/#26, Inox e Alumínio.",
+  },
+  {
+    id: "perfis_metalon",
+    label: "6. Perfis & Estruturas Metálicas (Metalon, Aço & Alumínio)",
+    shortLabel: "Metalon / Perfis",
+    description: "Barras de 6m de Metalon (15×15 a 50×50), chapas #14–#20, cantoneiras e perfis.",
   },
   {
     id: "madeiras",
-    label: "5. Madeiras & Derivados",
-    shortLabel: "Madeiras/MDF",
-    description: "MDF cru/revestido, compensado e pinus p/ corte CNC/laser.",
+    label: "7. Madeiras & Derivados (MDF, Compensado, Pinus)",
+    shortLabel: "Madeiras / MDF",
+    description: "MDF cru ou revestido, compensado naval e pinus para Router CNC e Laser CO2.",
   },
   {
-    id: "tecidos_outros",
-    label: "6. Tecidos & Outros",
-    shortLabel: "Tecidos/Outros",
-    description: "Tecidos sublimáticos, canvas, brindes e itens personalizados.",
+    id: "tecidos_sublimacao",
+    label: "8. Tecidos, Canvas & Sublimação",
+    shortLabel: "Tecidos / Canvas",
+    description: "Oxford, Helanca, Microfibra, Flag, Canvas e tecidos blackout em rolo.",
+  },
+  {
+    id: "tintas_quimicos",
+    label: "9. Tintas, Toners & Químicos de Impressão",
+    shortLabel: "Tintas / Químicos",
+    description: "Tintas Eco-Solvente, UV, Sublimática, Offset, Toners Laser, Flush e Vernizes.",
+  },
+  {
+    id: "led_acessorios",
+    label: "10. LED, Elétrica, Fixação & Acessórios",
+    shortLabel: "LED / Acessórios",
+    description: "Módulos LED IP67, Fontes 12V, Fita VHB, Silicone PU, Ilhós, Rebites e Bastões.",
   },
 ];
 
@@ -157,21 +214,31 @@ const RAW_TO_SUBSTRATE_FAMILY: Record<string, SubstrateFamilyId> = {
   papel_importado: "papeis",
   plastico_rigido: "papeis",
   papeis: "papeis",
-  adesivo_vinil: "bobinas_vinis",
-  lona: "bobinas_vinis",
-  bobina_especial: "bobinas_vinis",
-  bobinas_vinis: "bobinas_vinis",
+  adesivo_vinil: "vinis_adesivos",
+  bobina_especial: "vinis_adesivos",
+  bobinas_vinis: "vinis_adesivos",
+  vinis_adesivos: "vinis_adesivos",
+  lona: "lonas_banners",
+  lonas_banners: "lonas_banners",
   chapa_pvc: "chapas_rigidas",
   chapa_ps: "chapas_rigidas",
   chapa_acrilico: "chapas_rigidas",
   chapas_rigidas: "chapas_rigidas",
-  chapa_acm: "fachadas_metalon",
-  fachada_metal: "fachadas_metalon",
-  fachadas_metalon: "fachadas_metalon",
+  chapa_acm: "fachadas_acm",
+  fachada_metal: "fachadas_acm",
+  fachadas_metalon: "fachadas_acm",
+  fachadas_acm: "fachadas_acm",
+  perfis_metalon: "perfis_metalon",
+  metalon: "perfis_metalon",
   chapa_mdf: "madeiras",
   madeiras: "madeiras",
-  tecido: "tecidos_outros",
-  tecidos_outros: "tecidos_outros",
+  tecido: "tecidos_sublimacao",
+  tecidos_outros: "tecidos_sublimacao",
+  tecidos_sublimacao: "tecidos_sublimacao",
+  tintas_quimicos: "tintas_quimicos",
+  tinta: "tintas_quimicos",
+  led_acessorios: "led_acessorios",
+  acessorios: "led_acessorios",
 };
 
 export const FINISH_CATEGORY_LABELS: Record<string, string> = {
@@ -270,8 +337,49 @@ export function buildDefaultSpeedProfiles(params: {
   return [];
 }
 
-export function resolveSubstrateFamily(rawCategoria: string): SubstrateFamilyId {
-  return RAW_TO_SUBSTRATE_FAMILY[rawCategoria] ?? "tecidos_outros";
+export function resolveSubstrateFamily(
+  rawCategoria: string,
+  nomeOpcional?: string,
+  formatoTipoOpcional?: string,
+): SubstrateFamilyId {
+  const raw = (rawCategoria || "").trim();
+  const nome = (nomeOpcional || "").toLowerCase();
+  const fmt = (formatoTipoOpcional || "").toLowerCase();
+
+  if (
+    raw === "perfis_metalon" ||
+    fmt === "barra" ||
+    ((raw === "fachada_metal" || raw === "fachadas_metalon" || raw === "fachadas_acm") &&
+      /\b(metalon|tubo|perfil|cantoneira|barra)\b/i.test(nome))
+  ) {
+    return "perfis_metalon";
+  }
+
+  if (
+    raw === "lonas_banners" ||
+    raw === "lona" ||
+    (raw === "bobinas_vinis" && /\b(lona|banner|mesh|ortofone|frontlit|frontlight|backlight|blockout)\b/i.test(nome))
+  ) {
+    return "lonas_banners";
+  }
+
+  if (
+    raw === "tintas_quimicos" ||
+    fmt === "liquido" ||
+    (raw === "tecidos_outros" && /\b(tinta|toner|solvente|flush|verniz|primer)\b/i.test(nome))
+  ) {
+    return "tintas_quimicos";
+  }
+
+  if (
+    raw === "led_acessorios" ||
+    fmt === "unidade" ||
+    (raw === "tecidos_outros" && /\b(led|fonte|ilhos|ilhós|rebite|parafuso|bastao|bastão|ponteira|vhb|silicone|cola)\b/i.test(nome))
+  ) {
+    return "led_acessorios";
+  }
+
+  return RAW_TO_SUBSTRATE_FAMILY[raw] ?? "tecidos_sublimacao";
 }
 
 export function getMachineFamilyMeta(categoria: string): FamilyMeta<MachineFamilyId> {
@@ -279,8 +387,12 @@ export function getMachineFamilyMeta(categoria: string): FamilyMeta<MachineFamil
   return MACHINE_FAMILIES.find((f) => f.id === id) ?? MACHINE_FAMILIES[MACHINE_FAMILIES.length - 1]!;
 }
 
-export function getSubstrateFamilyMeta(categoria: string): FamilyMeta<SubstrateFamilyId> {
-  const id = resolveSubstrateFamily(categoria);
+export function getSubstrateFamilyMeta(
+  categoria: string,
+  nomeOpcional?: string,
+  formatoTipoOpcional?: string,
+): FamilyMeta<SubstrateFamilyId> {
+  const id = resolveSubstrateFamily(categoria, nomeOpcional, formatoTipoOpcional);
   return SUBSTRATE_FAMILIES.find((f) => f.id === id) ?? SUBSTRATE_FAMILIES[SUBSTRATE_FAMILIES.length - 1]!;
 }
 
@@ -433,25 +545,97 @@ export function mapPresetToMachinePayload(raw: Record<string, unknown>) {
 }
 
 export function mapPresetToSubstratePayload(raw: Record<string, unknown>) {
-  const familia = resolveSubstrateFamily(String(raw.categoria ?? ""));
-  const fmtTipoRaw = String(raw.formato_tipo ?? "folha");
-  const formatoTipo: "folha" | "chapa" | "bobina" =
-    fmtTipoRaw === "chapa" || fmtTipoRaw === "bobina" ? fmtTipoRaw : "folha";
-  const unidadeCompra = String(
-    raw.unidade_compra ?? (formatoTipo === "bobina" ? "rolo" : formatoTipo === "chapa" ? "chapa" : "folha")
-  );
-  const unidadeConsumo = formatoTipo === "bobina" ? "m2" : formatoTipo === "chapa" ? "chapa" : "folha";
+  const nome = String(raw.nome ?? "Novo Substrato");
+  const fmtTipoRaw = String(raw.formato_tipo ?? "folha").toLowerCase();
+  const formatoTipo: SubstrateFormatTipo =
+    fmtTipoRaw === "chapa" ||
+    fmtTipoRaw === "bobina" ||
+    fmtTipoRaw === "barra" ||
+    fmtTipoRaw === "liquido" ||
+    fmtTipoRaw === "unidade"
+      ? fmtTipoRaw
+      : "folha";
+  const familia = resolveSubstrateFamily(String(raw.categoria ?? ""), nome, formatoTipo);
 
-  const wMm = Number(raw.largura_mm ?? 660);
-  const hMm = Number(raw.altura_mm ?? 0);
-  let fatorConversao = 1;
-  if (formatoTipo === "bobina" && unidadeCompra === "rolo" && wMm > 0 && hMm > 0) {
-    fatorConversao = Math.round((wMm / 1000) * (hMm / 1000) * 100) / 100 || 1;
+  const defaultCompra =
+    formatoTipo === "bobina"
+      ? "rolo"
+      : formatoTipo === "chapa"
+        ? "chapa"
+        : formatoTipo === "barra"
+          ? "barra"
+          : formatoTipo === "liquido"
+            ? "litro"
+            : formatoTipo === "unidade"
+              ? "unidade"
+              : "folha";
+
+  const unidadeCompra = String(raw.unidade_compra ?? defaultCompra);
+  const unidadeConsumo = String(
+    raw.unidade_consumo ??
+      (formatoTipo === "bobina"
+        ? "m2"
+        : formatoTipo === "chapa"
+          ? "chapa"
+          : formatoTipo === "barra"
+            ? "metro_linear"
+            : formatoTipo === "liquido"
+              ? unidadeCompra === "kg"
+                ? "kg"
+                : unidadeCompra === "cartucho" || unidadeCompra === "unidade"
+                  ? "unidade"
+                  : "ml"
+              : formatoTipo === "unidade"
+                ? "unidade"
+                : "folha"),
+  );
+
+  let wMm = Number(raw.largura_mm ?? (formatoTipo === "liquido" || formatoTipo === "unidade" ? 0 : 660));
+  let hMm = Number(raw.altura_mm ?? 0);
+  const regrasExtras: Record<string, unknown> =
+    typeof raw.regras_calculo_json === "object" && raw.regras_calculo_json !== null
+      ? { ...(raw.regras_calculo_json as Record<string, unknown>) }
+      : {};
+
+  // Normaliza barras de Metalon/Perfis: garante seção (A × B mm) e comprimento da barra (padrão 6000 mm)
+  if (formatoTipo === "barra") {
+    const compMm = Math.max(wMm, hMm, Number(regrasExtras.comprimento_barra_mm ?? 0)) || 6000;
+    const matchSecao = /(\d{2,3})\s*[xX×]\s*(\d{2,3})/.exec(nome);
+    const secW =
+      Number(regrasExtras.secao_largura_mm ?? 0) ||
+      (matchSecao ? Number(matchSecao[1]) : Math.min(wMm, hMm) || 20);
+    const secH =
+      Number(regrasExtras.secao_altura_mm ?? 0) ||
+      (matchSecao ? Number(matchSecao[2]) : secW);
+    wMm = secW;
+    hMm = compMm;
+    regrasExtras.secao_largura_mm = secW;
+    regrasExtras.secao_altura_mm = secH;
+    regrasExtras.comprimento_barra_mm = compMm;
+  }
+
+  let fatorConversao = Number(raw.fator_conversao ?? 0);
+  if (!Number.isFinite(fatorConversao) || fatorConversao <= 0) {
+    if (formatoTipo === "bobina" && unidadeCompra === "rolo" && wMm > 0 && hMm > 0) {
+      fatorConversao = Math.round((wMm / 1000) * (hMm / 1000) * 100) / 100 || 1;
+    } else if (formatoTipo === "barra" && unidadeCompra === "barra" && unidadeConsumo === "metro_linear") {
+      fatorConversao = Math.round((hMm / 1000) * 100) / 100 || 6;
+    } else if (formatoTipo === "liquido" && unidadeCompra === "litro" && unidadeConsumo === "ml") {
+      fatorConversao = 1000;
+    } else if (unidadeCompra === "milheiro") {
+      fatorConversao = 1000;
+    } else if (unidadeCompra === "cento") {
+      fatorConversao = 100;
+    } else if (unidadeCompra === "resma") {
+      fatorConversao = 500;
+    } else {
+      fatorConversao = 1;
+    }
   }
 
   return {
     preset_origem_codigo: typeof raw.codigo === "string" ? raw.codigo : null,
-    nome: String(raw.nome ?? "Novo Substrato"),
+    nome,
     categoria: familia,
     origem: String(raw.categoria ?? "").includes("importado") ? "Importado" : "Nacional",
     formato_tipo: formatoTipo,
@@ -465,15 +649,24 @@ export function mapPresetToSubstratePayload(raw: Record<string, unknown>) {
     unidade_consumo: unidadeConsumo,
     fator_conversao: fatorConversao,
     custo_unitario: Number(raw.custo_unitario_est ?? 0),
-    perda_tecnica_pct: formatoTipo === "bobina" ? 5 : 2,
+    perda_tecnica_pct:
+      formatoTipo === "bobina"
+        ? 5
+        : formatoTipo === "barra"
+          ? 8
+          : formatoTipo === "liquido" || formatoTipo === "unidade"
+            ? 0
+            : 2,
     estoque_atual: 0,
     estoque_minimo: 0,
-    aceita_retalho_util: formatoTipo !== "bobina",
-    retalho_min_w_mm: formatoTipo === "chapa" ? 300 : 150,
-    retalho_min_h_mm: formatoTipo === "chapa" ? 300 : 210,
+    aceita_retalho_util: formatoTipo === "folha" || formatoTipo === "chapa" || formatoTipo === "barra",
+    retalho_min_w_mm: formatoTipo === "chapa" ? 300 : formatoTipo === "barra" ? 500 : 150,
+    retalho_min_h_mm: formatoTipo === "chapa" ? 300 : formatoTipo === "barra" ? 0 : 210,
     regras_calculo_json: {
       categoria_original: raw.categoria ?? familia,
-      permite_bandeja_acm: String(raw.categoria ?? "") === "chapa_acm",
+      permite_bandeja_acm:
+        String(raw.categoria ?? "") === "chapa_acm" || familia === "fachadas_acm",
+      ...regrasExtras,
     },
     ativo: true,
   };

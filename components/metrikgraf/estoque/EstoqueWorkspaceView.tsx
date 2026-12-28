@@ -618,7 +618,11 @@ export function EstoqueWorkspaceView() {
                             <span>{s.nome}</span>
                           </div>
                           <div className="mt-0.5 text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
-                            {s.largura_mm}×{s.altura_mm || t("Bobina")} mm
+                            {s.formato_tipo === "barra"
+                              ? `${s.largura_mm}mm • Barra ${formatNumberBR(Math.max(s.largura_mm, s.altura_mm, 6000) / 1000, 1, 2)} m`
+                              : s.formato_tipo === "liquido" || s.formato_tipo === "unidade"
+                                ? `${s.unidade_compra} → ${s.unidade_consumo}`
+                                : `${s.largura_mm}×${s.altura_mm || t("Bobina")} mm`}
                             {s.gramatura_g > 0 ? ` • ${s.gramatura_g}g/m²` : ""}
                             {s.espessura_mm > 0 ? ` • ${formatNumberBR(s.espessura_mm, 2, 4)} mm` : ""}
                           </div>

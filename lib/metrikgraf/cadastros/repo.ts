@@ -287,7 +287,7 @@ export async function listarPresetsCatalogoOrg(supabase: SupabaseClient): Promis
     .order("nome");
 
   if (!error && Array.isArray(data) && data.length > 0) {
-    return data.map((row) =>
+    const fromDb = data.map((row) =>
       mapRawToPresetItem(
         row.entidade as "maquina" | "substrato" | "acabamento",
         (row.payload_json as Record<string, unknown>) ?? {
@@ -297,6 +297,11 @@ export async function listarPresetsCatalogoOrg(supabase: SupabaseClient): Promis
         },
       ),
     );
+    const seen = new Set(fromDb.map((item) => `${item.entidade}:${item.codigo}`));
+    const missingStatic = buildStaticPresetCatalog().filter(
+      (item) => !seen.has(`${item.entidade}:${item.codigo}`),
+    );
+    return [...fromDb, ...missingStatic];
   }
 
   return buildStaticPresetCatalog();
@@ -352,7 +357,7 @@ export async function listarCadastrosCompletoOrg(
   formulas: FormulaRecord[];
   centrosCustoRkw: CentroCustoRkwOption[];
   presets: PresetCatalogItem[];
-  tiposOrcamento?: any[];
+  tiposOrcamento?: Record<string, unknown>[];
 }> {
   let maqQ = supabase
     .from("mg_maquinas")
@@ -421,7 +426,7 @@ export async function listarCadastrosCompletoOrg(
     substratos: (subRes.data ?? []).map((r) => mapSubstrateRow(r as Record<string, unknown>)),
     acabamentos: (acabRes.data ?? []).map((r) => mapFinishRow(r as Record<string, unknown>)),
     formulas: (frmRes.data ?? []).map((r) => mapFormulaRow(r as Record<string, unknown>)),
-    tiposOrcamento: (prodRes.data ?? []) as any[],
+    tiposOrcamento: (prodRes.data ?? []) as Record<string, unknown>[],
     centrosCustoRkw: (ccRes.data ?? []).map((c) => ({
       id: String(c.id),
       codigo: String(c.codigo),

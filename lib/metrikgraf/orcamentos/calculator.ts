@@ -28,6 +28,7 @@ import {
 } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
+import { toImpositionFormatTipo } from "@/lib/metrikgraf/catalog/categories";
 import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
@@ -1120,7 +1121,7 @@ function toSubstrateGeom(s: SubstrateRecord, plano?: OrcamentoPlanoDraft): Subst
 
   return {
     nome: s.nome,
-    formatoTipo: s.formato_tipo,
+    formatoTipo: toImpositionFormatTipo(s.formato_tipo),
     larguraMm,
     alturaMm,
     sentidoFibra: s.sentido_fibra,
@@ -2202,7 +2203,7 @@ export function buildPainelVisualInputFromPlano(params: {
     itemLabel: item.tituloServico,
     planoNome: plano.nome,
     substratoNome: substrate.nome,
-    substratoTipo: substrate.formato_tipo,
+    substratoTipo: toImpositionFormatTipo(substrate.formato_tipo),
     stockWidthCm:
       plano.folhaMaeLarguraCmOverride && plano.folhaMaeLarguraCmOverride > 0
         ? plano.folhaMaeLarguraCmOverride
@@ -2340,11 +2341,12 @@ function calcularAcabamentoAutomatico(
             ? Math.max(20, Math.round((Number(ac.metalonEspacamentoCustomM ?? 1) || 1) * 100))
             : 100;
 
-    // Resolve perfil de Metalon a partir dos substratos cadastrados (fachadas_metalon / barra)
+    // Resolve perfil de Metalon a partir dos substratos cadastrados (perfis_metalon / fachadas_metalon / barra)
     const metalonSubstrates = substratesCatalog.filter(
       (s) =>
         s.ativo !== false &&
-        ((s.formato_tipo as string) === "barra" ||
+        (s.formato_tipo === "barra" ||
+          s.categoria === "perfis_metalon" ||
           s.categoria === "fachadas_metalon" ||
           s.nome.toLowerCase().includes("metalon")),
     );
@@ -2372,7 +2374,13 @@ function calcularAcabamentoAutomatico(
     };
 
     const dimMm = chosenSub
-      ? parseMetalonDimMm(chosenSub.nome)
+      ? (() => {
+          const reg = (chosenSub.regras_calculo_json ?? {}) as Record<string, unknown>;
+          const rw = Number(reg.secao_largura_mm ?? 0);
+          const rh = Number(reg.secao_altura_mm ?? 0);
+          if (rw > 0 && rh > 0) return { w: Math.max(10, rw), h: Math.max(10, rh) };
+          return parseMetalonDimMm(chosenSub.nome);
+        })()
       : ac.cem3
         ? { w: 50, h: 30 }
         : ac.cem2
@@ -3146,7 +3154,7 @@ export function calcularItemOrcamento(
         planoNome: plano.nome,
         substrate: zeroSub,
         machine: zeroMaq,
-        substratoTipo: zeroSub?.formato_tipo ?? "folha",
+        substratoTipo: toImpositionFormatTipo(zeroSub?.formato_tipo),
         custoHoraRkwAuto: 0,
         custoHoraRkwAplicado: 0,
         custoUnitarioSubstratoAuto: 0,
@@ -3528,7 +3536,7 @@ export function calcularItemOrcamento(
       planoNome: plano.nome,
       substrate,
       machine: selectedMachine,
-      substratoTipo: substrate.formato_tipo,
+      substratoTipo: toImpositionFormatTipo(substrate.formato_tipo),
       custoHoraRkwAuto,
       custoHoraRkwAplicado,
       custoUnitarioSubstratoAuto: custoUnitSubAuto,

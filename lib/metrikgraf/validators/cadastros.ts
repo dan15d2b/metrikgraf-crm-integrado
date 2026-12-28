@@ -73,31 +73,57 @@ export const MachineSchema = z.object({
   ativo: z.boolean().default(true),
 });
 
-export const SubstrateSchema = z.object({
-  preset_origem_codigo: z.string().trim().max(80).nullable().optional(),
-  nome: z.string().trim().min(2, "Nome do substrato é obrigatório").max(160),
-  categoria: z.string().trim().min(2).max(60),
-  origem: z.string().trim().max(40).default("Nacional"),
-  formato_tipo: z.enum(["folha", "chapa", "bobina"]),
-  largura_mm: posNum,
-  altura_mm: nonNegNum.default(0),
-  gramatura_g: nonNegNum.default(0),
-  espessura_mm: nonNegNum.default(0),
-  peso_kg: nonNegNum.default(0),
-  sentido_fibra: z.enum(["longa", "curta", "livre"]).default("livre"),
-  unidade_compra: z.string().trim().min(1).max(30),
-  unidade_consumo: z.string().trim().min(1).max(30).default("folha"),
-  fator_conversao: posNum.default(1),
-  custo_unitario: nonNegNum,
-  perda_tecnica_pct: z.number().finite().min(0).max(100).default(0),
-  estoque_atual: nonNegNum.default(0),
-  estoque_minimo: nonNegNum.default(0),
-  aceita_retalho_util: z.boolean().default(true),
-  retalho_min_w_mm: nonNegNum.default(150),
-  retalho_min_h_mm: nonNegNum.default(210),
-  regras_calculo_json: z.record(z.string(), z.unknown()).default({}),
-  ativo: z.boolean().default(true),
-});
+export const SubstrateFormatEnum = z.enum([
+  "folha",
+  "chapa",
+  "bobina",
+  "barra",
+  "liquido",
+  "unidade",
+]);
+export type SubstrateFormatTipo = z.infer<typeof SubstrateFormatEnum>;
+
+export const SubstrateSchema = z
+  .object({
+    preset_origem_codigo: z.string().trim().max(80).nullable().optional(),
+    nome: z.string().trim().min(2, "Nome do substrato é obrigatório").max(160),
+    categoria: z.string().trim().min(2).max(60),
+    origem: z.string().trim().max(40).default("Nacional"),
+    formato_tipo: SubstrateFormatEnum,
+    largura_mm: nonNegNum.default(0),
+    altura_mm: nonNegNum.default(0),
+    gramatura_g: nonNegNum.default(0),
+    espessura_mm: nonNegNum.default(0),
+    peso_kg: nonNegNum.default(0),
+    sentido_fibra: z.enum(["longa", "curta", "livre"]).default("livre"),
+    unidade_compra: z.string().trim().min(1).max(30),
+    unidade_consumo: z.string().trim().min(1).max(30).default("folha"),
+    fator_conversao: posNum.default(1),
+    custo_unitario: nonNegNum,
+    perda_tecnica_pct: z.number().finite().min(0).max(100).default(0),
+    estoque_atual: nonNegNum.default(0),
+    estoque_minimo: nonNegNum.default(0),
+    aceita_retalho_util: z.boolean().default(true),
+    retalho_min_w_mm: nonNegNum.default(150),
+    retalho_min_h_mm: nonNegNum.default(210),
+    regras_calculo_json: z.record(z.string(), z.unknown()).default({}),
+    ativo: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      (data.formato_tipo === "folha" ||
+        data.formato_tipo === "chapa" ||
+        data.formato_tipo === "bobina" ||
+        data.formato_tipo === "barra") &&
+      data.largura_mm <= 0
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["largura_mm"],
+        message: "Informe uma largura/dimensão maior que zero para este formato de estoque.",
+      });
+    }
+  });
 
 export const FinishSchema = z.object({
   preset_origem_codigo: z.string().trim().max(80).nullable().optional(),

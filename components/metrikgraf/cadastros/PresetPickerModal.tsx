@@ -67,7 +67,7 @@ export function PresetPickerModal({
               {title}
             </h3>
             <p className="text-[11px]" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Selecione qualquer preset para carregar na Ficha Técnica (todos os campos permanecem 100% editáveis).")}
+              {t("Selecione qualquer modelo abaixo para carregar na Ficha Técnica e ajustar conforme sua operação.")}
             </p>
           </div>
           <button
@@ -189,8 +189,15 @@ export function PresetPickerModal({
                       )}
                       {item.entidade === "substrato" && (
                         <span>
-                          • {String(item.payload.largura_mm)}×{String(item.payload.altura_mm || t("bobina"))} mm •{" "}
-                          {formatBRL(Number(item.payload.custo_unitario ?? 0))}/{String(item.payload.unidade_compra)}
+                          •{" "}
+                          {String(item.payload.formato_tipo) === "barra"
+                            ? `${String(item.payload.largura_mm)}mm • Barra ${Math.round(Number(item.payload.altura_mm || 6000) / 1000)}m`
+                            : String(item.payload.formato_tipo) === "liquido" ||
+                                String(item.payload.formato_tipo) === "unidade"
+                              ? String(item.payload.unidade_compra)
+                              : `${String(item.payload.largura_mm)}×${String(item.payload.altura_mm || t("bobina"))} mm`}{" "}
+                          • {formatBRL(Number(item.payload.custo_unitario ?? 0))}/
+                          {String(item.payload.unidade_compra)}
                         </span>
                       )}
                       {item.entidade === "acabamento" && (

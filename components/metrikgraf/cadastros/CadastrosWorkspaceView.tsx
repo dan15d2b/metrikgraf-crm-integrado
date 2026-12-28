@@ -1091,7 +1091,7 @@ function CadastrosWorkspaceInner() {
                 <GroupedListTable
                   items={filteredSubstrates}
                   groups={SUBSTRATE_FAMILIES.map((f) => ({ id: f.id, shortLabel: f.shortLabel }))}
-                  getGroupId={(s) => resolveSubstrateFamily(s.categoria)}
+                  getGroupId={(s) => resolveSubstrateFamily(s.categoria, s.nome, s.formato_tipo)}
                   selectedId={draftSubstrate?.id ?? null}
                   onSelect={(s) => setDraftSubstrate({ ...s, isNew: false })}
                   onOpen={(s) => {
@@ -1109,7 +1109,7 @@ function CadastrosWorkspaceInner() {
                         style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
                       >
                         <Download className="h-4 w-4" />
-                        {t("Importar 99 Substratos do Catálogo Mestre")}
+                        {t("Importar Substratos do Catálogo Mestre")} ({presets.substrato.length})
                       </button>
                     ) : undefined
                   }
@@ -1146,22 +1146,70 @@ function CadastrosWorkspaceInner() {
                     {
                       key: "dim",
                       label: t("MEDIDA"),
-                      render: (s) => (
-                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
-                          {s.formato_tipo === "bobina"
-                            ? `${s.largura_mm}×${Math.round(s.altura_mm / 1000)}m`
-                            : `${s.largura_mm}×${s.altura_mm}`}
-                        </span>
-                      ),
+                      render: (s) => {
+                        const reg = (s.regras_calculo_json ?? {}) as Record<string, unknown>;
+                        if (s.formato_tipo === "barra") {
+                          const sw = Number(reg.secao_largura_mm ?? s.largura_mm) || 20;
+                          const sh = Number(reg.secao_altura_mm ?? sw) || sw;
+                          const compM = Math.round(Math.max(s.largura_mm, s.altura_mm, 6000) / 100) / 10;
+                          return (
+                            <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                              {Math.round(sw)}×{Math.round(sh)}mm • {compM}m
+                            </span>
+                          );
+                        }
+                        if (s.formato_tipo === "liquido") {
+                          const vol = Number(reg.volume_embalagem ?? 0);
+                          const un = typeof reg.unidade_embalagem === "string" ? reg.unidade_embalagem : s.unidade_compra;
+                          return (
+                            <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                              {vol > 0 ? `${vol} ${un}` : s.unidade_compra}
+                            </span>
+                          );
+                        }
+                        if (s.formato_tipo === "unidade") {
+                          return (
+                            <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                              {s.unidade_compra}
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                            {s.formato_tipo === "bobina"
+                              ? `${s.largura_mm}×${Math.round(s.altura_mm / 1000)}m`
+                              : `${s.largura_mm}×${s.altura_mm}`}
+                          </span>
+                        );
+                      },
                     },
                     {
                       key: "gram",
                       label: "ESP/GR",
-                      render: (s) => (
-                        <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
-                          {s.gramatura_g ? `${s.gramatura_g}g` : s.espessura_mm ? `${s.espessura_mm}mm` : "—"}
-                        </span>
-                      ),
+                      render: (s) => {
+                        const reg = (s.regras_calculo_json ?? {}) as Record<string, unknown>;
+                        if (s.formato_tipo === "liquido") {
+                          const cor = typeof reg.cor_tinta === "string" ? reg.cor_tinta : "";
+                          return (
+                            <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                              {cor || "—"}
+                            </span>
+                          );
+                        }
+                        if (s.formato_tipo === "unidade") {
+                          const spec = typeof reg.especificacao_tecnica === "string" ? reg.especificacao_tecnica : "";
+                          return (
+                            <span className="max-w-[140px] truncate font-mono text-[12px] tabular-nums block">
+                              {spec || "—"}
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="whitespace-nowrap font-mono text-[13px] tabular-nums">
+                            {s.gramatura_g ? `${s.gramatura_g}g` : s.espessura_mm ? `${s.espessura_mm}mm` : "—"}
+                          </span>
+                        );
+                      },
                     },
                     {
                       key: "estoque",
@@ -1407,10 +1455,10 @@ function CadastrosWorkspaceInner() {
         <PresetPickerModal
           title={
             activeTab === "maquinas"
-              ? t("Catálogo Mestre — 58 Máquinas (100% Editáveis)")
+              ? `${t("Catálogo Mestre")} — ${presets.maquina.length} ${t("Máquinas")}`
               : activeTab === "substratos"
-                ? t("Catálogo Mestre — 99 Substratos (100% Editáveis)")
-                : t("Catálogo Mestre — 72 Acabamentos (100% Editáveis)")
+                ? `${t("Catálogo Mestre")} — ${presets.substrato.length} ${t("Substratos & Insumos")}`
+                : `${t("Catálogo Mestre")} — ${presets.acabamento.length} ${t("Acabamentos")}`
           }
           presets={
             activeTab === "maquinas"
@@ -1430,7 +1478,11 @@ function CadastrosWorkspaceInner() {
             activeTab === "maquinas" && draftMachine
               ? resolveMachineFamily(draftMachine.categoria)
               : activeTab === "substratos" && draftSubstrate
-                ? resolveSubstrateFamily(draftSubstrate.categoria)
+                ? resolveSubstrateFamily(
+                    draftSubstrate.categoria,
+                    draftSubstrate.nome,
+                    draftSubstrate.formato_tipo,
+                  )
                 : activeTab === "acabamentos" && draftFinish
                   ? draftFinish.categoria
                   : undefined

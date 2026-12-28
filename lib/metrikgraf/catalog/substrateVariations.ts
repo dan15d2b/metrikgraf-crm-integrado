@@ -1,4 +1,5 @@
 import type { SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import type { SubstrateFormatTipo } from "@/lib/metrikgraf/catalog/categories";
 
 export interface SubstrateVariationItem {
   id: string;
@@ -31,7 +32,7 @@ export interface SubstrateProfileGroup {
   profileKey: string;
   profileName: string;
   categoria: string;
-  formatoTipo: "folha" | "chapa" | "bobina";
+  formatoTipo: SubstrateFormatTipo;
   especificacoes: string[];
   candidates: SubstrateVariationCandidate[];
 }
@@ -46,10 +47,27 @@ function slugify(val: string): string {
 }
 
 export function formatDimensionsLabel(s: {
-  formatoTipo: "folha" | "chapa" | "bobina";
+  formatoTipo: SubstrateFormatTipo;
   larguraMm: number;
   alturaMm: number;
+  secaoLarguraMm?: number;
+  secaoAlturaMm?: number;
 }): string {
+  if (s.formatoTipo === "barra") {
+    const compM = (Math.max(s.larguraMm, s.alturaMm, 1000) / 1000)
+      .toFixed(2)
+      .replace(".", ",");
+    if (s.secaoLarguraMm && s.secaoAlturaMm) {
+      return `${Math.round(s.secaoLarguraMm)}×${Math.round(s.secaoAlturaMm)}mm • Barra ${compM} m`;
+    }
+    return `Barra ${compM} m`;
+  }
+  if (s.formatoTipo === "liquido") {
+    return "Frasco / Litro / Kg";
+  }
+  if (s.formatoTipo === "unidade") {
+    return "Unidade / Peça";
+  }
   const wCm = Number((s.larguraMm / 10).toFixed(1)).toString().replace(".", ",");
   const hCm = Number((s.alturaMm / 10).toFixed(1)).toString().replace(".", ",");
   if (s.formatoTipo === "bobina") {
@@ -83,6 +101,8 @@ export function inferSubstrateProfileName(s: SubstrateRecord): string {
   if (lower.includes("lona blockout") || lower.includes("dupla face")) return "Lona Blockout";
   if (lower.includes("lona perfurada") || lower.includes("mesh")) return "Lona Mesh / Perfurada";
   if (lower.includes("chapa acm")) return "Chapa ACM";
+  if (lower.includes("metalon")) return "Perfil Metalon";
+  if (lower.includes("cantoneira")) return "Cantoneira Metálica";
   if (lower.includes("pvc expandido")) return "Chapa PVC Expandido";
   if (lower.includes("poliestireno") || lower.includes("chapa ps")) return "Chapa PS (Poliestireno)";
   if (lower.includes("acrílico") || lower.includes("acrilico")) return "Chapa Acrílico";
@@ -104,6 +124,26 @@ export function inferSubstrateSpec(s: SubstrateRecord): string {
   const regras = (s.regras_calculo_json ?? {}) as Record<string, unknown>;
   if (typeof regras.variacao_especificacao === "string" && regras.variacao_especificacao.trim()) {
     return regras.variacao_especificacao.trim();
+  }
+  if (s.formato_tipo === "barra") {
+    const secW = Number(regras.secao_largura_mm ?? 0);
+    const secH = Number(regras.secao_altura_mm ?? 0);
+    const chapa = typeof regras.parede_chapa === "string" ? regras.parede_chapa : "";
+    if (secW > 0 && secH > 0) {
+      return `${Math.round(secW)}×${Math.round(secH)}mm${chapa ? ` ${chapa.split(" ")[0]}` : ""}`;
+    }
+  }
+  if (s.formato_tipo === "liquido") {
+    const cor = typeof regras.cor_tinta === "string" ? regras.cor_tinta.trim() : "";
+    const vol = Number(regras.volume_embalagem ?? 0);
+    const un = typeof regras.unidade_embalagem === "string" ? regras.unidade_embalagem : "mL";
+    if (cor && vol > 0) return `${cor} • ${vol}${un}`;
+    if (cor) return cor;
+  }
+  if (s.formato_tipo === "unidade") {
+    const spec =
+      typeof regras.especificacao_tecnica === "string" ? regras.especificacao_tecnica.trim() : "";
+    if (spec) return spec;
   }
   if (s.gramatura_g > 0 && s.formato_tipo !== "chapa") {
     return `${Math.round(s.gramatura_g)}g`;
