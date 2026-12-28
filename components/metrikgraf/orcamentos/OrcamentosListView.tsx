@@ -39,6 +39,21 @@ const SEMAFORO_LABELS = {
   coral_abaixo_minimo: "Crítica",
 } as const;
 
+export function isOrcamentoVencido(
+  orcamento: Pick<OrcamentoRecord, "ativo" | "status" | "criadoEm" | "atualizadoEm" | "validadeDias">,
+  nowMs: number,
+): boolean {
+  if (!orcamento.ativo) return false;
+  if (orcamento.status !== "rascunho" && orcamento.status !== "enviado") return false;
+  const dias = Number(orcamento.validadeDias ?? 0);
+  if (!Number.isFinite(dias) || dias <= 0) return false;
+  const baseStr = orcamento.criadoEm || orcamento.atualizadoEm;
+  if (!baseStr) return false;
+  const baseMs = new Date(baseStr).getTime();
+  if (Number.isNaN(baseMs)) return false;
+  return nowMs > baseMs + dias * 86_400_000;
+}
+
 interface OrcamentosListViewProps {
   orcamentos: OrcamentoRecord[];
   loading: boolean;
@@ -79,6 +94,8 @@ export function OrcamentosListView({
   const [searchQ, setSearchQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [inactivateTarget, setInactivateTarget] = useState<OrcamentoRecord | null>(null);
+  const [nowMs] = useState(() => Date.now());
   const pageSize = 25;
 
   const kpis = useMemo(() => {
@@ -316,6 +333,7 @@ export function OrcamentosListView({
                 { id: "enviado", label: t("Enviado") },
                 { id: "aprovado", label: t("Aprovado") },
                 { id: "recusado", label: t("Recusado") },
+                { id: "convertido_os", label: t("Convertido O.S.") },
               ]}
             />
 
@@ -499,12 +517,27 @@ export function OrcamentosListView({
 
                       <td className="whitespace-nowrap px-2.5 py-2.5">
                         <div className="flex flex-col items-start gap-1">
-                          <span
-                            className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                            style={{ backgroundColor: st.bg, color: st.color }}
-                          >
-                            {t(STATUS_LABELS[o.status] ?? "Rascunho")}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span
+                              className="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                              style={{ backgroundColor: st.bg, color: st.color }}
+                            >
+                              {t(STATUS_LABELS[o.status] ?? "Rascunho")}
+                            </span>
+                            {isOrcamentoVencido(o, nowMs) && (
+                              <span
+                                data-testid={`badge-vencido-${o.id}`}
+                                className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                style={{
+                                  backgroundColor: "var(--crm-coral-soft)",
+                                  color: "var(--crm-coral-fg)",
+                                }}
+                                title={`${t("Validade de")} ${o.validadeDias} ${t("dias expirada")}`}
+                              >
+                                {t("Vencido")}
+                              </span>
+                            )}
+                          </div>
                           {o.enviadoWhatsappEm && (
                             <span
                               className="inline-flex items-center gap-1 text-[11.5px] font-medium"
@@ -616,7 +649,7 @@ export function OrcamentosListView({
                           {podeVerCustos && o.ativo && (
                             <button
                               type="button"
-                              onClick={() => onInactivate(o)}
+                              onClick={() => setInactivateTarget(o)}
                               title={t("Inativar Orçamento")}
                               aria-label={t("Inativar Orçamento")}
                               className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition hover:opacity-80"
@@ -672,6 +705,71 @@ export function OrcamentosListView({
           </div>
         )}
       </section>
+
+      {inactivateTarget && (
+        <div
+          className="crm-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[1px]"
+          onClick={() => setInactivateTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inactivate-orcamento-title"
+        >
+          <div
+            className="crm-modal-panel w-full max-w-md rounded-xl border p-5 shadow-2xl"
+            style={{
+              backgroundColor: "var(--crm-surface)",
+              borderColor: "var(--crm-border-strong)",
+              color: "var(--crm-text)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="inactivate-orcamento-title" className="text-base font-bold">
+              {t("Inativar orçamento?")}
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--crm-text-muted)" }}>
+              {t("Tem certeza que deseja inativar o orçamento")}{" "}
+              <strong style={{ color: "var(--crm-text)" }}>#{inactivateTarget.codigoExibicao}</strong>{" "}
+              {t("de")}{" "}
+              <strong style={{ color: "var(--crm-text)" }}>
+                {inactivateTarget.cliente?.nomeRazao || t("Sem cliente")}
+              </strong>
+              ?{" "}
+              {t(
+                "Ele sairá da lista ativa, mas continuará disponível ao marcar o filtro Inativos.",
+              )}
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInactivateTarget(null)}
+                className="inline-flex h-9 items-center rounded-lg border px-3.5 text-xs font-semibold transition hover:opacity-85"
+                style={{
+                  borderColor: "var(--crm-border-strong)",
+                  backgroundColor: "var(--crm-surface)",
+                  color: "var(--crm-text)",
+                }}
+              >
+                {t("Cancelar")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = inactivateTarget;
+                  setInactivateTarget(null);
+                  onInactivate(target);
+                }}
+                className="inline-flex h-9 items-center rounded-lg px-3.5 text-xs font-semibold transition hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--crm-coral-soft)",
+                  color: "var(--crm-coral-fg)",
+                }}
+              >
+                {t("Confirmar inativação")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

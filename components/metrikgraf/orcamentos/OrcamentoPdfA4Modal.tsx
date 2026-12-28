@@ -312,19 +312,19 @@ export function OrcamentoPdfA4Modal({
                         key={it.id}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                           checked
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-950"
-                            : "border-slate-300 bg-white/70 text-slate-500 hover:bg-white"
+                            ? "border-primary bg-info-bg text-info-fg"
+                            : "border-border-strong bg-surface text-muted-foreground hover:bg-surface-elevated"
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => handleToggleItemSelection(it.id)}
-                          className="h-3.5 w-3.5 accent-indigo-600"
+                          className="h-3.5 w-3.5 accent-primary"
                         />
                         <span className="font-mono">{String(idx + 1).padStart(2, "0")}</span>
                         <span className="max-w-[160px] truncate">{tituloLimpo}</span>
-                        <span className="font-mono font-bold text-indigo-700">
+                        <span className="font-mono font-bold text-primary">
                           {formatBRL(valItem)}
                         </span>
                       </label>
@@ -334,7 +334,7 @@ export function OrcamentoPdfA4Modal({
                     <button
                       type="button"
                       onClick={handleSelectAllItems}
-                      className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                      className="rounded-lg border border-primary/40 bg-surface px-2.5 py-1 text-xs font-semibold text-primary hover:bg-info-bg"
                     >
                       {t("Selecionar todos")}
                     </button>
@@ -345,7 +345,7 @@ export function OrcamentoPdfA4Modal({
           </div>
 
           <label
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs select-none"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-foreground shadow-2xs select-none"
             title="Desmarque para orçamento comparativo (ex.: 100 / 200 / 300 un.) onde o cliente escolhe apenas uma opção"
           >
             <input
@@ -355,13 +355,13 @@ export function OrcamentoPdfA4Modal({
                 setExibirValorTotal(e.target.checked);
                 onSyncExibirValorTotal?.(e.target.checked);
               }}
-              className="h-4 w-4 accent-indigo-600"
+              className="h-4 w-4 accent-primary"
             />
             <span>{t("Exibir Valor Total dos Itens")}</span>
           </label>
         </div>
 
-        <div className="overflow-y-auto bg-slate-200/70 p-4 sm:p-6 print:overflow-visible print:bg-white print:p-0">
+        <div className="overflow-y-auto bg-surface-muted p-4 sm:p-6 print:overflow-visible print:bg-white print:p-0">
           <div className="metrik-a4-print-root mx-auto min-h-[270mm] w-full max-w-[210mm] rounded-lg bg-white p-8 text-slate-900 shadow-md print:max-w-none print:rounded-none print:p-0 print:shadow-none">
             <div className="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-4">
               <div className="flex items-start gap-3">

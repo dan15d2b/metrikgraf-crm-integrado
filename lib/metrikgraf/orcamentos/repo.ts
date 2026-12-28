@@ -21,6 +21,7 @@ import {
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import { avaliarSemaforoMargem } from "@/lib/metrikgraf/orcamentos/fechamento";
 import {
+  createBlankPlanoOrcamento,
   DEFAULT_TENANT_EMPRESA,
   formatCodigoOrcamento,
   type ConfigFinanceiraCompleta,
@@ -90,10 +91,138 @@ export function mapOrcamentoRow(
 
   const cliParsed = ClienteSnapshotSchema.safeParse(cliMerged);
   const rawItens = Array.isArray(snap.itens) ? snap.itens : [];
-  const itens = rawItens
+  const parsedItens = rawItens
     .map((it) => OrcamentoItemDraftSchema.safeParse(it))
     .filter((res) => res.success)
     .map((res) => res.data);
+
+  // Blindagem contra tela branca (Bug B3): se todos os itens falharem no safeParse (registro legado/incompleto),
+  // reconstrói um item mínimo seguro preservando título/quantidade/plano em vez de devolver `itens: []`.
+  const itens =
+    parsedItens.length > 0
+      ? parsedItens
+      : [
+          (() => {
+            const firstRaw = parseJsonObj(rawItens[0]);
+            const rawPlanos = Array.isArray(firstRaw.planos) ? firstRaw.planos : [];
+            const firstPl = parseJsonObj(rawPlanos[0]);
+            return {
+              id: typeof firstRaw.id === "string" && firstRaw.id ? firstRaw.id : `itm-recovered-${String(r.id ?? "1")}`,
+              tipoOrcamentoId: typeof firstRaw.tipoOrcamentoId === "string" ? firstRaw.tipoOrcamentoId : null,
+              tipoOrcamentoNome:
+                typeof firstRaw.tipoOrcamentoNome === "string" && firstRaw.tipoOrcamentoNome.trim()
+                  ? firstRaw.tipoOrcamentoNome.trim()
+                  : "Serviço Personalizado",
+              tituloServico:
+                typeof firstRaw.tituloServico === "string" && firstRaw.tituloServico.trim()
+                  ? firstRaw.tituloServico.trim()
+                  : String(r.codigo_exibicao ?? "Item recuperado"),
+              quantidade: Math.max(1, Number(firstRaw.quantidade ?? 1) || 1),
+              unidadeComercial:
+                typeof firstRaw.unidadeComercial === "string" && firstRaw.unidadeComercial.trim()
+                  ? firstRaw.unidadeComercial.trim()
+                  : "Un",
+              prazoDiasUteis: Math.max(1, Math.trunc(Number(firstRaw.prazoDiasUteis ?? 4) || 4)),
+              sangriaMm: Math.max(0, Number(firstRaw.sangriaMm ?? 3) || 0),
+              travaFibra: Boolean(firstRaw.travaFibra),
+              margemTipoPct: null,
+              impostosTipoPct: null,
+              ehTerceirizado: Boolean(firstRaw.ehTerceirizado),
+              custoTerceirizado:
+                firstRaw.custoTerceirizado !== undefined && firstRaw.custoTerceirizado !== null
+                  ? Math.max(0, Number(firstRaw.custoTerceirizado) || 0)
+                  : undefined,
+              planos: [
+                createBlankPlanoOrcamento({
+                  nome: typeof firstPl.nome === "string" && firstPl.nome.trim() ? firstPl.nome.trim() : "Plano #1",
+                  larguraCm: Math.max(0, Number(firstPl.larguraCm ?? 0) || 0),
+                  alturaCm: Math.max(0, Number(firstPl.alturaCm ?? 0) || 0),
+                  substratoCodigo: typeof firstPl.substratoCodigo === "string" ? firstPl.substratoCodigo : null,
+                  substratoNome: typeof firstPl.substratoNome === "string" ? firstPl.substratoNome : null,
+                  maquinaCodigo: typeof firstPl.maquinaCodigo === "string" ? firstPl.maquinaCodigo : null,
+                  maquinaNome: typeof firstPl.maquinaNome === "string" ? firstPl.maquinaNome : null,
+                  cores: typeof firstPl.cores === "string" ? firstPl.cores : "",
+                }),
+              ],
+              acabamentos: [],
+              insumosAvulsos: [],
+              instalacao: {
+                ativo: false,
+                equipeDescricao: "Equipe Técnica Padrão",
+                horasCampo: 0,
+                valorHoraEquipe: 145,
+                deslocamentoKm: 0,
+                valorKm: 2.5,
+                custoInfraEstrutura: 0,
+                adicionalNoturnoShopping: false,
+              },
+              matriz: {
+                ativo: false,
+                descricao: "Faca Especial / Matriz CNC",
+                reaproveitar: false,
+                custoConfeccao: 180,
+              },
+              observacoesComerciais:
+                typeof firstRaw.observacoesComerciais === "string" ? firstRaw.observacoesComerciais : "",
+              instrucoesTecnicasInternas:
+                typeof firstRaw.instrucoesTecnicasInternas === "string"
+                  ? firstRaw.instrucoesTecnicasInternas
+                  : "",
+            };
+          })(),
+        ];
+
+  const optNumOrNull = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === "") return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
+  const optNonNegInt = (val: unknown): number | undefined => {
+    if (val === null || val === undefined || val === "") return undefined;
+    const n = Math.trunc(Number(val));
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+  const persistedExtraFields = {
+    agenciaNome: typeof snap.agenciaNome === "string" ? snap.agenciaNome : null,
+    orcamentoPara:
+      typeof snap.orcamentoPara === "string" && snap.orcamentoPara.trim()
+        ? snap.orcamentoPara.trim()
+        : "Cliente",
+    dataRespostaPrevista:
+      typeof snap.dataRespostaPrevista === "string" ? snap.dataRespostaPrevista : null,
+    tjPct: optNumOrNull(snap.tjPct),
+    cvPct: optNumOrNull(snap.cvPct),
+    caPct: optNumOrNull(snap.caPct),
+    cePct: optNumOrNull(snap.cePct),
+    ciPct: optNumOrNull(snap.ciPct),
+    ovPct: optNumOrNull(snap.ovPct),
+    issPct: optNumOrNull(snap.issPct),
+    icmPct: optNumOrNull(snap.icmPct),
+    ipiPct: optNumOrNull(snap.ipiPct),
+    isvPct: optNumOrNull(snap.isvPct),
+    freteValor:
+      snap.freteValor !== undefined && snap.freteValor !== null
+        ? Math.max(0, Number(snap.freteValor) || 0)
+        : 0,
+    descontoTipo: (snap.descontoTipo === "valor" ? "valor" : "percent") as "percent" | "valor",
+    descontoValor:
+      snap.descontoValor !== undefined && snap.descontoValor !== null
+        ? Math.max(0, Number(snap.descontoValor) || 0)
+        : 0,
+    acrescimoValor:
+      snap.acrescimoValor !== undefined && snap.acrescimoValor !== null
+        ? Math.max(0, Number(snap.acrescimoValor) || 0)
+        : 0,
+    tipoMapaRkw: (snap.tipoMapaRkw === "ms1" || snap.tipoMapaRkw === "ms2"
+      ? snap.tipoMapaRkw
+      : "real") as "real" | "ms1" | "ms2",
+    tempoProducaoDias: optNonNegInt(snap.tempoProducaoDias),
+    atrasoMedioDias: optNonNegInt(snap.atrasoMedioDias),
+    arredondarPrecoGe4:
+      typeof snap.arredondarPrecoGe4 === "boolean" ? snap.arredondarPrecoGe4 : true,
+    exibirValorTotalProposta:
+      typeof snap.exibirValorTotalProposta === "boolean" ? snap.exibirValorTotalProposta : true,
+  };
 
   const numeroSequencial = Number(r.numero_sequencial ?? 1001);
   const revisao = Number(r.revisao ?? 1);
@@ -151,23 +280,7 @@ export function mapOrcamentoRow(
         : r.taxa_pagamento_pct !== undefined && r.taxa_pagamento_pct !== null
           ? Number(r.taxa_pagamento_pct)
           : null,
-    freteValor:
-      snap.freteValor !== undefined && snap.freteValor !== null
-        ? Number(snap.freteValor)
-        : 0,
-    descontoTipo: snap.descontoTipo === "valor" ? "valor" : "percent",
-    descontoValor:
-      snap.descontoValor !== undefined && snap.descontoValor !== null
-        ? Number(snap.descontoValor)
-        : 0,
-    acrescimoValor:
-      snap.acrescimoValor !== undefined && snap.acrescimoValor !== null
-        ? Number(snap.acrescimoValor)
-        : 0,
-    arredondarPrecoGe4:
-      typeof snap.arredondarPrecoGe4 === "boolean" ? snap.arredondarPrecoGe4 : true,
-    exibirValorTotalProposta:
-      typeof snap.exibirValorTotalProposta === "boolean" ? snap.exibirValorTotalProposta : true,
+    ...persistedExtraFields,
     condicaoPagamentoId:
       typeof snap.condicaoPagamentoId === "string" ? snap.condicaoPagamentoId : null,
     quantidadeOs: Number(r.quantidade_os ?? snap.quantidadeOs ?? 1),
@@ -221,17 +334,7 @@ export function mapOrcamentoRow(
         condicaoPagamentoTexto: String(r.condicao_pagamento_texto ?? "PIX — À Vista"),
         margemOverridePct: null,
         impostosOverridePct: null,
-        freteValor:
-          snap.freteValor !== undefined && snap.freteValor !== null ? Number(snap.freteValor) : 0,
-        descontoTipo: snap.descontoTipo === "valor" ? "valor" : "percent",
-        descontoValor:
-          snap.descontoValor !== undefined && snap.descontoValor !== null
-            ? Number(snap.descontoValor)
-            : 0,
-        acrescimoValor:
-          snap.acrescimoValor !== undefined && snap.acrescimoValor !== null
-            ? Number(snap.acrescimoValor)
-            : 0,
+        ...persistedExtraFields,
         totalManualOverride:
           r.total_manual_override !== null && r.total_manual_override !== undefined
             ? Number(r.total_manual_override)

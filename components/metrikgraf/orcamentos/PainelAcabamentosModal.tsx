@@ -10,15 +10,64 @@ import type {
   OrcamentoPlanoDraft,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
-const CATEGORIAS_PAINEL: Array<{ id: string; label: string }> = [
-  { id: "todos", label: "Todos" },
-  { id: "corte_guilhotina", label: "Corte / Guilhotina" },
-  { id: "laminacao_bopp", label: "Laminação / BOPP" },
-  { id: "dobra_vinco_encadernacao", label: "Dobra / Vinco / Encad." },
-  { id: "plotter_router_laser", label: "Plotter / Router / Laser" },
-  { id: "comunicacao_visual", label: "Comunicação Visual" },
-  { id: "instalacao_terceiros", label: "Instalação / Terceiros" },
+const CATEGORIAS_PAINEL: Array<{ id: string; label: string; aliases: string[] }> = [
+  { id: "todos", label: "Todos", aliases: [] },
+  {
+    id: "corte_guilhotina",
+    label: "Corte / Guilhotina",
+    aliases: ["corte_guilhotina", "corte_dobra_vinco", "corte", "guilhotina", "refile"],
+  },
+  {
+    id: "laminacao_bopp",
+    label: "Laminação / BOPP",
+    aliases: ["laminacao_bopp", "bopp", "laminacao", "laminacao_cv", "verniz", "plastificacao"],
+  },
+  {
+    id: "dobra_vinco_encadernacao",
+    label: "Dobra / Vinco / Encad.",
+    aliases: [
+      "dobra_vinco_encadernacao",
+      "corte_dobra_vinco",
+      "encadernacao",
+      "dobra",
+      "vinco",
+      "blocagem",
+    ],
+  },
+  {
+    id: "plotter_router_laser",
+    label: "Plotter / Router / Laser",
+    aliases: ["plotter_router_laser", "plotter", "router", "router_cnc", "laser", "recorte"],
+  },
+  {
+    id: "comunicacao_visual",
+    label: "Comunicação Visual",
+    aliases: [
+      "comunicacao_visual",
+      "ilhos",
+      "acabamento_lona",
+      "lona",
+      "banner",
+      "fachada",
+      "cv",
+    ],
+  },
+  {
+    id: "instalacao_terceiros",
+    label: "Instalação / Terceiros",
+    aliases: ["instalacao_terceiros", "instalacao", "terceirizado", "terceiros", "externo"],
+  },
 ];
+
+export function matchesFinishCategory(finish: FinishRecord, selectedCatId: string): boolean {
+  if (selectedCatId === "todos") return true;
+  const catDef = CATEGORIAS_PAINEL.find((c) => c.id === selectedCatId);
+  const finCat = (finish.categoria ?? "").trim().toLowerCase();
+  if (!catDef) return finCat === selectedCatId;
+  if (catDef.aliases.includes(finCat)) return true;
+  // Também casa por subcadeia coerente (ex.: "acabamento_lona" / "laminacao_brilho")
+  return catDef.aliases.some((alias) => alias.length >= 4 && finCat.includes(alias));
+}
 
 interface PainelAcabamentosModalProps {
   open: boolean;
@@ -63,8 +112,17 @@ function getFinishParamMeta(finish: FinishRecord): {
   };
 }
 
-export function PainelAcabamentosModal({
-  open,
+export function PainelAcabamentosModal(props: PainelAcabamentosModalProps) {
+  if (!props.open) return null;
+  return (
+    <PainelAcabamentosModalContent
+      key={`${props.activePlanoId ?? ""}|${props.initialSearch ?? ""}`}
+      {...props}
+    />
+  );
+}
+
+function PainelAcabamentosModalContent({
   onClose,
   finishes,
   machines,
@@ -92,7 +150,7 @@ export function PainelAcabamentosModal({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return activeFinishes.filter((f) => {
-      if (categoria !== "todos" && f.categoria !== categoria) return false;
+      if (!matchesFinishCategory(f, categoria)) return false;
       if (!q) return true;
       const meta = getFinishParamMeta(f);
       return (
@@ -118,15 +176,12 @@ export function PainelAcabamentosModal({
   );
 
   useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [onClose]);
 
   const handleSelectRow = (f: FinishRecord) => {
     setSelectedId(f.id);
@@ -138,13 +193,30 @@ export function PainelAcabamentosModal({
     setCustoManual("");
   };
 
-  const handleConfirm = (finish: FinishRecord) => {
+  const handleConfirm = (finish: FinishRecord, useFinishDefaults = false) => {
     const base = createFinishDraftFromCadastro(finish, machines);
-    const parsedPar1 = par1.trim() !== "" ? Number(par1.replace(",", ".")) : null;
-    const parsedPar2 = par2.trim() !== "" ? Number(par2.replace(",", ".")) : null;
-    const parsedPar3 = par3.trim() !== "" ? Number(par3.replace(",", ".")) : null;
-    const parsedManual = custoManual.trim() !== "" ? Number(custoManual.replace(",", ".")) : null;
     const meta = getFinishParamMeta(finish);
+    const shouldUseDefaults = useFinishDefaults || selectedFinish?.id !== finish.id;
+    const parsedPar1 = shouldUseDefaults
+      ? (meta.par1Default ?? null)
+      : par1.trim() !== ""
+        ? Number(par1.replace(",", "."))
+        : null;
+    const parsedPar2 = shouldUseDefaults
+      ? (meta.par2Default ?? null)
+      : par2.trim() !== ""
+        ? Number(par2.replace(",", "."))
+        : null;
+    const parsedPar3 = shouldUseDefaults
+      ? (meta.par3Default ?? null)
+      : par3.trim() !== ""
+        ? Number(par3.replace(",", "."))
+        : null;
+    const parsedManual = shouldUseDefaults
+      ? null
+      : custoManual.trim() !== ""
+        ? Number(custoManual.replace(",", "."))
+        : null;
 
     onInclude({
       ...base,
@@ -152,7 +224,7 @@ export function PainelAcabamentosModal({
       par1: parsedPar1 !== null && Number.isFinite(parsedPar1) ? parsedPar1 : null,
       par2: parsedPar2 !== null && Number.isFinite(parsedPar2) ? parsedPar2 : null,
       par3: parsedPar3 !== null && Number.isFinite(parsedPar3) ? parsedPar3 : null,
-      dificuldade: meta.dificuldades ? dificuldade : null,
+      dificuldade: meta.dificuldades ? (shouldUseDefaults ? "media" : dificuldade) : null,
       custoManualOverride:
         parsedManual !== null && Number.isFinite(parsedManual) && parsedManual >= 0
           ? parsedManual
@@ -305,10 +377,12 @@ export function PainelAcabamentosModal({
                       <td className="px-2 py-1 text-center">
                         <button
                           type="button"
+                          title={`Incluir ${f.nome}`}
+                          aria-label={`Incluir ${f.nome}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleSelectRow(f);
-                            handleConfirm(f);
+                            // Usa os padrões limpos do acabamento clicado (evita herdar estado velho do item anterior — Bug B4a)
+                            handleConfirm(f, selectedFinish?.id !== f.id);
                           }}
                           className="inline-flex h-6 items-center gap-0.5 rounded-md border border-sky-700 bg-sky-600 px-2 text-[11px] font-semibold text-white hover:bg-sky-700"
                         >

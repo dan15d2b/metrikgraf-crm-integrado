@@ -164,8 +164,8 @@ export const OrcamentoPlanoDraftSchema = z.object({
   substratoNome: z.string().trim().max(180).nullable().default(null),
   maquinaCodigo: z.string().trim().max(120).nullable().default(null),
   maquinaNome: z.string().trim().max(180).nullable().default(null),
-  larguraCm: z.number().finite().positive("Largura deve ser > 0").max(5000).default(21),
-  alturaCm: z.number().finite().positive("Altura deve ser > 0").max(5000).default(29.7),
+  larguraCm: z.number().finite().min(0, "Largura não pode ser negativa").max(5000).default(21),
+  alturaCm: z.number().finite().min(0, "Altura não pode ser negativa").max(5000).default(29.7),
   paginasOuVias: z.number().int().min(1).max(1000).default(1),
   ehPaginado: z.boolean().default(false),
   cores: z.string().trim().max(40).default("4x4"),
@@ -332,6 +332,25 @@ export const OrcamentoItemDraftSchema = z.object({
   }),
   observacoesComerciais: z.string().trim().max(1000).optional().default(""),
   instrucoesTecnicasInternas: z.string().trim().max(1000).optional().default(""),
+}).superRefine((it, ctx) => {
+  if (!it.ehTerceirizado) {
+    it.planos.forEach((pl, idx) => {
+      if (pl.larguraCm <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["planos", idx, "larguraCm"],
+          message: "Largura deve ser maior que zero.",
+        });
+      }
+      if (pl.alturaCm <= 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["planos", idx, "alturaCm"],
+          message: "Altura deve ser maior que zero.",
+        });
+      }
+    });
+  }
 });
 export type OrcamentoItemDraft = z.infer<typeof OrcamentoItemDraftSchema>;
 

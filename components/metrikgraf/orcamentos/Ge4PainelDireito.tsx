@@ -520,7 +520,7 @@ export function Ge4PainelDireito({
                       onClick={() => setSelectedAcabId(ac.id)}
                       className={`grid h-[24px] cursor-pointer grid-cols-[26px_1fr_52px_66px_20px] items-center px-1.5 text-[11px] ${
                         isSelected
-                          ? "bg-gradient-to-b from-slate-200 to-slate-300 font-semibold text-foreground"
+                          ? "bg-info-bg font-semibold text-foreground ring-1 ring-inset ring-primary/30"
                           : isChecked
                             ? "bg-surface text-foreground hover:bg-info-bg"
                             : "bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"

@@ -115,6 +115,7 @@ export interface OrcamentoEditorViewProps {
   configFinanceira: ConfigFinanceiraCompleta;
   podeVerCustos: boolean;
   saving: boolean;
+  hasUnsavedChanges?: boolean;
   savingContact?: boolean;
   generatingProposal?: boolean;
   generatingOs?: boolean;
@@ -430,6 +431,7 @@ export function OrcamentoEditorView({
   configFinanceira,
   podeVerCustos,
   saving,
+  hasUnsavedChanges = false,
   savingContact,
   generatingProposal,
   generatingOs,
@@ -1379,7 +1381,60 @@ export function OrcamentoEditorView({
     [substrateProfileGroups],
   );
 
-  if (!activeItem || !activePlano) return null;
+  if (!activeItem || !activePlano) {
+    return (
+      <div
+        data-testid="orcamento-recovery-empty"
+        className="mx-auto my-6 max-w-lg rounded-xl border border-border-strong bg-surface p-6 text-center shadow-sm"
+      >
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-warning-bg text-warning-fg">
+          <AlertTriangle className="h-5 w-5" />
+        </div>
+        <h2 className="text-base font-bold text-foreground">
+          Este orçamento está sem itens configurados
+        </h2>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Os itens salvos anteriormente não puderam ser carregados ou foram removidos. Você pode
+          restaurar um item em branco agora ou voltar para a lista de orçamentos.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={onBackToList}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 text-xs font-semibold text-foreground transition hover:bg-surface-elevated"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Voltar para Orçamentos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!activeItem) {
+                handleAddItem();
+              } else {
+                updateItem((it) => ({
+                  ...it,
+                  planos: [
+                    createBlankPlanoOrcamento({
+                      nome: "Plano #1",
+                      larguraCm: 0,
+                      alturaCm: 0,
+                      cores: "",
+                    }),
+                  ],
+                }));
+                setActivePlanoIdx(0);
+              }
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--crm-accent)] px-3.5 text-xs font-semibold text-[var(--crm-accent-fg)] transition hover:brightness-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Restaurar item em branco
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const qtyTotal = Math.max(1, activeItem.quantidade || 1);
   const activeItemValorVenda = activeItemCalc?.valorVendaItemComTaxas ?? calc.valorFinalComTaxas;
@@ -1657,6 +1712,16 @@ export function OrcamentoEditorView({
             <RotateCcw className="h-3.5 w-3.5" />
             Rev.
           </button>
+          {hasUnsavedChanges && (
+            <span
+              data-testid="unsaved-changes-badge"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-warning/40 bg-warning-bg px-2.5 text-[11px] font-semibold text-warning-fg whitespace-nowrap"
+              title="Há alterações pendentes que ainda não foram salvas"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-warning-fg" />
+              Não salvo
+            </span>
+          )}
           <button
             type="button"
             disabled={saving}
@@ -2239,7 +2304,7 @@ export function OrcamentoEditorView({
                   }
                   placeholder="0,00"
                   align="right"
-                  className="h-10 rounded-lg border border-amber-400 bg-amber-50/50 px-3 font-mono text-base font-extrabold text-foreground outline-hidden focus:border-primary"
+                  className="h-10 rounded-lg border border-warning/60 bg-warning-bg/60 px-3 font-mono text-base font-extrabold text-foreground outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw);
                     updateItem((it) => ({
@@ -2499,7 +2564,7 @@ export function OrcamentoEditorView({
                                   targetPlanoIdx: pIdx,
                                 }),
                             }}
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-foreground outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-foreground outline-hidden hover:bg-warning-bg/70 focus-within:bg-warning-bg"
                             triggerStyle={{}}
                           />
                         </td>
@@ -2521,7 +2586,7 @@ export function OrcamentoEditorView({
                             inlineSearch
                             minMenuWidth={300}
                             ariaLabel="Gramatura / Espessura / Medida"
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-foreground outline-hidden hover:bg-amber-50/70 focus-within:bg-amber-50 disabled:opacity-50"
+                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-foreground outline-hidden hover:bg-warning-bg/70 focus-within:bg-warning-bg disabled:opacity-50"
                             triggerStyle={{}}
                           />
                         </td>
@@ -3527,9 +3592,8 @@ export function OrcamentoEditorView({
               substratoNome: saved.nome,
               substratoPerfilKey: profileKey,
               substratoEspecificacao: spec,
-              substratoVariacaoId: null,
               substratoFormatoModo: saved.formato_tipo === "bobina" ? "auto_melhor" : "especifico",
-              custoSubstratoOverride: null,
+              custoUnitarioSubstratoOverride: null,
               folhaMaeLarguraCmOverride: null,
               folhaMaeAlturaCmOverride: null,
             }));
