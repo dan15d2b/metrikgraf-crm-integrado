@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { SafeLiveInput } from "@/components/metrikgraf/orcamentos/SafeNumericInput";
 import {
   buildSheetDiagramDataFromPlano,
   SheetDiagram3Fases,
@@ -30,6 +31,7 @@ import type {
   CalculatedPlanoResult,
   CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
+import { parseLocaleNumber } from "@/lib/metrikgraf/orcamentos/numberFormat";
 import {
   createFinishDraftFromCadastro,
   inferDefaultPlanoForAcabamento,
@@ -68,13 +70,10 @@ function isGuilhotinaCode(ac: OrcamentoAcabamentoDraft): boolean {
 }
 
 function parseLocaleNum(raw: string): number | null {
-  const s = raw.trim().replace(/\s+/g, "");
-  if (!s) return null;
-  const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
-  return Number.isFinite(n) ? n : null;
+  return parseLocaleNumber(raw);
 }
 
-/** Input seguro para parâmetros de acabamento (Parâmetros / Valor). */
+/** Input seguro para parâmetros de acabamento (Parâmetros / Valor) com recálculo ao vivo. */
 function SafeParamInput({
   value,
   onCommit,
@@ -84,33 +83,11 @@ function SafeParamInput({
   onCommit: (raw: string) => void;
   placeholder?: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-
-  const commit = () => {
-    setEditing(false);
-    if (draft !== value) onCommit(draft);
-  };
-
   return (
-    <input
-      type="text"
-      value={editing ? draft : value}
+    <SafeLiveInput
+      value={value}
+      onCommit={onCommit}
       placeholder={placeholder}
-      onFocus={() => {
-        setDraft(value);
-        setEditing(true);
-      }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          setDraft(value);
-          setEditing(false);
-          e.currentTarget.blur();
-        }
-      }}
       className="h-6 w-full bg-transparent px-1.5 font-mono text-[12.5px] text-foreground outline-hidden focus:bg-warning-bg focus:ring-1 focus:ring-slate-500"
     />
   );
@@ -129,7 +106,10 @@ export interface Ge4PainelDireitoProps {
   podeVerCustos: boolean;
   saving: boolean;
   onSave: (asNewRevision?: boolean) => void;
-  onUpdateItem: (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => void;
+  onUpdateItem: (
+    updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft,
+    opts?: { preserveManualOverride?: boolean },
+  ) => void;
   onUpdatePlano: (updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft) => void;
   onUpdateDraft: (next: OrcamentoRecord) => void;
   onOpenAcabPanel: () => void;
@@ -1436,10 +1416,13 @@ export function Ge4PainelDireito({
               rows={4}
               value={activeItem.instrucoesTecnicasInternas}
               onChange={(e) =>
-                onUpdateItem((it) => ({
-                  ...it,
-                  instrucoesTecnicasInternas: e.target.value,
-                }))
+                onUpdateItem(
+                  (it) => ({
+                    ...it,
+                    instrucoesTecnicasInternas: e.target.value,
+                  }),
+                  { preserveManualOverride: true },
+                )
               }
               className="rounded-md border border-border-strong p-1.5 text-[11px] outline-hidden focus:border-primary"
             />

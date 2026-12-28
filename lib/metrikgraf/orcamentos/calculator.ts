@@ -48,6 +48,12 @@ import {
   sanitizeTextoSemTerceirizacao,
 } from "@/lib/metrikgraf/orcamentos/cvRules";
 import {
+  getFatorUnidadeComercial,
+  resolveQuantidadeProducao,
+} from "@/lib/metrikgraf/orcamentos/numberFormat";
+
+export { getFatorUnidadeComercial, resolveQuantidadeProducao };
+import {
   isFinishingOrCutMachine,
   isMachineColorCompatible,
   isMachineCompatibleWithPlano,
@@ -1206,7 +1212,7 @@ function evaluateSingleMachineOnPlano(params: {
         : horasAplicadas;
     return round(horasOp * horaHomemRate, 2);
   };
-  const qty = Math.max(1, item.quantidade);
+  const qty = Math.max(1, resolveQuantidadeProducao(item.quantidade, item.unidadeComercial));
   const wMm = Math.max(10, plano.larguraCm * 10);
   const hMm = Math.max(10, plano.alturaCm * 10);
   const subGeom = toSubstrateGeom(substrate, params.allowManualHoursAndCut ? plano : undefined);
@@ -2155,7 +2161,7 @@ export function buildPainelVisualInputFromPlano(params: {
     machineMinHCm: round(machine.formato_min_h_mm / 10, 2),
     custoUnitarioSubstrato: params.custoUnitarioSub,
     custoPorPassada: params.consumoInsumoBase,
-    tiragem: Math.max(1, item.quantidade),
+    tiragem: Math.max(1, resolveQuantidadeProducao(item.quantidade, item.unidadeComercial)),
     paginasOuVias: Math.max(1, plano.paginasOuVias),
     isDuplex,
     perdaFixaFolhas: machine.perda_acerto_fixa,
@@ -2958,8 +2964,12 @@ export function calcularItemOrcamento(
     const p0 = item.planos[0];
     const wCm = Math.max(0, Number(p0?.larguraCm ?? 0));
     const hCm = Math.max(0, Number(p0?.alturaCm ?? 0));
-    const areaTercM2 = round(((wCm * hCm) / 10000) * Math.max(1, item.quantidade || 1), 3);
-    const perimTercM = round(((2 * (wCm + hCm)) / 100) * Math.max(1, item.quantidade || 1), 3);
+    const qtdProducaoTerc = Math.max(
+      1,
+      resolveQuantidadeProducao(item.quantidade || 1, item.unidadeComercial),
+    );
+    const areaTercM2 = round(((wCm * hCm) / 10000) * qtdProducaoTerc, 3);
+    const perimTercM = round(((2 * (wCm + hCm)) / 100) * qtdProducaoTerc, 3);
     const tituloLimpo = sanitizeTextoSemTerceirizacao(item.tituloServico, "Serviço Gráfico");
     const f5Imp = round(
       precoTerc.valorVendaFinalComTaxas * (precoTerc.impostosAplicadosPct / 100),
@@ -3137,7 +3147,7 @@ export function calcularItemOrcamento(
           machineMaxWCm: 0,
           machineMaxHCm: 0,
           travaFibra: item.travaFibra,
-          tiragem: Math.max(0, item.quantidade),
+          tiragem: Math.max(0, resolveQuantidadeProducao(item.quantidade, item.unidadeComercial)),
           paginasOuVias: Math.max(1, plano.paginasOuVias),
           folhasLiquidas: 0,
           folhasBrutas: 0,
@@ -3468,12 +3478,16 @@ export function calcularItemOrcamento(
     };
   });
 
+  const qtdProducaoItem = Math.max(
+    1,
+    resolveQuantidadeProducao(item.quantidade, item.unidadeComercial),
+  );
   const areaTotalM2 = round(
     item.planos.reduce(
       (acc, p) =>
         acc +
         (((p.larguraCm + item.sangriaMm / 5) * (p.alturaCm + item.sangriaMm / 5)) / 10000) *
-          Math.max(1, item.quantidade) *
+          qtdProducaoItem *
           Math.max(1, p.paginasOuVias),
       0
     ),
@@ -3482,7 +3496,7 @@ export function calcularItemOrcamento(
   const perimetroTotalM = round(
     item.planos.reduce(
       (acc, p) =>
-        acc + ((p.larguraCm * 2 + p.alturaCm * 2) / 100) * Math.max(1, item.quantidade),
+        acc + ((p.larguraCm * 2 + p.alturaCm * 2) / 100) * qtdProducaoItem,
       0
     ),
     3
@@ -3493,7 +3507,7 @@ export function calcularItemOrcamento(
     const auto = calcularAcabamentoAutomatico(
       ac,
       {
-        qty: Math.max(1, item.quantidade),
+        qty: qtdProducaoItem,
         areaTotalM2,
         perimetroTotalM,
         folhasBrutasTotal,
@@ -4209,7 +4223,9 @@ export function calcularOrcamentoCompleto(
     const isIncluded = itemIncludedFlags[idx] ?? true;
     const isManual = itemManualFlags[idx] ?? false;
     const val = hasLegacyQuoteOverride && isIncluded
-      ? round(it.valorVendaItemComTaxas * legacyScaleFactor, 2)
+      ? sumIncludedRaw > 0
+        ? round(it.valorVendaItemComTaxas * legacyScaleFactor, 2)
+        : round(valorFinalComTaxas / Math.max(1, includedCalcIndices.length), 2)
       : isSingleIncludedWithoutItemOverride && isIncluded
         ? valorFinalComTaxas
         : itemTargetPrices[idx]!;

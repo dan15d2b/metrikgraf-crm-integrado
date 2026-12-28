@@ -35,8 +35,18 @@ import {
 } from "@/components/metrikgraf/orcamentos/QuickCadastroModal";
 import { PainelCvEstruturaAcm } from "@/components/metrikgraf/orcamentos/PainelCvEstruturaAcm";
 import { PainelVisualInterativo } from "@/components/metrikgraf/orcamentos/PainelVisualInterativo";
+import {
+  flushActiveSafeInputs,
+  SafeLiveInput,
+} from "@/components/metrikgraf/orcamentos/SafeNumericInput";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { isMachineCompatibleWithPlano } from "@/lib/metrikgraf/orcamentos/machineRules";
+import {
+  formatUnidadeComercialLabel,
+  getFatorUnidadeComercial,
+  parseLocaleNumber,
+  resolveQuantidadeProducao,
+} from "@/lib/metrikgraf/orcamentos/numberFormat";
 import { apiClient } from "@/lib/api/client";
 import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
 import type {
@@ -125,16 +135,6 @@ export interface OrcamentoEditorViewProps {
   onCatalogAddSubstrato?: (saved: SubstrateRecord) => void;
   onCatalogAddAcabamento?: (saved: FinishRecord) => void;
   onCatalogAddMaquina?: (saved: MachineRecord) => void;
-}
-
-function parseLocaleNumber(raw: string): number | null {
-  const cleaned = raw.trim().replace(/\s+/g, "");
-  if (!cleaned) return null;
-  const normalized = cleaned.includes(",")
-    ? cleaned.replace(/\./g, "").replace(",", ".")
-    : cleaned;
-  const num = Number(normalized);
-  return Number.isFinite(num) ? num : null;
 }
 
 function mapCondicaoToForma(forma: string): FormaPagamentoOrcamento {
@@ -262,7 +262,7 @@ function PrazoDiasInput({
   );
 }
 
-/** Input controlado por string local (nunca trava Backspace nem concatena números). */
+/** Input controlado com recálculo ao vivo (nunca trava Backspace nem perde dígitos ao salvar). */
 function SafeTextInput({
   value,
   onCommit,
@@ -270,6 +270,10 @@ function SafeTextInput({
   title,
   className = "",
   align = "left",
+  live = true,
+  debounceMs = 180,
+  liveCommitEmpty = false,
+  inputMode,
 }: {
   value: string;
   onCommit: (raw: string) => void;
@@ -277,40 +281,23 @@ function SafeTextInput({
   title?: string;
   className?: string;
   align?: "left" | "right" | "center";
+  live?: boolean;
+  debounceMs?: number;
+  liveCommitEmpty?: boolean;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value);
-
-  const commit = () => {
-    setEditing(false);
-    if (text !== value) onCommit(text);
-  };
-
   return (
-    <input
-      type="text"
-      value={editing ? text : value}
+    <SafeLiveInput
+      value={value}
+      onCommit={onCommit}
       placeholder={placeholder}
       title={title}
-      onFocus={(e) => {
-        setText(value);
-        setEditing(true);
-        e.currentTarget.select();
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          setText(value);
-          setEditing(false);
-          e.currentTarget.blur();
-        }
-      }}
-      className={`${
-        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
-      } ${className}`}
+      className={className}
+      align={align}
+      live={live}
+      debounceMs={debounceMs}
+      liveCommitEmpty={liveCommitEmpty}
+      inputMode={inputMode}
     />
   );
 }
@@ -471,6 +458,10 @@ export function OrcamentoEditorView({
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [lookingUpCnpj, setLookingUpCnpj] = useState(false);
   const [advancedFinOpen, setAdvancedFinOpen] = useState(false);
+  const [serverCalc, setServerCalc] = useState<CalculatedOrcamentoResult | null>(null);
+  const [calculatingServer, setCalculatingServer] = useState(false);
+  const serverCalcSeqRef = useRef(0);
+  const serverCalcMountedRef = useRef(false);
   const condicoesSectionRef = useRef<HTMLElement | null>(null);
 
   const safeItemIdx = Math.min(activeItemIdx, Math.max(0, draft.itens.length - 1));
@@ -507,12 +498,15 @@ export function OrcamentoEditorView({
       }
       if (e.key === "F1") {
         e.preventDefault();
+        flushActiveSafeInputs();
         onOpenMultiQtd(safeItemIdx);
       } else if (e.key === "F2") {
         e.preventDefault();
+        flushActiveSafeInputs();
         if (!saving) onSave(false);
       } else if (e.key === "F5") {
         e.preventDefault();
+        flushActiveSafeInputs();
         setRightTab("mem");
       } else if (e.key === "F7") {
         e.preventDefault();
@@ -539,8 +533,49 @@ export function OrcamentoEditorView({
     return DEFAULT_CONFIG_FINANCEIRA_COMPLETA.condicoes_pagamento_json ?? [];
   }, [configFinanceira.condicoes_pagamento_json]);
 
+  // Perfil sem acesso a custos (atendente/vendedor): solicita recálculo seguro ao servidor
+  useEffect(() => {
+    if (podeVerCustos) return;
+    let cancelled = false;
+    const seq = ++serverCalcSeqRef.current;
+    const delayMs = serverCalcMountedRef.current ? 220 : 0;
+    serverCalcMountedRef.current = true;
+
+    const run = async () => {
+      setCalculatingServer(true);
+      try {
+        const res = await apiClient.post<{
+          data?: { calculated?: CalculatedOrcamentoResult };
+        }>("/api/v1/mg/orcamentos/calcular", draft);
+        if (!cancelled && seq === serverCalcSeqRef.current && res?.data?.calculated) {
+          setServerCalc(res.data.calculated);
+        }
+      } catch {
+        // mantém último cálculo exibido em caso de erro de rede temporário
+      } finally {
+        if (!cancelled && seq === serverCalcSeqRef.current) {
+          setCalculatingServer(false);
+        }
+      }
+    };
+
+    if (delayMs === 0) {
+      void run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(() => {
+      void run();
+    }, delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [draft, podeVerCustos]);
+
   const calc: CalculatedOrcamentoResult = useMemo(() => {
-    if (!podeVerCustos) return buildFallbackCalculated(draft);
+    if (!podeVerCustos) return serverCalc ?? buildFallbackCalculated(draft);
     return calcularOrcamentoCompleto(
       {
         itens: draft.itens,
@@ -570,7 +605,7 @@ export function OrcamentoEditorView({
       catalog,
       configFinanceira,
     );
-  }, [catalog, configFinanceira, draft, podeVerCustos]);
+  }, [catalog, configFinanceira, draft, podeVerCustos, serverCalc]);
 
   useEffect(() => {
     onCalculatedChange?.(calc);
@@ -662,19 +697,45 @@ export function OrcamentoEditorView({
       .slice(0, 40);
   }, [clientes, draft.cliente.nomeRazao]);
 
-  const updateItem = (updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft) => {
-    const nextItens = draft.itens.map((it, idx) => (idx === safeItemIdx ? updater(it) : it));
-    onChangeDraft({ ...draft, itens: nextItens });
+  const clearItemsManualOverride = (
+    itens: OrcamentoItemDraft[],
+    onlyActiveItem = false,
+  ): OrcamentoItemDraft[] =>
+    itens.map((it, idx) =>
+      !onlyActiveItem || idx === safeItemIdx
+        ? { ...it, valorManualOverride: null }
+        : it,
+    );
+
+  const updateItem = (
+    updater: (it: OrcamentoItemDraft) => OrcamentoItemDraft,
+    opts?: { preserveManualOverride?: boolean },
+  ) => {
+    const nextItens = draft.itens.map((it, idx) => {
+      if (idx !== safeItemIdx) return it;
+      const updated = updater(it);
+      if (opts?.preserveManualOverride) return updated;
+      return { ...updated, valorManualOverride: null };
+    });
+    onChangeDraft({
+      ...draft,
+      ...(opts?.preserveManualOverride ? {} : { totalManualOverride: null }),
+      itens: nextItens,
+    });
   };
 
   const updatePlano = (
     planoIdx: number,
     updater: (pl: OrcamentoPlanoDraft) => OrcamentoPlanoDraft,
+    opts?: { preserveManualOverride?: boolean },
   ) => {
-    updateItem((it) => ({
-      ...it,
-      planos: it.planos.map((pl, idx) => (idx === planoIdx ? updater(pl) : pl)),
-    }));
+    updateItem(
+      (it) => ({
+        ...it,
+        planos: it.planos.map((pl, idx) => (idx === planoIdx ? updater(pl) : pl)),
+      }),
+      opts,
+    );
   };
 
   const handleAddItem = () => {
@@ -1147,7 +1208,7 @@ export function OrcamentoEditorView({
   };
 
   const commitPrecoUnitario = (raw: string) => {
-    const val = parseLocaleNumber(raw);
+    const val = parseLocaleNumber(raw, { allowThousandDot: false });
     if (val === null || val < 0) return;
     const qtd = Math.max(1, activeItem?.quantidade ?? 1);
     const nextItens = draft.itens.map((it, idx) =>
@@ -1484,7 +1545,10 @@ export function OrcamentoEditorView({
           </button>
           <button
             type="button"
-            onClick={onOpenPdf}
+            onClick={() => {
+              flushActiveSafeInputs();
+              onOpenPdf();
+            }}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
             style={{
               borderColor: "var(--crm-border-strong)",
@@ -1499,7 +1563,10 @@ export function OrcamentoEditorView({
             <button
               type="button"
               disabled={sendingWhatsApp}
-              onClick={onSendWhatsApp}
+              onClick={() => {
+                flushActiveSafeInputs();
+                onSendWhatsApp();
+              }}
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
             >
               <MessageCircle className="h-3.5 w-3.5" />
@@ -1508,8 +1575,12 @@ export function OrcamentoEditorView({
           )}
           <button
             type="button"
+            data-testid="gerar-proposta-btn"
             disabled={generatingProposal}
-            onClick={onGenerateProposal}
+            onClick={() => {
+              flushActiveSafeInputs();
+              onGenerateProposal();
+            }}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
             style={{
               borderColor: "var(--crm-border-strong)",
@@ -1524,7 +1595,10 @@ export function OrcamentoEditorView({
             <button
               type="button"
               disabled={generatingOs || saving}
-              onClick={onGenerateOs}
+              onClick={() => {
+                flushActiveSafeInputs();
+                onGenerateOs();
+              }}
               title={
                 draft.status === "convertido_os"
                   ? "Abrir Ordem de Serviço na Produção"
@@ -1548,7 +1622,10 @@ export function OrcamentoEditorView({
           <button
             type="button"
             disabled={saving}
-            onClick={() => onSave(true)}
+            onClick={() => {
+              flushActiveSafeInputs();
+              onSave(true);
+            }}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
             style={{
               borderColor: "var(--crm-border-strong)",
@@ -1563,7 +1640,10 @@ export function OrcamentoEditorView({
           <button
             type="button"
             disabled={saving}
-            onClick={() => onSave(false)}
+            onClick={() => {
+              flushActiveSafeInputs();
+              onSave(false);
+            }}
             className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold shadow-2xs transition hover:brightness-95 disabled:opacity-50"
             style={{
               backgroundColor: "var(--crm-accent)",
@@ -1961,12 +2041,25 @@ export function OrcamentoEditorView({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[170px_320px_1fr]">
             {/* Quantidade + Unidade */}
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">Quantidade</label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="text-xs font-semibold text-foreground">Quantidade</label>
+                {getFatorUnidadeComercial(activeItem.unidadeComercial) > 1 &&
+                  activeItem.quantidade > 0 && (
+                    <span
+                      className="rounded-md bg-info-bg px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-info-fg tabular-nums"
+                      title="Quantidade física total considerada na produção"
+                    >
+                      = {formatNumberBR(resolveQuantidadeProducao(activeItem.quantidade, activeItem.unidadeComercial), 0)} un
+                    </span>
+                  )}
+              </div>
               <div className="flex h-9 items-center gap-1">
                 <SafeTextInput
                   value={activeItem.quantidade > 0 ? formatNumberBR(activeItem.quantidade, 0) : ""}
                   placeholder="0"
                   align="right"
+                  inputMode="numeric"
+                  liveCommitEmpty
                   className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-sm font-bold text-foreground outline-hidden placeholder:text-text-subtle focus:border-primary"
                   onCommit={(raw) => {
                     const cleaned = raw.trim();
@@ -1974,9 +2067,9 @@ export function OrcamentoEditorView({
                       updateItem((it) => ({ ...it, quantidade: 0 }));
                       return;
                     }
-                    const n = parseLocaleNumber(cleaned);
+                    const n = parseLocaleNumber(cleaned, { integerOnly: true });
                     if (n !== null && n >= 0) {
-                      updateItem((it) => ({ ...it, quantidade: Math.round(n) }));
+                      updateItem((it) => ({ ...it, quantidade: n }));
                     }
                   }}
                 />
@@ -1986,6 +2079,7 @@ export function OrcamentoEditorView({
                     updateItem((it) => ({ ...it, unidadeComercial: e.target.value }))
                   }
                   className="h-9 w-16 rounded-lg border border-border-strong bg-surface px-1.5 text-xs font-semibold outline-hidden"
+                  title="Unidade comercial (Ct = x100 peças, Ml = x1.000 peças)"
                 >
                   <option value="Un">Un</option>
                   <option value="Ct">Ct</option>
@@ -2036,7 +2130,10 @@ export function OrcamentoEditorView({
                 value={activeItem.tituloServico}
                 placeholder="Ex.: Cartão de Visita Couché 300g, Placa ACM, Adesivo Vinil..."
                 onChange={(e) =>
-                  updateItem((it) => ({ ...it, tituloServico: e.target.value }))
+                  updateItem(
+                    (it) => ({ ...it, tituloServico: e.target.value }),
+                    { preserveManualOverride: true },
+                  )
                 }
                 className="h-9 rounded-lg border border-border-strong bg-surface px-3 text-[13px] font-medium outline-hidden placeholder:text-text-subtle focus:border-primary"
               />
@@ -2143,7 +2240,10 @@ export function OrcamentoEditorView({
                 rows={2}
                 value={activeItem.observacoesComerciais ?? ""}
                 onChange={(e) =>
-                  updateItem((it) => ({ ...it, observacoesComerciais: e.target.value }))
+                  updateItem(
+                    (it) => ({ ...it, observacoesComerciais: e.target.value }),
+                    { preserveManualOverride: true },
+                  )
                 }
                 placeholder="Detalhes de acabamento, entrega ou especificações..."
                 className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-xs text-foreground outline-hidden focus:border-primary"
@@ -2281,7 +2381,11 @@ export function OrcamentoEditorView({
                             type="text"
                             value={pl.nome}
                             onChange={(e) =>
-                              updatePlano(pIdx, (p) => ({ ...p, nome: e.target.value }))
+                              updatePlano(
+                                pIdx,
+                                (p) => ({ ...p, nome: e.target.value }),
+                                { preserveManualOverride: true },
+                              )
                             }
                             className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-foreground outline-hidden focus:bg-warning-bg"
                           />
@@ -2310,10 +2414,11 @@ export function OrcamentoEditorView({
                           <SafeTextInput
                             value={String(pl.paginasOuVias || 1)}
                             align="center"
+                            inputMode="numeric"
                             className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
                             onCommit={(raw) => {
-                              const n = parseInt(raw, 10);
-                              if (Number.isFinite(n) && n >= 1 && n <= 2000) {
+                              const n = parseLocaleNumber(raw, { integerOnly: true });
+                              if (n !== null && n >= 1 && n <= 2000) {
                                 updatePlano(pIdx, (p) => ({
                                   ...p,
                                   paginasOuVias: n,
@@ -2440,7 +2545,10 @@ export function OrcamentoEditorView({
               motor={activeMotor}
               exigeVias={Boolean(activeTipo?.exige_vias)}
               exigePaginas={Boolean(activeTipo?.exige_paginas)}
-              quantidadeItem={activeItem.quantidade}
+              quantidadeItem={resolveQuantidadeProducao(
+                activeItem.quantidade,
+                activeItem.unidadeComercial,
+              )}
               onChangePlano={(updater) => updatePlano(safePlanoIdx, updater)}
               onChangeSangriaMm={(nextMm) =>
                 updateItem((it) => ({ ...it, sangriaMm: nextMm }))
@@ -2557,74 +2665,82 @@ export function OrcamentoEditorView({
           <div className="flex flex-wrap items-end justify-between gap-3">
             {/* Esquerda: Parâmetros financeiros essenciais */}
             <div className="flex flex-wrap items-end gap-2.5">
-              <label className="flex flex-col gap-0.5">
-                <span className="text-xs font-bold text-foreground">Margem</span>
-                <SafeTextInput
-                  value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
-                  align="right"
-                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    const nextItens = draft.itens.map((it, idx) =>
-                      idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                    );
-                    onChangeDraft({
-                      ...draft,
-                      margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
-                      totalManualOverride: null,
-                      itens: nextItens,
-                    });
-                  }}
-                />
-              </label>
+              {podeVerCustos && (
+                <>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-xs font-bold text-foreground">Margem</span>
+                    <SafeTextInput
+                      value={`${formatNumberBR(calc.margemConfiguradaPct, 1)} %`}
+                      align="right"
+                      className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
+                      onCommit={(raw) => {
+                        const n = parseLocaleNumber(raw.replace("%", ""));
+                        onChangeDraft({
+                          ...draft,
+                          margemOverridePct: n !== null && n >= 0 && n < 90 ? n : null,
+                          totalManualOverride: null,
+                          itens: clearItemsManualOverride(draft.itens),
+                        });
+                      }}
+                    />
+                  </label>
 
-              <label className="flex flex-col gap-0.5">
-                <span className="text-xs font-bold text-foreground">Marg. Real</span>
-                <SafeTextInput
-                  value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
-                  align="right"
-                  className="h-9 w-22 rounded-lg border border-border-strong bg-surface-elevated px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
-                  onCommit={commitMargemReal}
-                />
-              </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-xs font-bold text-foreground">Marg. Real</span>
+                    <SafeTextInput
+                      value={`${formatNumberBR(activeItemMargemRealPct, 2)} %`}
+                      align="right"
+                      className="h-9 w-22 rounded-lg border border-border-strong bg-surface-elevated px-2 text-[13px] font-bold text-foreground outline-hidden focus:border-primary"
+                      onCommit={commitMargemReal}
+                    />
+                  </label>
 
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[11px] font-semibold text-muted-foreground">Imposto</span>
-                <SafeTextInput
-                  value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
-                  align="right"
-                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({
-                      ...draft,
-                      impostosOverridePct: n !== null && n >= 0 && n < 80 ? n : null,
-                      isvPct: null,
-                      issPct: null,
-                      icmPct: null,
-                      ipiPct: null,
-                      totalManualOverride: null,
-                    });
-                  }}
-                />
-              </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Imposto</span>
+                    <SafeTextInput
+                      value={`${formatNumberBR(calc.impostosAplicadosPct, 1)} %`}
+                      align="right"
+                      className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                      onCommit={(raw) => {
+                        const n = parseLocaleNumber(raw.replace("%", ""));
+                        onChangeDraft({
+                          ...draft,
+                          impostosOverridePct: n !== null && n >= 0 && n < 80 ? n : null,
+                          isvPct: null,
+                          issPct: null,
+                          icmPct: null,
+                          ipiPct: null,
+                          totalManualOverride: null,
+                          itens: clearItemsManualOverride(draft.itens),
+                        });
+                      }}
+                    />
+                  </label>
 
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[11px] font-semibold text-muted-foreground">Comissão</span>
-                <SafeTextInput
-                  value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
-                  align="right"
-                  className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
-                  onCommit={(raw) => {
-                    const n = parseLocaleNumber(raw.replace("%", ""));
-                    onChangeDraft({
-                      ...draft,
-                      comissaoOverridePct: n !== null && n >= 0 ? n : null,
-                      totalManualOverride: null,
-                    });
-                  }}
-                />
-              </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Comissão</span>
+                    <SafeTextInput
+                      value={`${formatNumberBR(calc.comissaoAplicadaPct, 1)} %`}
+                      align="right"
+                      className="h-9 w-20 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                      onCommit={(raw) => {
+                        const n = parseLocaleNumber(raw.replace("%", ""));
+                        onChangeDraft({
+                          ...draft,
+                          comissaoOverridePct: n !== null && n >= 0 ? n : null,
+                          cvPct: null,
+                          caPct: null,
+                          cePct: null,
+                          ciPct: null,
+                          ovPct: null,
+                          totalManualOverride: null,
+                          itens: clearItemsManualOverride(draft.itens),
+                        });
+                      }}
+                    />
+                  </label>
+                </>
+              )}
 
               <label className="flex flex-col gap-0.5">
                 <span className="text-[11px] font-semibold text-muted-foreground">Frete (R$)</span>
@@ -2632,6 +2748,7 @@ export function OrcamentoEditorView({
                   value={draft.freteValor ? formatNumberBR(draft.freteValor, 2) : ""}
                   placeholder="0,00"
                   align="right"
+                  liveCommitEmpty
                   className="h-9 w-22 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                   onCommit={(raw) => {
                     const n = parseLocaleNumber(raw);
@@ -2639,6 +2756,7 @@ export function OrcamentoEditorView({
                       ...draft,
                       freteValor: n !== null && n >= 0 ? n : 0,
                       totalManualOverride: null,
+                      itens: clearItemsManualOverride(draft.itens, true),
                     });
                   }}
                 />
@@ -2801,28 +2919,30 @@ export function OrcamentoEditorView({
                 Arredondar
               </label>
 
-              <button
-                type="button"
-                onClick={() => setAdvancedFinOpen((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
-                  advancedFinOpen
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
-                }`}
-                title="Abrir campos avançados de comissões, tributos e RKW"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Avançados
-                {advancedFinOpen ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
+              {podeVerCustos && (
+                <button
+                  type="button"
+                  onClick={() => setAdvancedFinOpen((v) => !v)}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
+                    advancedFinOpen
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                  }`}
+                  title="Abrir campos avançados de comissões, tributos e RKW"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Avançados
+                  {advancedFinOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
-          {advancedFinOpen && (
+          {podeVerCustos && advancedFinOpen && (
             <div className="mt-3 rounded-xl border border-border bg-surface-elevated p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-foreground">
@@ -2843,10 +2963,16 @@ export function OrcamentoEditorView({
                     value={draft.cvPct ? formatNumberBR(draft.cvPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, cvPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        cvPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2856,10 +2982,16 @@ export function OrcamentoEditorView({
                     value={draft.caPct ? formatNumberBR(draft.caPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, caPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        caPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2869,10 +3001,16 @@ export function OrcamentoEditorView({
                     value={draft.cePct ? formatNumberBR(draft.cePct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, cePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        cePct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2882,10 +3020,16 @@ export function OrcamentoEditorView({
                     value={draft.ciPct ? formatNumberBR(draft.ciPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, ciPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        ciPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2895,10 +3039,16 @@ export function OrcamentoEditorView({
                     value={draft.ovPct ? formatNumberBR(draft.ovPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, ovPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        ovPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2910,7 +3060,12 @@ export function OrcamentoEditorView({
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, taxaFinOverridePct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        taxaFinOverridePct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2920,10 +3075,16 @@ export function OrcamentoEditorView({
                     value={draft.issPct ? formatNumberBR(draft.issPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, issPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        issPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2933,10 +3094,16 @@ export function OrcamentoEditorView({
                     value={draft.icmPct ? formatNumberBR(draft.icmPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, icmPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        icmPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2946,10 +3113,16 @@ export function OrcamentoEditorView({
                     value={draft.ipiPct ? formatNumberBR(draft.ipiPct, 1) : ""}
                     placeholder="0,0"
                     align="right"
+                    liveCommitEmpty
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 font-mono text-xs outline-hidden focus:border-primary"
                     onCommit={(raw) => {
                       const n = parseLocaleNumber(raw.replace("%", ""));
-                      onChangeDraft({ ...draft, ipiPct: n !== null && n >= 0 ? n : null, totalManualOverride: null });
+                      onChangeDraft({
+                        ...draft,
+                        ipiPct: n !== null && n >= 0 ? n : null,
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      });
                     }}
                   />
                 </label>
@@ -2958,7 +3131,12 @@ export function OrcamentoEditorView({
                   <select
                     value={draft.tipoMapaRkw ?? "real"}
                     onChange={(e) =>
-                      onChangeDraft({ ...draft, tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2" })
+                      onChangeDraft({
+                        ...draft,
+                        tipoMapaRkw: e.target.value as "real" | "ms1" | "ms2",
+                        totalManualOverride: null,
+                        itens: clearItemsManualOverride(draft.itens),
+                      })
                     }
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold outline-hidden focus:border-primary"
                   >
@@ -2997,58 +3175,94 @@ export function OrcamentoEditorView({
                       ? `Preço Item ${String(safeItemIdx + 1).padStart(2, "0")}`
                       : "Preço de Venda"}
                   </span>
-                  {activeItemHasManualOverride && (
+                  {podeVerCustos && activeItemHasManualOverride && (
                     <button
                       type="button"
                       onClick={() => {
-                        const nextItens = draft.itens.map((it, idx) =>
-                          idx === safeItemIdx ? { ...it, valorManualOverride: null } : it,
-                        );
                         onChangeDraft({
                           ...draft,
                           totalManualOverride: null,
-                          itens: nextItens,
+                          itens: clearItemsManualOverride(draft.itens, true),
                         });
                       }}
-                      className="text-[11px] font-semibold underline"
-                      style={{ color: "var(--crm-accent)" }}
-                      title="Voltar para preço calculado automaticamente"
+                      className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning-bg px-1.5 py-0.5 text-[10.5px] font-bold text-warning-fg transition hover:brightness-95"
+                      title="Preço ajustado manualmente — clique para voltar ao cálculo automático"
                     >
-                      Auto
+                      <RotateCcw className="h-3 w-3" />
+                      Preço manual • Auto
                     </button>
                   )}
+                  {!podeVerCustos && calculatingServer && (
+                    <span className="text-[10.5px] font-semibold text-muted-foreground">
+                      Atualizando...
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-muted-foreground">R$</span>
-                  <SafeTextInput
-                    value={formatNumberBR(activeItemValorVenda, 2)}
-                    align="right"
-                    title="Preço de venda do item (editável)"
-                    className={`h-8 w-32 rounded-lg border px-2 text-base font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
-                      activeItemHasManualOverride
-                        ? "border-amber-500 bg-warning-bg text-warning-fg"
-                        : "border-border-strong bg-surface-elevated text-foreground"
-                    }`}
-                    onCommit={commitPrecoVenda}
-                  />
-                </div>
+                {podeVerCustos ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-muted-foreground">R$</span>
+                    <SafeTextInput
+                      value={formatNumberBR(activeItemValorVenda, 2)}
+                      align="right"
+                      title="Preço de venda do item (editável — recalculado ao digitar)"
+                      className={`h-8 w-32 rounded-lg border px-2 text-base font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
+                        activeItemHasManualOverride
+                          ? "border-amber-500 bg-warning-bg text-warning-fg"
+                          : "border-border-strong bg-surface-elevated text-foreground"
+                      }`}
+                      onCommit={commitPrecoVenda}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    data-testid="total-venda-somente-leitura"
+                    className="flex h-8 min-w-[8rem] items-center justify-end rounded-lg border border-border-strong bg-surface-elevated px-2.5 font-mono text-base font-extrabold tabular-nums text-foreground"
+                  >
+                    R$ {formatNumberBR(activeItemValorVenda, 2)}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="flex flex-col">
-              <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
-                Preço Unitário
-              </span>
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-semibold text-muted-foreground">R$</span>
-                <SafeTextInput
-                  value={formatNumberBR(precoUnitarioAtual, 3, 3)}
-                  align="right"
-                  title="Preço unitário do item (editável)"
-                  className="h-8 w-24 rounded-lg border border-border-strong bg-surface-elevated px-2 text-sm font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
-                  onCommit={commitPrecoUnitario}
-                />
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                  {formatUnidadeComercialLabel(activeItem.unidadeComercial)}
+                </span>
+                {getFatorUnidadeComercial(activeItem.unidadeComercial) > 1 &&
+                  activeItemValorVenda > 0 &&
+                  resolveQuantidadeProducao(activeItem.quantidade, activeItem.unidadeComercial) > 0 && (
+                    <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                      (R${" "}
+                      {formatNumberBR(
+                        activeItemValorVenda /
+                          resolveQuantidadeProducao(
+                            activeItem.quantidade,
+                            activeItem.unidadeComercial,
+                          ),
+                        3,
+                        3,
+                      )}
+                      /un)
+                    </span>
+                  )}
               </div>
+              {podeVerCustos ? (
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-semibold text-muted-foreground">R$</span>
+                  <SafeTextInput
+                    value={formatNumberBR(precoUnitarioAtual, 3, 3)}
+                    align="right"
+                    title="Preço unitário do item (editável — recalculado ao digitar)"
+                    className="h-8 w-24 rounded-lg border border-border-strong bg-surface-elevated px-2 text-sm font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
+                    onCommit={commitPrecoUnitario}
+                  />
+                </div>
+              ) : (
+                <div className="flex h-8 min-w-[6rem] items-center justify-end rounded-lg border border-border-strong bg-surface-elevated px-2 font-mono text-sm font-bold tabular-nums text-foreground">
+                  R$ {formatNumberBR(precoUnitarioAtual, 3, 3)}
+                </div>
+              )}
             </div>
 
             {podeVerCustos && (

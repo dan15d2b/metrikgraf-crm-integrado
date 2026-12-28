@@ -1,26 +1,22 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Plus } from "lucide-react";
+import { SafeLiveInput } from "@/components/metrikgraf/orcamentos/SafeNumericInput";
 import { SearchableSelect, type SearchableSelectOption } from "@/components/metrikgraf/ui/SearchableSelect";
 import type { MachineRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import { parseGe4MontagemInput } from "@/lib/metrikgraf/ge4/ge4CatalogHelper";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
 import type { CalculatedPlanoResult } from "@/lib/metrikgraf/orcamentos/calculator";
+import { parseLocaleNumber } from "@/lib/metrikgraf/orcamentos/numberFormat";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
 import type { OrcamentoPlanoDraft } from "@/lib/metrikgraf/validators/orcamentos";
 
-function parsePtNumber(raw: string): number | null {
-  const cleaned = raw.trim().replace(/\s+/g, "");
-  if (!cleaned) return null;
-  const normalized = cleaned.includes(",")
-    ? cleaned.replace(/\./g, "").replace(",", ".")
-    : cleaned;
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
+function parsePtNumber(raw: string, integerOnly = false): number | null {
+  return parseLocaleNumber(raw, { integerOnly });
 }
 
-/** Input numérico seguro com estado local em string (evita bug de Backspace / concatenação). */
+/** Input numérico seguro com recálculo ao vivo (wrapper fino sobre SafeLiveInput). */
 function SafeTechInput({
   value,
   onCommit,
@@ -29,6 +25,7 @@ function SafeTechInput({
   className = "",
   align = "left",
   disabled = false,
+  liveCommitEmpty = false,
 }: {
   value: string;
   onCommit: (raw: string) => void;
@@ -37,43 +34,18 @@ function SafeTechInput({
   className?: string;
   align?: "left" | "right" | "center";
   disabled?: boolean;
+  liveCommitEmpty?: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-
-  const commit = () => {
-    setEditing(false);
-    if (draft !== value) {
-      onCommit(draft);
-    }
-  };
-
-  const alignCls =
-    align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
-
   return (
-    <input
-      type="text"
-      disabled={disabled}
-      value={editing ? draft : value}
+    <SafeLiveInput
+      value={value}
+      onCommit={onCommit}
       placeholder={placeholder}
       title={title}
-      onFocus={() => {
-        setDraft(value);
-        setEditing(true);
-      }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          setDraft(value);
-          setEditing(false);
-          e.currentTarget.blur();
-        }
-      }}
-      className={`h-8 w-full bg-transparent px-2 font-mono text-[13.5px] leading-none text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-text-subtle ${alignCls} ${className}`}
+      align={align}
+      disabled={disabled}
+      liveCommitEmpty={liveCommitEmpty}
+      className={`h-8 w-full bg-transparent px-2 font-mono text-[13.5px] leading-none text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg focus:ring-1 focus:ring-sky-500 disabled:cursor-not-allowed disabled:text-text-subtle ${className}`}
     />
   );
 }
@@ -1141,8 +1113,8 @@ export function Ge4PlanoTechGrid({
                 value={String(plano.numeroModelos ?? 1)}
                 align="right"
                 onCommit={(raw) => {
-                  const n = parseInt(raw.trim(), 10);
-                  if (Number.isFinite(n) && n >= 1 && n <= 500) {
+                  const n = parsePtNumber(raw, true);
+                  if (n !== null && n >= 1 && n <= 500) {
                     onChangePlano((pl) => ({ ...pl, numeroModelos: n }));
                   }
                 }}
@@ -1159,8 +1131,8 @@ export function Ge4PlanoTechGrid({
                 value={String(plano.paginasOuVias || 1)}
                 align="right"
                 onCommit={(raw) => {
-                  const n = parseInt(raw.trim(), 10);
-                  if (Number.isFinite(n) && n >= 1 && n <= 1000) {
+                  const n = parsePtNumber(raw, true);
+                  if (n !== null && n >= 1 && n <= 1000) {
                     onChangePlano((pl) => ({
                       ...pl,
                       paginasOuVias: n,
@@ -1220,8 +1192,8 @@ export function Ge4PlanoTechGrid({
                     onChangePlano((pl) => ({ ...pl, numeroAcertosOverride: null }));
                     return;
                   }
-                  const n = parseInt(cleaned, 10);
-                  if (Number.isFinite(n) && n >= 0 && n <= 500) {
+                  const n = parsePtNumber(cleaned, true);
+                  if (n !== null && n >= 0 && n <= 500) {
                     onChangePlano((pl) => ({ ...pl, numeroAcertosOverride: n }));
                   }
                 }}
@@ -1251,9 +1223,9 @@ export function Ge4PlanoTechGrid({
                     onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: null }));
                     return;
                   }
-                  const n = parsePtNumber(cleaned);
+                  const n = parsePtNumber(cleaned, true);
                   if (n !== null && n >= 0) {
-                    onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: Math.round(n) }));
+                    onChangePlano((pl) => ({ ...pl, cliquesTotalOverride: n }));
                   }
                 }}
               />
@@ -1348,9 +1320,9 @@ export function Ge4PlanoTechGrid({
                     onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: null }));
                     return;
                   }
-                  const n = parsePtNumber(cleaned);
+                  const n = parsePtNumber(cleaned, true);
                   if (n !== null && n >= 0) {
-                    onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: Math.round(n) }));
+                    onChangePlano((pl) => ({ ...pl, perdaFolhasOverride: n }));
                   }
                 }}
               />
@@ -1398,7 +1370,7 @@ export function Ge4PlanoTechGrid({
                     onChangePlano((pl) => ({ ...pl, velocidadeNominalOverride: null }));
                     return;
                   }
-                  const n = parsePtNumber(cleaned);
+                  const n = parsePtNumber(cleaned, !isBobina);
                   if (n !== null && n > 0) {
                     onChangePlano((pl) => ({ ...pl, velocidadeNominalOverride: n }));
                   }
