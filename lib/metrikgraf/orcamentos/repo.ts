@@ -190,6 +190,8 @@ export function mapOrcamentoRow(
         : "Cliente",
     dataRespostaPrevista:
       typeof snap.dataRespostaPrevista === "string" ? snap.dataRespostaPrevista : null,
+    revalidadoEm:
+      typeof snap.revalidadoEm === "string" ? snap.revalidadoEm : null,
     tjPct: optNumOrNull(snap.tjPct),
     cvPct: optNumOrNull(snap.cvPct),
     caPct: optNumOrNull(snap.caPct),
@@ -1858,19 +1860,47 @@ export async function atualizarStatusOrcamentoOrg(
     status?: OrcamentoStatus;
     ativo?: boolean;
     enviadoWhatsappEm?: string | null;
+    revalidar?: boolean;
+    validadeDias?: number;
   },
 ): Promise<OrcamentoRecord> {
   if (!isUuid(id)) {
     throw new RepoError("validation_failed", "Identificador de orçamento inválido.", 422);
   }
 
+  const nowIso = new Date().toISOString();
   const updateBody: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
   if (patch.status !== undefined) updateBody.status = patch.status;
   if (patch.ativo !== undefined) updateBody.ativo = patch.ativo;
   if (patch.enviadoWhatsappEm !== undefined) {
     updateBody.enviado_whatsapp_em = patch.enviadoWhatsappEm;
+  }
+  if (patch.validadeDias !== undefined) {
+    updateBody.validade_dias = Math.max(1, Math.min(365, Math.trunc(patch.validadeDias)));
+  }
+
+  if (patch.revalidar) {
+    const { data: existingRow, error: loadErr } = await supabase
+      .from("mg_orcamentos")
+      .select("payload_json, validade_dias")
+      .eq("organization_id", organizationId)
+      .eq("id", id)
+      .maybeSingle();
+    if (loadErr) throwOrcPgError(loadErr, "carregar orçamento para revalidação");
+    if (!existingRow) throw new RepoError("not_found", "Orçamento não encontrado.", 404);
+
+    const existingPayload = parseJsonObj((existingRow as Record<string, unknown>).payload_json);
+    const nextValidade =
+      patch.validadeDias ??
+      Math.max(1, Number((existingRow as Record<string, unknown>).validade_dias ?? 15) || 15);
+    updateBody.validade_dias = nextValidade;
+    updateBody.payload_json = {
+      ...existingPayload,
+      validadeDias: nextValidade,
+      revalidadoEm: nowIso,
+    };
   }
 
   const [{ data, error }, configFinanceira] = await Promise.all([

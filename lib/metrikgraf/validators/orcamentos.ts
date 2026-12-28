@@ -430,6 +430,7 @@ export const OrcamentoPayloadSchema = z.object({
   agenciaNome: z.string().trim().max(160).nullable().optional(),
   orcamentoPara: z.string().trim().max(60).optional(),
   dataRespostaPrevista: z.string().trim().max(40).nullable().optional(),
+  revalidadoEm: z.string().nullable().optional(),
   tjPct: z.number().finite().min(0).max(50).nullable().optional(),
   cvPct: z.number().finite().min(0).max(50).nullable().optional(),
   caPct: z.number().finite().min(0).max(50).nullable().optional(),

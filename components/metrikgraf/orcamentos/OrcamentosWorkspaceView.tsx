@@ -44,6 +44,9 @@ import {
   type TenantEmpresaInfo,
 } from "@/lib/metrikgraf/orcamentos/defaults";
 import type { OrcamentoStatus } from "@/lib/metrikgraf/validators/orcamentos";
+import { validateDraftBeforePersist } from "@/lib/metrikgraf/orcamentos/validation";
+
+export { validateDraftBeforePersist };
 
 function serializeDraftSnapshot(draft: OrcamentoRecord | null): string {
   if (!draft) return "";
@@ -52,51 +55,6 @@ function serializeDraftSnapshot(draft: OrcamentoRecord | null): string {
   } catch {
     return "";
   }
-}
-
-export function validateDraftBeforePersist(
-  currentDraft: OrcamentoRecord,
-  t: (s: string) => string,
-): string | null {
-  if (currentDraft.cliente.nomeRazao.trim().length < 2) {
-    return t("Informe o nome do cliente (mínimo 2 caracteres).");
-  }
-  if (!Array.isArray(currentDraft.itens) || currentDraft.itens.length === 0) {
-    return t("Adicione pelo menos 1 item antes de salvar o orçamento.");
-  }
-  for (let i = 0; i < currentDraft.itens.length; i += 1) {
-    const it = currentDraft.itens[i]!;
-    const itemLabel = String(i + 1).padStart(2, "0");
-    if (!it.tituloServico.trim()) {
-      return `${t("Preencha a descrição/título do item")} ${itemLabel} ${t("antes de continuar.")}`;
-    }
-    if (!Number.isFinite(it.quantidade) || it.quantidade <= 0) {
-      return `${t("Informe uma quantidade maior que zero no item")} ${itemLabel}.`;
-    }
-    if (it.ehTerceirizado) {
-      if (
-        it.custoTerceirizado !== null &&
-        it.custoTerceirizado !== undefined &&
-        it.custoTerceirizado < 0
-      ) {
-        return `${t("O valor de custo terceirizado do item")} ${itemLabel} ${t("não pode ser negativo.")}`;
-      }
-      continue;
-    }
-    if (
-      !Array.isArray(it.planos) ||
-      it.planos.length === 0 ||
-      it.planos.some(
-        (pl) =>
-          pl.larguraCm <= 0 ||
-          pl.alturaCm <= 0 ||
-          (!pl.substratoCodigo && !pl.substratoPerfilKey),
-      )
-    ) {
-      return `${t("Preencha as dimensões (LxA) e o substrato do item")} ${itemLabel} ${t("antes de continuar.")}`;
-    }
-  }
-  return null;
 }
 
 interface OrcamentosBootstrapResponse {
@@ -142,6 +100,7 @@ export function OrcamentosWorkspaceView({
   const [generatingProposal, setGeneratingProposal] = useState(false);
   const [generatingOs, setGeneratingOs] = useState(false);
   const [generatingOsId, setGeneratingOsId] = useState<string | null>(null);
+  const [revalidatingId, setRevalidatingId] = useState<string | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [whatsAppSyncById, setWhatsAppSyncById] = useState<
     Record<
@@ -169,7 +128,9 @@ export function OrcamentosWorkspaceView({
 
   const [activeDraft, setActiveDraftState] = useState<OrcamentoRecord | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>("");
+  const [showValidationErrors, setShowValidationErrors] = useState(false);
   const [unsavedExitModalOpen, setUnsavedExitModalOpen] = useState(false);
+  const [pendingNextDraft, setPendingNextDraft] = useState<OrcamentoRecord | null>(null);
   const activeDraftRef = useRef<OrcamentoRecord | null>(null);
   const setActiveDraft = useCallback(
     (
@@ -196,7 +157,9 @@ export function OrcamentosWorkspaceView({
     (draft: OrcamentoRecord | null) => {
       setActiveDraft(draft);
       setSavedSnapshot(serializeDraftSnapshot(draft));
+      setShowValidationErrors(false);
       setUnsavedExitModalOpen(false);
+      setPendingNextDraft(null);
     },
     [setActiveDraft],
   );
@@ -485,6 +448,7 @@ export function OrcamentosWorkspaceView({
     if (!currentDraft) return false;
     const validationErr = validateDraftBeforePersist(currentDraft, t);
     if (validationErr) {
+      setShowValidationErrors(true);
       toast.error(validationErr);
       return false;
     }
@@ -520,6 +484,7 @@ export function OrcamentosWorkspaceView({
     if (currentDraft.isNew) {
       const validationErr = validateDraftBeforePersist(currentDraft, t);
       if (validationErr) {
+        setShowValidationErrors(true);
         toast.error(validationErr);
         return;
       }
@@ -568,6 +533,7 @@ export function OrcamentosWorkspaceView({
     if (!currentDraft) return;
     const validationErr = validateDraftBeforePersist(currentDraft, t);
     if (validationErr) {
+      setShowValidationErrors(true);
       toast.error(validationErr);
       return;
     }
@@ -629,6 +595,7 @@ export function OrcamentosWorkspaceView({
     }
     const validationErr = validateDraftBeforePersist(currentDraft, t);
     if (validationErr) {
+      setShowValidationErrors(true);
       toast.error(validationErr);
       return;
     }
@@ -724,6 +691,7 @@ export function OrcamentosWorkspaceView({
     if (!currentDraft) return;
     const validationErr = validateDraftBeforePersist(currentDraft, t);
     if (validationErr) {
+      setShowValidationErrors(true);
       toast.error(validationErr);
       return;
     }
@@ -813,6 +781,25 @@ export function OrcamentosWorkspaceView({
       toast.success(t("Status do orçamento atualizado."));
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao alterar status.")));
+    }
+  };
+
+  const handleRevalidate = async (orc: OrcamentoRecord) => {
+    setRevalidatingId(orc.id);
+    try {
+      const { data: res } = await apiClient.patch<{ data: { record: OrcamentoRecord } }>(
+        `/api/v1/mg/orcamentos/${orc.id}`,
+        { revalidar: true },
+      );
+      const saved = res.record;
+      setOrcamentos((prev) => prev.map((o) => (o.id === saved.id ? saved : o)));
+      toast.success(
+        `${t("Orçamento")} #${saved.codigoExibicao} ${t("revalidado por mais")} ${saved.validadeDias || 15} ${t("dias.")}`,
+      );
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao revalidar orçamento.")));
+    } finally {
+      setRevalidatingId(null);
     }
   };
 
@@ -973,6 +960,8 @@ export function OrcamentosWorkspaceView({
           onPreviewPdf={(o) => void handleOpenPdfPreview(o)}
           onGenerateOs={(o) => void handleGenerateOsFromList(o)}
           generatingOsId={generatingOsId}
+          onRevalidate={(o) => void handleRevalidate(o)}
+          revalidatingId={revalidatingId}
           onChangeStatus={(o, st) => void handleChangeStatus(o, st)}
           onInactivate={(o) => void handleInactivate(o)}
         />
@@ -988,6 +977,18 @@ export function OrcamentosWorkspaceView({
           podeVerCustos={podeVerCustos}
           saving={saving}
           hasUnsavedChanges={hasUnsavedChanges}
+          showValidationErrors={showValidationErrors}
+          orcamentosHistorico={orcamentos}
+          onOpenOtherOrcamento={(targetOrc) => {
+            flushActiveSafeInputs();
+            if (hasUnsavedChanges) {
+              setPendingNextDraft(structuredClone(targetOrc));
+              setUnsavedExitModalOpen(true);
+              return;
+            }
+            setLatestServerCalc(null);
+            openDraftClean(structuredClone(targetOrc));
+          }}
           savingContact={savingContact}
           generatingProposal={generatingProposal}
           generatingOs={generatingOs}
@@ -996,6 +997,7 @@ export function OrcamentosWorkspaceView({
           onBackToList={() => {
             flushActiveSafeInputs();
             if (hasUnsavedChanges) {
+              setPendingNextDraft(null);
               setUnsavedExitModalOpen(true);
               return;
             }
@@ -1195,7 +1197,8 @@ export function OrcamentosWorkspaceView({
               <button
                 type="button"
                 onClick={() => {
-                  openDraftClean(null);
+                  const next = pendingNextDraft;
+                  openDraftClean(next);
                   setLatestServerCalc(null);
                 }}
                 className="inline-flex h-9 items-center rounded-lg border border-error/40 bg-error-bg px-3 text-xs font-semibold text-error-fg transition hover:opacity-90"
@@ -1206,9 +1209,10 @@ export function OrcamentosWorkspaceView({
                 type="button"
                 disabled={saving}
                 onClick={async () => {
+                  const next = pendingNextDraft;
                   const ok = await handleSave(false);
                   if (ok) {
-                    openDraftClean(null);
+                    openDraftClean(next);
                     setLatestServerCalc(null);
                   } else {
                     setUnsavedExitModalOpen(false);

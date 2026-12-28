@@ -40,14 +40,17 @@ const SEMAFORO_LABELS = {
 } as const;
 
 export function isOrcamentoVencido(
-  orcamento: Pick<OrcamentoRecord, "ativo" | "status" | "criadoEm" | "atualizadoEm" | "validadeDias">,
+  orcamento: Pick<
+    OrcamentoRecord,
+    "ativo" | "status" | "criadoEm" | "atualizadoEm" | "validadeDias" | "revalidadoEm"
+  >,
   nowMs: number,
 ): boolean {
   if (!orcamento.ativo) return false;
   if (orcamento.status !== "rascunho" && orcamento.status !== "enviado") return false;
   const dias = Number(orcamento.validadeDias ?? 0);
   if (!Number.isFinite(dias) || dias <= 0) return false;
-  const baseStr = orcamento.criadoEm || orcamento.atualizadoEm;
+  const baseStr = orcamento.revalidadoEm || orcamento.criadoEm || orcamento.atualizadoEm;
   if (!baseStr) return false;
   const baseMs = new Date(baseStr).getTime();
   if (Number.isNaN(baseMs)) return false;
@@ -68,6 +71,8 @@ interface OrcamentosListViewProps {
   onPreviewPdf: (orcamento: OrcamentoRecord) => void;
   onGenerateOs?: (orcamento: OrcamentoRecord) => void;
   generatingOsId?: string | null;
+  onRevalidate?: (orcamento: OrcamentoRecord) => void;
+  revalidatingId?: string | null;
   onChangeStatus: (orcamento: OrcamentoRecord, status: OrcamentoStatus) => void;
   onInactivate: (orcamento: OrcamentoRecord) => void;
 }
@@ -86,6 +91,8 @@ export function OrcamentosListView({
   onPreviewPdf,
   onGenerateOs,
   generatingOsId,
+  onRevalidate,
+  revalidatingId,
   onChangeStatus,
   onInactivate,
 }: OrcamentosListViewProps) {
@@ -525,17 +532,43 @@ export function OrcamentosListView({
                               {t(STATUS_LABELS[o.status] ?? "Rascunho")}
                             </span>
                             {isOrcamentoVencido(o, nowMs) && (
-                              <span
-                                data-testid={`badge-vencido-${o.id}`}
-                                className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold"
-                                style={{
-                                  backgroundColor: "var(--crm-coral-soft)",
-                                  color: "var(--crm-coral-fg)",
-                                }}
-                                title={`${t("Validade de")} ${o.validadeDias} ${t("dias expirada")}`}
-                              >
-                                {t("Vencido")}
-                              </span>
+                              <>
+                                <span
+                                  data-testid={`badge-vencido-${o.id}`}
+                                  className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                  style={{
+                                    backgroundColor: "var(--crm-coral-soft)",
+                                    color: "var(--crm-coral-fg)",
+                                  }}
+                                  title={`${t("Validade de")} ${o.validadeDias} ${t("dias expirada")}`}
+                                >
+                                  {t("Vencido")}
+                                </span>
+                                {onRevalidate && (
+                                  <button
+                                    type="button"
+                                    data-testid={`btn-revalidar-${o.id}`}
+                                    disabled={revalidatingId === o.id}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRevalidate(o);
+                                    }}
+                                    onDoubleClick={(e) => e.stopPropagation()}
+                                    title={`${t("Renovar validade por mais")} ${o.validadeDias || 15} ${t("dias a partir de hoje")}`}
+                                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition hover:opacity-85 disabled:opacity-50"
+                                    style={{
+                                      borderColor: "var(--crm-accent)",
+                                      backgroundColor: "var(--crm-accent-soft)",
+                                      color: "var(--crm-accent)",
+                                    }}
+                                  >
+                                    <RefreshCw
+                                      className={`h-2.5 w-2.5 ${revalidatingId === o.id ? "animate-spin" : ""}`}
+                                    />
+                                    {revalidatingId === o.id ? "..." : t("Revalidar")}
+                                  </button>
+                                )}
+                              </>
                             )}
                           </div>
                           {o.enviadoWhatsappEm && (

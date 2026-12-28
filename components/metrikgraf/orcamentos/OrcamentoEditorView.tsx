@@ -12,6 +12,8 @@ import {
   Copy,
   Eye,
   FileCheck2,
+  History,
+  LayoutGrid,
   MessageCircle,
   MessageSquare,
   Plus,
@@ -23,12 +25,14 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ClienteHistoricoModal } from "@/components/metrikgraf/orcamentos/ClienteHistoricoModal";
 import {
   Ge4PainelDireito,
   type Ge4RightTabId,
 } from "@/components/metrikgraf/orcamentos/Ge4PainelDireito";
 import { Ge4PlanoTechGrid } from "@/components/metrikgraf/orcamentos/Ge4PlanoTechGrid";
 import { PainelAcabamentosModal } from "@/components/metrikgraf/orcamentos/PainelAcabamentosModal";
+import { VisaoGeralItensPanel } from "@/components/metrikgraf/orcamentos/VisaoGeralItensPanel";
 import {
   QuickCadastroModal,
   type QuickCadastroKind,
@@ -51,6 +55,10 @@ import {
   getSemaforoMargemInfo,
   type DescontoTipoOrcamento,
 } from "@/lib/metrikgraf/orcamentos/fechamento";
+import {
+  collectDraftFieldErrors,
+  filterOrcamentosDoCliente,
+} from "@/lib/metrikgraf/orcamentos/validation";
 import { apiClient } from "@/lib/api/client";
 import { focusOrOpenInboxConversation } from "@/lib/ui/workspace-tabs";
 import type {
@@ -116,6 +124,9 @@ export interface OrcamentoEditorViewProps {
   podeVerCustos: boolean;
   saving: boolean;
   hasUnsavedChanges?: boolean;
+  showValidationErrors?: boolean;
+  orcamentosHistorico?: OrcamentoRecord[];
+  onOpenOtherOrcamento?: (orc: OrcamentoRecord) => void;
   savingContact?: boolean;
   generatingProposal?: boolean;
   generatingOs?: boolean;
@@ -432,6 +443,9 @@ export function OrcamentoEditorView({
   podeVerCustos,
   saving,
   hasUnsavedChanges = false,
+  showValidationErrors = false,
+  orcamentosHistorico,
+  onOpenOtherOrcamento,
   savingContact,
   generatingProposal,
   generatingOs,
@@ -453,6 +467,8 @@ export function OrcamentoEditorView({
 }: OrcamentoEditorViewProps) {
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [activePlanoIdx, setActivePlanoIdx] = useState(0);
+  const [visaoGeralOpen, setVisaoGeralOpen] = useState(false);
+  const [historicoOpen, setHistoricoOpen] = useState(false);
   const [rightTab, setRightTab] = useState<Ge4RightTabId>("acab");
   const [acabPanelOpen, setAcabPanelOpen] = useState(false);
   const [quickCadastro, setQuickCadastro] = useState<{
@@ -488,6 +504,34 @@ export function OrcamentoEditorView({
       ),
     [activeItem, tiposOrcamento],
   );
+
+  const fieldErrors = useMemo(
+    () => (showValidationErrors ? collectDraftFieldErrors(draft) : null),
+    [showValidationErrors, draft],
+  );
+  const activeItemErrors = activeItem ? fieldErrors?.itens[activeItem.id] : undefined;
+
+  const orcamentosDoCliente = useMemo(
+    () =>
+      filterOrcamentosDoCliente(
+        orcamentosHistorico ?? [],
+        draft.cliente,
+        draft.contactId,
+        draft.id,
+      ),
+    [orcamentosHistorico, draft.cliente, draft.contactId, draft.id],
+  );
+
+  const focusFirstErrorIfAny = () => {
+    const errs = collectDraftFieldErrors(draft);
+    if (errs.hasErrors) {
+      setVisaoGeralOpen(false);
+      if (errs.firstInvalidItemIdx !== null) {
+        setActiveItemIdx(errs.firstInvalidItemIdx);
+        setActivePlanoIdx(0);
+      }
+    }
+  };
 
   // Atalhos de teclado GE4 (F1, F2, F5, F7, F8, F9, Escape)
   useEffect(() => {
@@ -756,14 +800,16 @@ export function OrcamentoEditorView({
       totalManualOverride: null,
       itens: [...draft.itens, novo],
     });
+    setVisaoGeralOpen(false);
     setActiveItemIdx(draft.itens.length);
     setActivePlanoIdx(0);
   };
 
-  const handleDuplicateItem = () => {
-    if (!activeItem) return;
+  const handleDuplicateItemByIdx = (sourceIdx: number) => {
+    const src = draft.itens[sourceIdx];
+    if (!src) return;
     const stamp = Date.now();
-    const cloned = structuredClone(activeItem);
+    const cloned = structuredClone(src);
     const idMap = new Map<string, string>();
     cloned.id = `itm-${stamp}-${draft.itens.length + 1}`;
     cloned.valorManualOverride = null;
@@ -786,9 +832,43 @@ export function OrcamentoEditorView({
       totalManualOverride: null,
       itens: [...draft.itens, cloned],
     });
+    setVisaoGeralOpen(false);
     setActiveItemIdx(draft.itens.length);
     setActivePlanoIdx(0);
-    toast.success(`Item ${String(safeItemIdx + 1).padStart(2, "0")} duplicado — ajuste a quantidade ou margem.`);
+    toast.success(`Item ${String(sourceIdx + 1).padStart(2, "0")} duplicado — ajuste a quantidade ou margem.`);
+  };
+
+  const handleDuplicateItem = () => handleDuplicateItemByIdx(safeItemIdx);
+
+  const handleCopyItemFromHistory = (srcItem: OrcamentoItemDraft) => {
+    const stamp = Date.now();
+    const cloned = structuredClone(srcItem);
+    const idMap = new Map<string, string>();
+    cloned.id = `itm-hist-${stamp}-${draft.itens.length + 1}`;
+    cloned.valorManualOverride = null;
+    cloned.incluirNaProposta = true;
+    cloned.planos = cloned.planos.map((pl, pIdx) => {
+      const nextId = `pln-hist-${stamp}-${pIdx + 1}`;
+      idMap.set(pl.id, nextId);
+      return { ...pl, id: nextId };
+    });
+    cloned.acabamentos = cloned.acabamentos.map((ac, aIdx) => ({
+      ...ac,
+      id: `acb-hist-${stamp}-${aIdx + 1}`,
+      planoId: ac.planoId ? (idMap.get(ac.planoId) ?? ac.planoId) : ac.planoId,
+      planoIds: Array.isArray(ac.planoIds)
+        ? ac.planoIds.map((pid) => idMap.get(pid) ?? pid)
+        : ac.planoIds,
+    }));
+    onChangeDraft({
+      ...draft,
+      totalManualOverride: null,
+      itens: [...draft.itens, cloned],
+    });
+    setVisaoGeralOpen(false);
+    setActiveItemIdx(draft.itens.length);
+    setActivePlanoIdx(0);
+    toast.success(`Item "${cloned.tituloServico || "Anterior"}" reaproveitado neste orçamento.`);
   };
 
   const handleRemoveItem = (idx: number) => {
@@ -1640,6 +1720,7 @@ export function OrcamentoEditorView({
               disabled={sendingWhatsApp}
               onClick={() => {
                 flushActiveSafeInputs();
+                focusFirstErrorIfAny();
                 onSendWhatsApp();
               }}
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
@@ -1654,6 +1735,7 @@ export function OrcamentoEditorView({
             disabled={generatingProposal}
             onClick={() => {
               flushActiveSafeInputs();
+              focusFirstErrorIfAny();
               onGenerateProposal();
             }}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
@@ -1672,6 +1754,7 @@ export function OrcamentoEditorView({
               disabled={generatingOs || saving}
               onClick={() => {
                 flushActiveSafeInputs();
+                focusFirstErrorIfAny();
                 onGenerateOs();
               }}
               title={
@@ -1699,6 +1782,7 @@ export function OrcamentoEditorView({
             disabled={saving}
             onClick={() => {
               flushActiveSafeInputs();
+              focusFirstErrorIfAny();
               onSave(true);
             }}
             className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
@@ -1727,6 +1811,7 @@ export function OrcamentoEditorView({
             disabled={saving}
             onClick={() => {
               flushActiveSafeInputs();
+              focusFirstErrorIfAny();
               onSave(false);
             }}
             className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold shadow-2xs transition hover:brightness-95 disabled:opacity-50"
@@ -1747,12 +1832,23 @@ export function OrcamentoEditorView({
           {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
             <div className="relative flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">
-                Cliente {draft.cliente.cpfCnpj ? `(${draft.cliente.cpfCnpj})` : ""}
-              </label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Cliente {draft.cliente.cpfCnpj ? `(${draft.cliente.cpfCnpj})` : ""}
+                </label>
+                {fieldErrors?.clienteNome && (
+                  <span
+                    data-testid="err-cliente-nome"
+                    className="text-[11px] font-semibold text-error-fg"
+                  >
+                    {fieldErrors.clienteNome}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-1">
                 <input
                   type="text"
+                  aria-invalid={Boolean(fieldErrors?.clienteNome)}
                   value={draft.cliente.nomeRazao}
                   onFocus={() => setClientDropdownOpen(true)}
                   onBlur={() => setTimeout(() => setClientDropdownOpen(false), 180)}
@@ -1764,7 +1860,11 @@ export function OrcamentoEditorView({
                     setClientDropdownOpen(true);
                   }}
                   placeholder="Nome, Razão Social ou CNPJ..."
-                  className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-2 text-[13.5px] font-semibold text-foreground outline-hidden focus:border-primary"
+                  className={`h-8 min-w-0 flex-1 rounded-md border bg-surface px-2 text-[13.5px] font-semibold text-foreground outline-hidden focus:border-primary ${
+                    fieldErrors?.clienteNome
+                      ? "border-error ring-1 ring-error/40"
+                      : "border-border-strong"
+                  }`}
                 />
                 <button
                   type="button"
@@ -1789,6 +1889,22 @@ export function OrcamentoEditorView({
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-historico-cliente"
+                  disabled={!draft.contactId && draft.cliente.nomeRazao.trim().length < 2}
+                  onClick={() => setHistoricoOpen(true)}
+                  title="Ver histórico de orçamentos e O.S. deste cliente"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-45"
+                >
+                  <History className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Histórico</span>
+                  {orcamentosDoCliente.length > 0 && (
+                    <span className="rounded-full bg-info-bg px-1.5 py-0.2 font-mono text-[10.5px] font-bold text-info-fg">
+                      {orcamentosDoCliente.length}
+                    </span>
+                  )}
                 </button>
               </div>
               {clientDropdownOpen && (
@@ -2016,22 +2132,37 @@ export function OrcamentoEditorView({
           </div>
         </section>
 
-        {/* ABAS DE ITENS (01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
+        {/* ABAS DE ITENS (Geral, 01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
         <section className="rounded-md border border-border-strong bg-surface-elevated p-1.5 shadow-2xs">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-border-strong pb-1">
             <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                data-testid="tab-visao-geral-itens"
+                onClick={() => setVisaoGeralOpen((v) => !v)}
+                title="Ver tabela resumo comparando todos os itens e o total geral do orçamento"
+                className={`inline-flex h-7 items-center gap-1 rounded-t border px-2.5 text-[11px] font-bold transition-colors ${
+                  visaoGeralOpen
+                    ? "border-[var(--crm-accent)] bg-surface text-[var(--crm-accent)] shadow-2xs"
+                    : "border-border-strong bg-surface-elevated text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Geral ({draft.itens.length})
+              </button>
               {draft.itens.map((it, idx) => {
                 const itCalc = calc.itens[idx];
                 const isIncluded = it.incluirNaProposta !== false;
                 const itPreco = itCalc?.valorVendaItemComTaxas ?? 0;
+                const hasItemErr = Boolean(fieldErrors?.itens[it.id]);
                 return (
                   <div
                     key={it.id}
                     className={`flex items-center gap-1.5 rounded-t border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                      idx === safeItemIdx
+                      !visaoGeralOpen && idx === safeItemIdx
                         ? "border-border-strong bg-surface text-foreground shadow-2xs"
                         : "border-border-strong bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"
-                    } ${!isIncluded ? "opacity-60" : ""}`}
+                    } ${!isIncluded ? "opacity-60" : ""} ${hasItemErr ? "border-error" : ""}`}
                   >
                     {draft.itens.length > 1 && (
                       <input
@@ -2050,11 +2181,18 @@ export function OrcamentoEditorView({
                     <button
                       type="button"
                       onClick={() => {
+                        setVisaoGeralOpen(false);
                         setActiveItemIdx(idx);
                         setActivePlanoIdx(0);
                       }}
                       className="no-press flex items-center gap-1.5"
                     >
+                      {hasItemErr && (
+                        <span
+                          className="h-2 w-2 rounded-full bg-red-500"
+                          title="Item com campos obrigatórios pendentes"
+                        />
+                      )}
                       <span className="font-mono tabular-nums">
                         {String(idx + 1).padStart(2, "0")}
                       </span>
@@ -2123,12 +2261,22 @@ export function OrcamentoEditorView({
             )}
           </div>
 
+          {!visaoGeralOpen && (
+          <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[170px_320px_1fr]">
             {/* Quantidade + Unidade */}
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-1">
                 <label className="text-xs font-semibold text-foreground">Quantidade</label>
-                {getFatorUnidadeComercial(activeItem.unidadeComercial) > 1 &&
+                {activeItemErrors?.quantidade ? (
+                  <span
+                    data-testid="err-item-quantidade"
+                    className="text-[10.5px] font-bold text-error-fg"
+                  >
+                    {activeItemErrors.quantidade}
+                  </span>
+                ) : (
+                  getFatorUnidadeComercial(activeItem.unidadeComercial) > 1 &&
                   activeItem.quantidade > 0 && (
                     <span
                       className="rounded-md bg-info-bg px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-info-fg tabular-nums"
@@ -2136,7 +2284,8 @@ export function OrcamentoEditorView({
                     >
                       = {formatNumberBR(resolveQuantidadeProducao(activeItem.quantidade, activeItem.unidadeComercial), 0)} un
                     </span>
-                  )}
+                  )
+                )}
               </div>
               <div className="flex h-9 items-center gap-1">
                 <SafeTextInput
@@ -2145,7 +2294,11 @@ export function OrcamentoEditorView({
                   align="right"
                   inputMode="numeric"
                   liveCommitEmpty
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-sm font-bold text-foreground outline-hidden placeholder:text-text-subtle focus:border-primary"
+                  className={`h-9 min-w-0 flex-1 rounded-lg border bg-surface px-2.5 font-mono text-sm font-bold text-foreground outline-hidden placeholder:text-text-subtle focus:border-primary ${
+                    activeItemErrors?.quantidade
+                      ? "border-error ring-1 ring-error/40"
+                      : "border-border-strong"
+                  }`}
                   onCommit={(raw) => {
                     const cleaned = raw.trim();
                     if (!cleaned) {
@@ -2207,11 +2360,22 @@ export function OrcamentoEditorView({
 
             {/* Título / Descrição do serviço (é o que aparece na proposta do cliente) */}
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">
-                Descrição / Título do item (exibido na proposta)
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-foreground">
+                  Descrição / Título do item (exibido na proposta)
+                </label>
+                {activeItemErrors?.tituloServico && (
+                  <span
+                    data-testid="err-item-titulo"
+                    className="text-[11px] font-semibold text-error-fg"
+                  >
+                    {activeItemErrors.tituloServico}
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
+                aria-invalid={Boolean(activeItemErrors?.tituloServico)}
                 value={activeItem.tituloServico}
                 placeholder="Ex.: Cartão de Visita Couché 300g, Placa ACM, Adesivo Vinil..."
                 onChange={(e) =>
@@ -2220,7 +2384,11 @@ export function OrcamentoEditorView({
                     { preserveManualOverride: true },
                   )
                 }
-                className="h-9 rounded-lg border border-border-strong bg-surface px-3 text-[13px] font-medium outline-hidden placeholder:text-text-subtle focus:border-primary"
+                className={`h-9 rounded-lg border bg-surface px-3 text-[13px] font-medium outline-hidden placeholder:text-text-subtle focus:border-primary ${
+                  activeItemErrors?.tituloServico
+                    ? "border-error ring-1 ring-error/40"
+                    : "border-border-strong"
+                }`}
               />
             </div>
           </div>
@@ -2247,10 +2415,27 @@ export function OrcamentoEditorView({
               </span>
             </div>
           )}
+          </>
+          )}
         </section>
 
-        {/* CORPO PRINCIPAL — MODO TERCEIRIZAÇÃO (MEDIDA + CUSTO) OU PRODUÇÃO INTERNA 2 COLUNAS */}
-        {activeItem.ehTerceirizado ? (
+        {/* CORPO PRINCIPAL — VISÃO GERAL MULTI-ITENS, MODO TERCEIRIZAÇÃO OU PRODUÇÃO INTERNA 2 COLUNAS */}
+        {visaoGeralOpen ? (
+          <VisaoGeralItensPanel
+            draft={draft}
+            calc={calc}
+            podeVerCustos={podeVerCustos}
+            onSelectItem={(idx) => {
+              setActiveItemIdx(idx);
+              setActivePlanoIdx(0);
+              setVisaoGeralOpen(false);
+            }}
+            onToggleInclude={handleToggleItemInProposta}
+            onDuplicateItem={handleDuplicateItemByIdx}
+            onRemoveItem={handleRemoveItem}
+            onAddItem={handleAddItem}
+          />
+        ) : activeItem.ehTerceirizado ? (
           <section className="rounded-xl border border-border-strong bg-surface p-5 shadow-xs">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div>
@@ -2451,6 +2636,7 @@ export function OrcamentoEditorView({
                     const montStr =
                       pl.montagemTexto ??
                       (pl.montagemManualOverride ? String(pl.montagemManualOverride) : "");
+                    const plErr = activeItemErrors?.planos[pl.id];
 
                     return (
                       <tr
@@ -2475,12 +2661,19 @@ export function OrcamentoEditorView({
                             className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-foreground outline-hidden focus:bg-warning-bg"
                           />
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td
+                          className={`border-r border-border p-0 ${
+                            plErr?.dimensoes ? "bg-error-bg/60 ring-1 ring-inset ring-error" : ""
+                          }`}
+                        >
                           <SafeTextInput
                             value={dimStr}
-                            placeholder="LxA"
+                            placeholder={plErr?.dimensoes ?? "LxA"}
                             align="center"
-                            title="Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
+                            title={
+                              plErr?.dimensoes ??
+                              "Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
+                            }
                             className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden placeholder:text-text-subtle focus:bg-warning-bg"
                             onCommit={(raw) => handleChangePlanoDim(pIdx, raw)}
                           />
@@ -2544,12 +2737,16 @@ export function OrcamentoEditorView({
                             }
                           />
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td
+                          className={`border-r border-border p-0 ${
+                            plErr?.substrato ? "bg-error-bg/60 ring-1 ring-inset ring-error" : ""
+                          }`}
+                        >
                           <SearchableSelect
                             value={selGroup?.profileKey ?? ""}
                             onChange={(val) => handleChangePlanoProfile(pIdx, val)}
                             options={substrateProfileOptions}
-                            placeholder="Digite o substrato..."
+                            placeholder={plErr?.substrato ?? "Digite o substrato..."}
                             searchPlaceholder="Digite o substrato (ex: Couché, Lona 340, Adesivo...)"
                             hideIcon
                             inlineSearch
@@ -3622,6 +3819,19 @@ export function OrcamentoEditorView({
           }}
         />
       )}
+
+      {/* MODAL: HISTÓRICO DO CLIENTE (ORÇAMENTOS ANTERIORES & O.S.) */}
+      <ClienteHistoricoModal
+        open={historicoOpen}
+        onClose={() => setHistoricoOpen(false)}
+        clienteNome={draft.cliente.nomeRazao}
+        contactId={draft.contactId ?? draft.cliente.clienteId}
+        orcamentosDoCliente={orcamentosDoCliente}
+        onOpenOrcamento={(orc) => {
+          onOpenOtherOrcamento?.(orc);
+        }}
+        onCopyItemToCurrent={handleCopyItemFromHistory}
+      />
 
       {/* MODAL: VISUALIZADOR AMPLIADO DO NESTING 2D */}
       {nestingExpanded && activePlanoCalc && (

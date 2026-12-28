@@ -27,6 +27,8 @@ const quickStatusPatchSchema = z.object({
   status: OrcamentoStatusEnum.optional(),
   ativo: z.boolean().optional(),
   enviadoWhatsappEm: z.string().nullable().optional(),
+  revalidar: z.boolean().optional(),
+  validadeDias: z.number().int().min(1).max(365).optional(),
 });
 
 type RouteCtx = { params: Promise<{ id: string }> };
@@ -90,7 +92,10 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
 
     if (
       !("itens" in rawObj) &&
-      ("status" in rawObj || "ativo" in rawObj || "enviadoWhatsappEm" in rawObj)
+      ("status" in rawObj ||
+        "ativo" in rawObj ||
+        "enviadoWhatsappEm" in rawObj ||
+        "revalidar" in rawObj)
     ) {
       const quickParsed = quickStatusPatchSchema.safeParse(rawObj);
       if (!quickParsed.success) {

@@ -54,6 +54,23 @@ function makeSampleOrcamento() {
       nomeRazao: "Padaria Central",
       telefoneSolicitante: "(11) 98888-7777",
     },
+    itens: [
+      {
+        ...blank.itens[0]!,
+        tituloServico: "Cartão de Visita Couché 300g",
+        quantidade: 1000,
+        planos: [
+          {
+            ...blank.itens[0]!.planos[0]!,
+            larguraCm: 9,
+            alturaCm: 5,
+            substratoCodigo: "SUB-COUCHE-300",
+            substratoNome: "Couché 300g",
+            cores: "4x4",
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -113,25 +130,15 @@ describe("Review Fix #1 e #5 — desempacotamento de `{ data }` do apiClient e r
     await screen.findByText("Padaria Central");
     fireEvent.click(screen.getByText("001005.01"));
 
-    // Abrir editor e gravar (PATCH retorna { data: { record } })
+    // Abrir editor e salvar (PATCH retorna { data: { record } })
     await screen.findByTestId("gerar-proposta-btn");
-    fireEvent.click(screen.getAllByText("Gravar")[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Salvar$/i })[0]!);
     await waitFor(() =>
       expect(apiClient.patch).toHaveBeenCalledWith(
         `/api/v1/mg/orcamentos/${sample.id}`,
         expect.anything(),
       ),
     );
-
-    // Salvar como contato (POST retorna { data: { contactId, created } })
-    fireEvent.click(screen.getByText("Salvar como contato"));
-    await waitFor(() =>
-      expect(apiClient.post).toHaveBeenCalledWith(
-        `/api/v1/mg/orcamentos/${sample.id}/salvar-contato`,
-        {},
-      ),
-    );
-    await waitFor(() => expect(screen.queryByText("Salvar como contato")).toBeNull());
 
     // Gerar Proposta Comercial (POST retorna { data: { proposalId, ... } })
     fireEvent.click(screen.getByTestId("gerar-proposta-btn"));
@@ -141,10 +148,9 @@ describe("Review Fix #1 e #5 — desempacotamento de `{ data }` do apiClient e r
         {},
       ),
     );
-    await screen.findByText("Abrir Proposta");
   });
 
-  it("OrcamentoEditorView (agent) desempacota `{ data }` em /calcular e /api/v1/contacts?search=", async () => {
+  it("OrcamentoEditorView (agent) desempacota `{ data }` em /calcular e exibe preço somente leitura", async () => {
     const sample = makeSampleOrcamento();
     const serverCalc = calcularOrcamentoCompleto(
       { ...sample, totalManualOverride: 888 },
@@ -153,25 +159,29 @@ describe("Review Fix #1 e #5 — desempacotamento de `{ data }` do apiClient e r
     );
 
     vi.mocked(apiClient.post).mockResolvedValue({ data: { calculated: serverCalc } });
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: [
-        {
-          id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-          name: "João da Padaria",
-          display_name: "João da Padaria",
-          phone_number: "+5511999990000",
-          email: null,
-          cpf_cnpj: null,
-        },
-      ],
-    });
 
     const onChangeDraft = vi.fn();
     render(
       <OrcamentoEditorView
         draft={sample}
         onChangeDraft={onChangeDraft}
-        clientes={[]}
+        clientes={[
+          {
+            id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            tipo_pessoa: "PJ",
+            grupo_cliente: "empresa",
+            nome_razao: "Padaria Central — Matriz",
+            nome_fantasia: null,
+            cpf_cnpj: null,
+            inscricao_estadual: null,
+            inscricao_municipal: null,
+            telefone_empresa: null,
+            solicitante_nome: "João",
+            telefone_solicitante: "+5511999990000",
+            endereco_completo: null,
+            ativo: true,
+          },
+        ]}
         tiposOrcamento={[]}
         catalog={EMPTY_CATALOG}
         configFinanceira={DEFAULT_CONFIG_FINANCEIRA_COMPLETA}
@@ -194,16 +204,11 @@ describe("Review Fix #1 e #5 — desempacotamento de `{ data }` do apiClient e r
       expect(screen.getByTestId("total-venda-somente-leitura").textContent).toContain("888,00"),
     );
 
-    fireEvent.click(screen.getByText("Cliente & Solicitante"));
-    const searchInput = screen.getByPlaceholderText("Digite 2+ letras para buscar contato...");
-    fireEvent.change(searchInput, { target: { value: "João" } });
-
-    await waitFor(() =>
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining("/api/v1/contacts?search=Jo%C3%A3o"),
-      ),
-    );
-    await screen.findByText("João da Padaria");
+    const clienteInput = screen.getByPlaceholderText("Nome, Razão Social ou CNPJ...");
+    fireEvent.focus(clienteInput);
+    await screen.findByText("Padaria Central — Matriz");
+    fireEvent.change(clienteInput, { target: { value: "João" } });
+    expect(onChangeDraft).toHaveBeenCalled();
   });
 
   it("MultiQtdModal (agent) desempacota `{ data: { simulacaoMultiQtd } }`", async () => {
