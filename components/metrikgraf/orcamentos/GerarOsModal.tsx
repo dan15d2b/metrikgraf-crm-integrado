@@ -10,6 +10,7 @@ import type { OrcamentoRecord } from "@/lib/metrikgraf/orcamentos/defaults";
 export interface GerarOsFormValues {
   selectedItemIndexes: number[];
   formaPagamentoPrevista: string;
+  parcelas?: number;
   condicaoPagamento: "a_vista" | "sinal_50_50" | "faturado" | "entrada_personalizada" | "parcelado";
   condicaoPagamentoTexto: string;
   valorEntrada: number;
@@ -100,9 +101,41 @@ export function GerarOsModal({
   onClose: () => void;
   onConfirm: (values: GerarOsFormValues) => void;
 }) {
+  if (!open || !orcamento) return null;
+
+  const instanceKey = `${orcamento.id}-${orcamento.itens.length}-${valorTotalOverride ?? orcamento.valorTotalCalculado ?? 0}-${orcamento.formaPagamento}-${orcamento.condicaoPagamento}`;
+
+  return (
+    <GerarOsModalContent
+      key={instanceKey}
+      orcamento={orcamento}
+      valorTotalOverride={valorTotalOverride}
+      itemValores={itemValores}
+      submitting={submitting}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+function GerarOsModalContent({
+  orcamento,
+  valorTotalOverride,
+  itemValores,
+  submitting,
+  onClose,
+  onConfirm,
+}: {
+  orcamento: OrcamentoRecord;
+  valorTotalOverride?: number | null;
+  itemValores?: number[];
+  submitting: boolean;
+  onClose: () => void;
+  onConfirm: (values: GerarOsFormValues) => void;
+}) {
   const t = useT();
   const initialSelectedIndexes = (() => {
-    if (!orcamento || orcamento.itens.length === 0) return [0];
+    if (orcamento.itens.length === 0) return [0];
     const inc = orcamento.itens
       .map((it, idx) => (it.incluirNaProposta !== false ? idx : -1))
       .filter((idx) => idx >= 0);
@@ -111,7 +144,6 @@ export function GerarOsModal({
   const [selectedIndexes, setSelectedIndexes] = useState<number[]>(initialSelectedIndexes);
 
   const computeTotalForIndexes = (idxs: number[]): number => {
-    if (!orcamento) return 0;
     if (Array.isArray(itemValores) && itemValores.length === orcamento.itens.length) {
       const sum = idxs.reduce((acc, idx) => acc + Math.max(0, itemValores[idx] ?? 0), 0);
       const fech = calcularFechamentoFinanceiro({
@@ -128,23 +160,26 @@ export function GerarOsModal({
 
   const total = computeTotalForIndexes(selectedIndexes);
 
-  const initialForma = orcamento?.formaPagamento || "Pix";
+  const initialForma = orcamento.formaPagamento || "Pix";
   const initialCond: GerarOsFormValues["condicaoPagamento"] =
-    orcamento?.condicaoPagamento || "sinal_50_50";
+    orcamento.condicaoPagamento || "sinal_50_50";
   const initialPreset =
     CONDICAO_PRESETS.find((c) => c.id === initialCond) ?? CONDICAO_PRESETS[0]!;
   const initialEntrada =
     initialCond === "entrada_personalizada"
-      ? orcamento?.entradaValorOverride != null && Number.isFinite(orcamento.entradaValorOverride)
+      ? orcamento.entradaValorOverride != null && Number.isFinite(orcamento.entradaValorOverride)
         ? Math.min(total, Math.max(0, Math.round(orcamento.entradaValorOverride * 100) / 100))
-        : Math.round((total * (orcamento?.entradaPct || 50)) / 100 * 100) / 100
+        : Math.round((total * (orcamento.entradaPct || 50)) / 100 * 100) / 100
       : initialPreset.pct(total);
 
   const [forma, setForma] = useState<string>(initialForma);
+  const [parcelas, setParcelas] = useState<number>(
+    Math.min(12, Math.max(1, Math.round(orcamento.parcelasCredito || 1))),
+  );
   const [condicao, setCondicao] =
     useState<GerarOsFormValues["condicaoPagamento"]>(initialCond);
   const [condicaoTexto, setCondicaoTexto] = useState(
-    orcamento?.condicaoPagamentoTexto || initialPreset.defaultText(initialForma),
+    orcamento.condicaoPagamentoTexto || initialPreset.defaultText(initialForma),
   );
   const [valorEntradaStr, setValorEntradaStr] = useState(
     initialEntrada.toFixed(2).replace(".", ","),
@@ -155,12 +190,11 @@ export function GerarOsModal({
   const [modalidadeEntrega, setModalidadeEntrega] = useState("Retirada no Balcão");
   const [localEntrega, setLocalEntrega] = useState("");
   const [prazoLocal, setPrazoLocal] = useState(() =>
-    orcamento ? computeDefaultPrazoDateLocal(orcamento, initialSelectedIndexes) : "",
+    computeDefaultPrazoDateLocal(orcamento, initialSelectedIndexes),
   );
   const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(true);
 
   const toggleItemIndex = (idx: number) => {
-    if (!orcamento) return;
     const exists = selectedIndexes.includes(idx);
     const next = exists
       ? selectedIndexes.filter((i) => i !== idx)
@@ -176,15 +210,12 @@ export function GerarOsModal({
   };
 
   useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, onClose]);
-
-  if (!open || !orcamento) return null;
+  }, [submitting, onClose]);
 
   const parseEntrada = (): number => {
     const clean = valorEntradaStr.trim().replace(/\./g, "").replace(",", ".");
@@ -247,6 +278,7 @@ export function GerarOsModal({
     onConfirm({
       selectedItemIndexes: selectedIndexes,
       formaPagamentoPrevista: forma,
+      parcelas: forma === "CartaoCredito" ? parcelas : 1,
       condicaoPagamento: condicao,
       condicaoPagamentoTexto: condicaoTexto.trim() || `${forma} — ${t("Combinado")}`,
       valorEntrada,
@@ -448,6 +480,28 @@ export function GerarOsModal({
                   ))}
                 </select>
               </label>
+
+              {forma === "CartaoCredito" && (
+                <label className="block text-xs font-semibold sm:col-span-2">
+                  {t("Parcelas no Cartão de Crédito (aplica taxa da operadora)")}
+                  <select
+                    value={parcelas}
+                    onChange={(e) => setParcelas(Number(e.target.value) || 1)}
+                    className="mt-1 h-9 w-full rounded-lg border px-2.5 text-sm font-medium outline-hidden"
+                    style={{
+                      borderColor: "var(--crm-border-strong)",
+                      backgroundColor: "var(--crm-surface)",
+                      color: "var(--crm-text)",
+                    }}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}× {n === 1 ? t("(Crédito à vista)") : t("parcelas")}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <label className="block text-xs font-semibold">
                 <span className="flex items-center justify-between gap-2">

@@ -69,6 +69,7 @@ function indiceEtapa(etapaKanban: string): number {
     producao: 2,
     acabamento: 3,
     acabamento_expedicao: 3,
+    pronto: 4,
     pronto_retirada: 4,
     expedicao: 4,
     entregue: 5,
@@ -107,7 +108,7 @@ export default async function PedidoPublicoPage({
   const { data: osRow } = await admin
     .from("mg_ordens_servico")
     .select(
-      "id, organization_id, codigo_exibicao, titulo_servico, quantidade, unidade_comercial, etapa_kanban, status_arte, prazo_entrega, modalidade_entrega, valor_total, ativo, cliente_json",
+      "id, organization_id, codigo_exibicao, titulo_servico, quantidade, unidade_comercial, etapa_kanban, status_arte, prazo_entrega, modalidade_entrega, valor_total, ativo, cliente_snapshot_json, snapshot_producao_json",
     )
     .eq("id", osId)
     .eq("ativo", true)
@@ -127,7 +128,16 @@ export default async function PedidoPublicoPage({
     prazo_entrega: string | null;
     modalidade_entrega: string | null;
     valor_total: number;
-    cliente_json: Record<string, unknown> | null;
+    cliente_snapshot_json: Record<string, unknown> | null;
+    snapshot_producao_json: {
+      itens?: Array<{
+        itemId?: string;
+        numeroItem?: number;
+        tituloServico?: string;
+        quantidade?: number;
+        unidadeComercial?: string;
+      }>;
+    } | null;
   };
 
   const [{ data: orgRow }, { data: pagRows }, configFin] = await Promise.all([
@@ -190,7 +200,8 @@ export default async function PedidoPublicoPage({
 
   const etapaAtualIdx = indiceEtapa(os.etapa_kanban);
   const prazoFmt = os.prazo_entrega
-    ? new Date(os.prazo_entrega).toLocaleDateString("pt-BR", {
+    ? new Date(os.prazo_entrega).toLocaleString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -199,15 +210,25 @@ export default async function PedidoPublicoPage({
       })
     : "A confirmar";
 
+  const cliSnap =
+    os.cliente_snapshot_json && typeof os.cliente_snapshot_json === "object"
+      ? os.cliente_snapshot_json
+      : null;
   const clienteNomeRaw =
-    typeof os.cliente_json?.solicitanteNome === "string" && os.cliente_json.solicitanteNome.trim()
-      ? os.cliente_json.solicitanteNome.trim()
-      : typeof os.cliente_json?.nomeRazao === "string"
-        ? os.cliente_json.nomeRazao.trim()
+    typeof cliSnap?.solicitanteNome === "string" && cliSnap.solicitanteNome.trim()
+      ? cliSnap.solicitanteNome.trim()
+      : typeof cliSnap?.nomeRazao === "string"
+        ? cliSnap.nomeRazao.trim()
         : "";
   const clientePrimeiroNome = clienteNomeRaw.split(/\s+/)[0] ?? "";
+  const itensPedido = Array.isArray(os.snapshot_producao_json?.itens)
+    ? os.snapshot_producao_json!.itens.filter(
+        (it) => typeof it?.tituloServico === "string" && it.tituloServico.trim().length > 0,
+      )
+    : [];
 
   const prontoOuEntregue = etapaAtualIdx >= 4;
+  const aguardandoAprovacaoArte = os.etapa_kanban === "aprovacao_cliente";
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900">
@@ -237,6 +258,15 @@ export default async function PedidoPublicoPage({
               </div>
             </div>
           </div>
+
+          {aguardandoAprovacaoArte && (
+            <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+              <Palette className="h-5 w-5 shrink-0 text-amber-600" />
+              <span>
+                Sua prova de arte está pronta e aguarda sua aprovação para liberarmos a produção.
+              </span>
+            </div>
+          )}
 
           {prontoOuEntregue && (
             <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
@@ -318,13 +348,35 @@ export default async function PedidoPublicoPage({
               Resumo do Material
             </h2>
             <div className="mt-3 space-y-2 text-sm">
-              <div className="font-semibold text-slate-900">{os.titulo_servico}</div>
-              <div className="text-slate-600">
-                Quantidade:{" "}
-                <strong className="text-slate-900">
-                  {Number(os.quantidade ?? 0).toLocaleString("pt-BR")} {os.unidade_comercial}
-                </strong>
-              </div>
+              {itensPedido.length > 1 ? (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {itensPedido.length} itens no pedido
+                  </div>
+                  {itensPedido.map((it, i) => (
+                    <div key={it.itemId ?? i} className="text-slate-900">
+                      <span className="font-mono text-xs text-slate-500">
+                        {String(it.numeroItem ?? i + 1).padStart(2, "0")}.
+                      </span>{" "}
+                      <strong className="font-semibold">{it.tituloServico}</strong>{" "}
+                      <span className="text-xs text-slate-600">
+                        ({Number(it.quantidade ?? 1).toLocaleString("pt-BR")}{" "}
+                        {it.unidadeComercial ?? "Un"})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="font-semibold text-slate-900">{os.titulo_servico}</div>
+                  <div className="text-slate-600">
+                    Quantidade:{" "}
+                    <strong className="text-slate-900">
+                      {Number(os.quantidade ?? 0).toLocaleString("pt-BR")} {os.unidade_comercial}
+                    </strong>
+                  </div>
+                </>
+              )}
               <div className="flex items-center gap-1.5 text-slate-600">
                 <CalendarClock className="h-4 w-4 shrink-0 text-slate-400" />
                 <span>

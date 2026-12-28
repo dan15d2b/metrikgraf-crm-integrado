@@ -12,7 +12,6 @@ import { formatBRL } from "@/lib/metrikgraf/format";
 import type { CatalogoCalculo } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
-  FORMAS_PAGAMENTO_OPTIONS,
   type ConfigFinanceiraCompleta,
   type OrcamentoRecord,
 } from "@/lib/metrikgraf/orcamentos/defaults";
@@ -22,6 +21,8 @@ import {
   computeTaxaPagamentoOs,
   computeValorLiquidoPagamento,
   DEFAULT_OS_CHECKLIST,
+  FORMAS_PAGAMENTO_OS_OPTIONS,
+  formatFormaPagamentoLabel,
   MODALIDADES_ENTREGA_OPTIONS,
   type OrdemServicoRecord,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
@@ -112,14 +113,7 @@ export function RegistrarPagamentoModal({
   const handleFormaChange = (nextForma: FormaPagamentoOrcamento) => {
     setForma(nextForma);
     if (nextForma !== "CartaoCredito") setParcelas(1);
-    const label =
-      nextForma === "CartaoCredito"
-        ? `Crédito ${parcelas}×`
-        : nextForma === "CartaoDebito"
-          ? "Débito"
-          : nextForma === "BoletoPJ"
-            ? "Boleto PJ"
-            : nextForma;
+    const label = formatFormaPagamentoLabel(nextForma, nextForma === "CartaoCredito" ? parcelas : 1);
     setDescricao(
       fin.totalPagoBruto <= 0 && os.valorEntradaPrevisto > 0
         ? `Sinal — ${label}`
@@ -189,8 +183,8 @@ export function RegistrarPagamentoModal({
             <label className="mb-1.5 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
               {t("Forma de Pagamento")}
             </label>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-              {FORMAS_PAGAMENTO_OPTIONS.map((f) => {
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+              {FORMAS_PAGAMENTO_OS_OPTIONS.map((f) => {
                 const on = forma === f.id;
                 return (
                   <button
@@ -211,7 +205,7 @@ export function RegistrarPagamentoModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${forma === "CartaoCredito" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
             <div>
               <div className="mb-1 flex items-center justify-between gap-1">
                 <label className="block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
@@ -253,7 +247,7 @@ export function RegistrarPagamentoModal({
               />
             </div>
 
-            {forma === "CartaoCredito" ? (
+            {forma === "CartaoCredito" && (
               <div>
                 <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
                   {t("Parcelas (Operadora)")}
@@ -284,23 +278,23 @@ export function RegistrarPagamentoModal({
                   ))}
                 </select>
               </div>
-            ) : (
-              <div>
-                <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                  {t("Vencimento / Data")}
-                </label>
-                <input
-                  type="date"
-                  value={dataVencimento}
-                  onChange={(e) => setDataVencimento(e.target.value)}
-                  className="h-9 w-full rounded-lg border px-2.5 text-xs outline-hidden"
-                  style={{
-                    backgroundColor: "var(--crm-surface-muted)",
-                    borderColor: "var(--crm-border-strong)",
-                  }}
-                />
-              </div>
             )}
+
+            <div>
+              <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                {t("Vencimento / Data")}
+              </label>
+              <input
+                type="date"
+                value={dataVencimento}
+                onChange={(e) => setDataVencimento(e.target.value)}
+                className="h-9 w-full rounded-lg border px-2.5 text-xs outline-hidden"
+                style={{
+                  backgroundColor: "var(--crm-surface-muted)",
+                  borderColor: "var(--crm-border-strong)",
+                }}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -424,6 +418,7 @@ export function NovaOsModal({
     sourceOrcamentoId?: string,
     opts?: {
       itemIndex?: number;
+      selectedItemIndexes?: number[];
       marcarSinalPago?: boolean;
       modalidadeEntrega?: string;
       valorEntrada?: number;
@@ -447,7 +442,7 @@ export function NovaOsModal({
   );
 
   const [selectedOrcId, setSelectedOrcId] = useState<string>(convertibles[0]?.id ?? "");
-  const [selectedItemIdx, setSelectedItemIdx] = useState(0);
+  const [selectedItemIndexes, setSelectedItemIndexes] = useState<number[]>([0]);
   const [marcarSinalPago, setMarcarSinalPago] = useState(true);
   const [enviarWhatsappCliente, setEnviarWhatsappCliente] = useState(true);
   const [entradaOverrideStr, setEntradaOverrideStr] = useState<string>("");
@@ -462,6 +457,8 @@ export function NovaOsModal({
   const [manualUnidade, setManualUnidade] = useState("Un");
   const [manualValorTotal, setManualValorTotal] = useState(350);
   const [manualEntradaStr, setManualEntradaStr] = useState("175,00");
+  const [manualFormaPagamento, setManualFormaPagamento] = useState<FormaPagamentoOrcamento>("Pix");
+  const [manualMarcarEntradaPaga, setManualMarcarEntradaPaga] = useState(true);
   const [manualPrazoDias, setManualPrazoDias] = useState(3);
   const [manualObs, setManualObs] = useState("");
 
@@ -478,6 +475,23 @@ export function NovaOsModal({
 
   const activeOrc =
     convertibles.find((o) => o.id === selectedOrcId) ?? convertibles[0] ?? null;
+
+  const normalizedSelectedIndexes = (() => {
+    if (!activeOrc || activeOrc.itens.length === 0) return [0];
+    const valid = selectedItemIndexes.filter((i) => i >= 0 && i < activeOrc.itens.length);
+    return valid.length > 0 ? valid : [0];
+  })();
+  const primaryItemIdx = normalizedSelectedIndexes[0] ?? 0;
+
+  const toggleOrcItemIndex = (idx: number) => {
+    if (!activeOrc) return;
+    const exists = normalizedSelectedIndexes.includes(idx);
+    const next = exists
+      ? normalizedSelectedIndexes.filter((i) => i !== idx)
+      : [...normalizedSelectedIndexes, idx].sort((a, b) => a - b);
+    if (next.length === 0) return;
+    setSelectedItemIndexes(next);
+  };
 
   const parseBrlStr = (raw: string, maxVal: number): number | undefined => {
     const trimmed = raw.trim();
@@ -509,18 +523,29 @@ export function NovaOsModal({
       }
       // Servidor calcula imposição/telemetria real a partir do orçamento persistido
       // (evita rodar calculator.ts no cliente onde papel `agent` tem custos suprimidos).
-      const itemDraft = activeOrc.itens[selectedItemIdx] ?? activeOrc.itens[0];
+      const itemDraft = activeOrc.itens[primaryItemIdx] ?? activeOrc.itens[0];
       const payload: OrdemServicoCreatePayload = {
         orcamentoId: activeOrc.id,
         orcamentoCodigo: activeOrc.codigoExibicao,
-        orcamentoItemId: itemDraft?.id ?? null,
+        orcamentoItemId: normalizedSelectedIndexes.length === 1 ? (itemDraft?.id ?? null) : null,
         marcarOrcamentoConvertido: true,
         cliente: activeOrc.cliente,
         vendedorNome: activeOrc.vendedorNome,
-        tituloServico: itemDraft?.tituloServico ?? "Serviço Gráfico",
+        tituloServico:
+          normalizedSelectedIndexes.length > 1
+            ? normalizedSelectedIndexes
+                .map((i) => activeOrc.itens[i]?.tituloServico ?? `Item ${i + 1}`)
+                .join(" + ")
+            : (itemDraft?.tituloServico ?? "Serviço Gráfico"),
         tipoOrcamentoNome: "Produção Gráfica",
-        quantidade: itemDraft?.quantidade ?? 1,
-        unidadeComercial: itemDraft?.unidadeComercial ?? "Un",
+        quantidade:
+          normalizedSelectedIndexes.length > 1
+            ? normalizedSelectedIndexes.length
+            : (itemDraft?.quantidade ?? 1),
+        unidadeComercial:
+          normalizedSelectedIndexes.length > 1
+            ? "Itens"
+            : (itemDraft?.unidadeComercial ?? "Un"),
         prazoEntrega: addBusinessDaysIso(itemDraft?.prazoDiasUteis ?? 4),
         modalidadeEntrega,
         localEntrega: activeOrc.cliente.enderecoCompleto ?? null,
@@ -539,7 +564,8 @@ export function NovaOsModal({
       };
       const entradaPersonalizada = parseBrlStr(entradaOverrideStr, activeOrc.valorTotalCalculado);
       const okRes = await onCreateOs(payload, activeOrc.id, {
-        itemIndex: selectedItemIdx,
+        itemIndex: primaryItemIdx,
+        selectedItemIndexes: normalizedSelectedIndexes,
         marcarSinalPago,
         modalidadeEntrega,
         valorEntrada: entradaPersonalizada,
@@ -602,7 +628,7 @@ export function NovaOsModal({
           : Math.abs(manualEntradaVal - manualValorTotal) < 0.01
             ? "À Vista (100%)"
             : `Entrada ${formatBRL(manualEntradaVal)} + Saldo ${formatBRL(manualSaldoVal)}`,
-      formaPagamentoPrevista: "Pix",
+      formaPagamentoPrevista: manualFormaPagamento,
       valorTotal: manualValorTotal,
       valorEntradaPrevisto: manualEntradaVal,
       instrucoesTecnicas: manualObs.trim(),
@@ -684,6 +710,7 @@ export function NovaOsModal({
     const okRes = await onCreateOs(manualPayload, undefined, {
       enviarWhatsappCliente,
       valorEntrada: manualEntradaVal,
+      marcarSinalPago: manualMarcarEntradaPaga && manualEntradaVal > 0,
     });
     if (okRes !== false) onClose();
   };
@@ -750,7 +777,15 @@ export function NovaOsModal({
                   value={activeOrc?.id ?? ""}
                   onChange={(val) => {
                     setSelectedOrcId(val);
-                    setSelectedItemIdx(0);
+                    const nextOrc = convertibles.find((o) => o.id === val);
+                    if (nextOrc && nextOrc.itens.length > 0) {
+                      const inc = nextOrc.itens
+                        .map((it, idx) => (it.incluirNaProposta !== false ? idx : -1))
+                        .filter((idx) => idx >= 0);
+                      setSelectedItemIndexes(inc.length > 0 ? inc : [0]);
+                    } else {
+                      setSelectedItemIndexes([0]);
+                    }
                   }}
                   placeholder={t("Buscar orçamento pelo código ou cliente...")}
                   options={convertibles.map((o) => ({
@@ -767,23 +802,42 @@ export function NovaOsModal({
                   {activeOrc.itens.length > 1 && (
                     <div>
                       <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
-                        {t("Item do Orçamento para esta O.S.")}
+                        {t("Itens do Orçamento para esta O.S.")} ({normalizedSelectedIndexes.length}/{activeOrc.itens.length})
                       </label>
-                      <select
-                        value={selectedItemIdx}
-                        onChange={(e) => setSelectedItemIdx(Number(e.target.value))}
-                        className="h-9 w-full rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
-                        style={{
-                          backgroundColor: "var(--crm-surface-muted)",
-                          borderColor: "var(--crm-border-strong)",
-                        }}
-                      >
-                        {activeOrc.itens.map((it, i) => (
-                          <option key={it.id} value={i}>
-                            {t("Item")} {i + 1}: {it.tituloServico} ({it.quantidade} {it.unidadeComercial})
-                          </option>
-                        ))}
-                      </select>
+                      <div className="space-y-1.5">
+                        {activeOrc.itens.map((it, i) => {
+                          const checked = normalizedSelectedIndexes.includes(i);
+                          return (
+                            <label
+                              key={it.id}
+                              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs transition"
+                              style={{
+                                backgroundColor: checked
+                                  ? "var(--crm-accent-soft)"
+                                  : "var(--crm-surface-muted)",
+                                borderColor: checked
+                                  ? "var(--crm-accent)"
+                                  : "var(--crm-border-strong)",
+                              }}
+                            >
+                              <span className="flex min-w-0 items-center gap-2 font-semibold">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleOrcItemIndex(i)}
+                                  style={{ accentColor: "var(--crm-accent)" }}
+                                />
+                                <span className="truncate">
+                                  {String(i + 1).padStart(2, "0")}. {it.tituloServico}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
+                                {it.quantidade.toLocaleString("pt-BR")} {it.unidadeComercial}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
 
@@ -796,12 +850,17 @@ export function NovaOsModal({
                         {t("Resumo Técnico")}
                       </div>
                       <div className="mt-1 font-bold">
-                        {activeOrc.itens[selectedItemIdx]?.tituloServico}
+                        {normalizedSelectedIndexes.length > 1
+                          ? `${normalizedSelectedIndexes.length} ${t("itens selecionados")}`
+                          : activeOrc.itens[primaryItemIdx]?.tituloServico}
                       </div>
                       <div className="text-[11px]" style={{ color: "var(--crm-text-muted)" }}>
-                        {activeOrc.itens[selectedItemIdx]?.quantidade.toLocaleString("pt-BR")}{" "}
-                        {activeOrc.itens[selectedItemIdx]?.unidadeComercial} •{" "}
-                        {activeOrc.itens[selectedItemIdx]?.planos.length} {t("plano(s)")}
+                        {normalizedSelectedIndexes.length > 1
+                          ? normalizedSelectedIndexes
+                              .map((i) => activeOrc.itens[i]?.tituloServico)
+                              .filter(Boolean)
+                              .join(" + ")
+                          : `${activeOrc.itens[primaryItemIdx]?.quantidade.toLocaleString("pt-BR")} ${activeOrc.itens[primaryItemIdx]?.unidadeComercial} • ${activeOrc.itens[primaryItemIdx]?.planos.length} ${t("plano(s)")}`}
                       </div>
                     </div>
 
@@ -1082,6 +1141,49 @@ export function NovaOsModal({
                       borderColor: "var(--crm-border-strong)",
                     }}
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold" style={{ color: "var(--crm-text-subtle)" }}>
+                    {t("Forma de Pagamento")}
+                  </label>
+                  <select
+                    value={manualFormaPagamento}
+                    onChange={(e) =>
+                      setManualFormaPagamento(e.target.value as FormaPagamentoOrcamento)
+                    }
+                    className="h-9 w-full rounded-lg border px-2.5 text-xs font-semibold outline-hidden"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border-strong)",
+                    }}
+                  >
+                    {FORMAS_PAGAMENTO_OS_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-end">
+                  <label
+                    className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border px-3 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: "var(--crm-surface-muted)",
+                      borderColor: "var(--crm-border)",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={manualMarcarEntradaPaga}
+                      onChange={(e) => setManualMarcarEntradaPaga(e.target.checked)}
+                      style={{ accentColor: "var(--crm-accent)" }}
+                    />
+                    {t("Dar baixa na entrada agora")}
+                  </label>
                 </div>
               </div>
 

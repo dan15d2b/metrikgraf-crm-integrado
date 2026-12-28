@@ -195,7 +195,11 @@ export function formatCondicaoPagamentoTexto(params: {
           ? "Cartão de Débito"
           : params.formaPagamento === "CartaoCredito"
             ? "Cartão de Crédito"
-            : "Boleto Bancário";
+            : params.formaPagamento === "Transferencia"
+              ? "Transferência / TED"
+              : params.formaPagamento === "NaRetirada"
+                ? "Pago na Retirada"
+                : "Boleto Bancário";
 
   if (params.condicaoPagamento === "faturado") {
     const dias = Math.max(1, params.prazoFaturamentoDias ?? 30);

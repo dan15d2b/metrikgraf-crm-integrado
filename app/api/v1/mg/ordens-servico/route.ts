@@ -19,6 +19,8 @@ import {
   loadSingleOrdemServicoOrg,
   registrarPagamentoOsOrg,
 } from "@/lib/metrikgraf/ordens-servico/repo";
+import { planejarPagamentosIniciaisOs } from "@/lib/metrikgraf/ordens-servico/defaults";
+import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import { OsEtapaKanbanEnum } from "@/lib/metrikgraf/validators/ordensServico";
 import { enviarOsClienteWhatsApp } from "@/lib/metrikgraf/integracao/whatsappOsCliente";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +41,7 @@ const fromOrcamentoBodySchema = z.object({
     .optional(),
   condicaoPagamentoTexto: z.string().trim().max(160).optional(),
   valorEntrada: z.number().finite().min(0).optional(),
+  parcelas: z.number().int().min(1).max(24).optional(),
   artePronta: z.boolean().optional(),
   prazoEntrega: z.string().trim().optional(),
   bloquearProducaoSemSinal: z.boolean().optional(),
@@ -175,29 +178,31 @@ export async function POST(req: NextRequest): Promise<Response> {
 
       const entradaBruta =
         d.valorEntrada !== undefined ? d.valorEntrada : record.valorEntradaPrevisto;
-      if (
-        osRes.created &&
-        d.marcarSinalPago &&
-        entradaBruta > 0 &&
-        record.pagamentos.every((p) => p.status !== "pago")
-      ) {
-        const payRes = await registrarPagamentoOsOrg(
-          supabase,
-          authz.org.orgId,
-          authz.user.id,
-          record.id,
-          {
-            descricao: `Sinal — ${record.formaPagamentoPrevista}`,
-            formaPagamento: record.formaPagamentoPrevista,
-            parcelas: 1,
-            valorBruto: entradaBruta,
-            taxaPct: 0,
-            taxaRepassada: false,
-            status: "pago",
-          },
-          { requestId },
-        );
-        record = payRes.os;
+      if (osRes.created && record.pagamentos.length === 0 && record.valorTotal > 0) {
+        const configFinanceira = await obterConfigFinanceiraOrg(supabase, authz.org.orgId);
+        const pagamentosPlanejados = planejarPagamentosIniciaisOs({
+          valorTotal: record.valorTotal,
+          valorEntrada: entradaBruta,
+          marcarEntradaPaga: Boolean(d.marcarSinalPago),
+          formaPagamento: record.formaPagamentoPrevista,
+          parcelas: d.parcelas ?? 1,
+          condicaoPagamento: record.condicaoPagamento,
+          condicaoPagamentoTexto: record.condicaoPagamentoTexto,
+          prazoEntregaIso: record.prazoEntrega,
+          configFinanceira,
+        });
+
+        for (let i = 0; i < pagamentosPlanejados.length; i++) {
+          const payRes = await registrarPagamentoOsOrg(
+            supabase,
+            authz.org.orgId,
+            authz.user.id,
+            record.id,
+            pagamentosPlanejados[i]!,
+            { requestId, ordemOverride: i + 1 },
+          );
+          record = payRes.os;
+        }
       }
 
       let whatsappSent = false;

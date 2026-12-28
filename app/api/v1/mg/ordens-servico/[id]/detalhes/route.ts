@@ -2,11 +2,30 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { handleMgRepoError } from "@/lib/metrikgraf/apiHelpers";
+import { assertOrgRecordExists } from "@/lib/metrikgraf/cadastros/repo";
+import {
+  podeVerCustosMargem,
+  resolvePapelVisibilidade,
+} from "@/lib/metrikgraf/orcamentos/visibilidade";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+function sanitizarMaterialPorPapel(
+  row: Record<string, unknown>,
+  podeVerCustos: boolean,
+): Record<string, unknown> {
+  if (podeVerCustos) return row;
+  return {
+    ...row,
+    custo_unitario: 0,
+    custo_total: 0,
+  };
+}
 
 const PostSchema = z.discriminatedUnion("action", [
   z.object({
@@ -64,6 +83,19 @@ export async function GET(
 
   const supabase = await createClient();
   const orgId = authz.org.orgId;
+  const visRole = resolvePapelVisibilidade({
+    role: authz.org.role,
+    isPlatformAdmin: authz.user.is_platform_admin,
+    support: Boolean(authz.user.support),
+  });
+  const podeVerCustos = podeVerCustosMargem(visRole);
+
+  try {
+    await assertOrgRecordExists(supabase, "mg_ordens_servico", id, orgId, "Ordem de Serviço");
+  } catch (err) {
+    return handleMgRepoError(err, requestId, "Ordem de Serviço não encontrada.");
+  }
+
   const [etRes, matRes, entRes] = await Promise.all([
     supabase
       .from("mg_os_etapas")
@@ -95,10 +127,15 @@ export async function GET(
     );
   }
 
+  const materiais = ((matRes.data ?? []) as Array<Record<string, unknown>>).map((row) =>
+    sanitizarMaterialPorPapel(row, podeVerCustos),
+  );
+
   return ok({
     etapas: etRes.data ?? [],
-    materiais: matRes.data ?? [],
+    materiais,
     entregas: entRes.data ?? [],
+    podeVerCustos,
   }, { requestId });
 }
 
@@ -126,7 +163,19 @@ export async function POST(
 
   const supabase = await createClient();
   const orgId = authz.org.orgId;
+  const visRole = resolvePapelVisibilidade({
+    role: authz.org.role,
+    isPlatformAdmin: authz.user.is_platform_admin,
+    support: Boolean(authz.user.support),
+  });
+  const podeVerCustos = podeVerCustosMargem(visRole);
   const d = parsed.data;
+
+  try {
+    await assertOrgRecordExists(supabase, "mg_ordens_servico", id, orgId, "Ordem de Serviço");
+  } catch (err) {
+    return handleMgRepoError(err, requestId, "Ordem de Serviço não encontrada.");
+  }
 
   if (d.action === "add_etapa") {
     const { count } = await supabase
@@ -151,6 +200,15 @@ export async function POST(
       .select("*")
       .single();
     if (error) return fail("os_etapa_insert_error", error.message, 500, { requestId });
+    await audit({
+      action: "mg.os_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_ordens_servico",
+      resourceId: id,
+      requestId,
+      metadata: { detalhes_action: "add_etapa", nome_etapa: d.nome_etapa },
+    });
     return ok({ etapa: data }, { status: 201, requestId });
   }
 
@@ -172,11 +230,21 @@ export async function POST(
       .select("*")
       .single();
     if (error) return fail("os_etapa_update_error", error.message, 500, { requestId });
+    await audit({
+      action: "mg.os_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_ordens_servico",
+      resourceId: id,
+      requestId,
+      metadata: { detalhes_action: "update_etapa", etapa_id: d.etapa_id, status: d.status ?? null },
+    });
     return ok({ etapa: data }, { requestId });
   }
 
   if (d.action === "add_material") {
-    const custoTotal = Math.round(d.qtd_prevista * d.custo_unitario * 100) / 100;
+    const custoUnitario = podeVerCustos ? d.custo_unitario : 0;
+    const custoTotal = Math.round(d.qtd_prevista * custoUnitario * 100) / 100;
     const { data, error } = await supabase
       .from("mg_os_materiais")
       .insert({
@@ -186,22 +254,48 @@ export async function POST(
         unidade: d.unidade,
         qtd_prevista: d.qtd_prevista,
         qtd_consumida: d.qtd_consumida,
-        custo_unitario: d.custo_unitario,
+        custo_unitario: custoUnitario,
         custo_total: custoTotal,
         observacoes: d.observacoes,
       })
       .select("*")
       .single();
     if (error) return fail("os_material_insert_error", error.message, 500, { requestId });
-    return ok({ material: data }, { status: 201, requestId });
+    await audit({
+      action: "mg.os_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_ordens_servico",
+      resourceId: id,
+      requestId,
+      metadata: { detalhes_action: "add_material", descricao: d.descricao },
+    });
+    return ok(
+      { material: sanitizarMaterialPorPapel(data as Record<string, unknown>, podeVerCustos) },
+      { status: 201, requestId },
+    );
   }
 
   if (d.action === "toggle_material_baixado") {
+    const { data: existingMat } = await supabase
+      .from("mg_os_materiais")
+      .select("qtd_prevista, custo_unitario")
+      .eq("organization_id", orgId)
+      .eq("os_id", id)
+      .eq("id", d.material_id)
+      .maybeSingle();
+
     const patch: Record<string, unknown> = {
       baixado: d.baixado,
       updated_at: new Date().toISOString(),
     };
-    if (d.qtd_consumida !== undefined) patch.qtd_consumida = d.qtd_consumida;
+    if (d.qtd_consumida !== undefined) {
+      patch.qtd_consumida = d.qtd_consumida;
+      const existing = existingMat as { qtd_prevista?: number; custo_unitario?: number } | null;
+      const custoUnit = Number(existing?.custo_unitario ?? 0);
+      const baseQtd = d.qtd_consumida > 0 ? d.qtd_consumida : Number(existing?.qtd_prevista ?? 0);
+      patch.custo_total = Math.round(baseQtd * custoUnit * 100) / 100;
+    }
     const { data, error } = await supabase
       .from("mg_os_materiais")
       .update(patch)
@@ -211,7 +305,23 @@ export async function POST(
       .select("*")
       .single();
     if (error) return fail("os_material_update_error", error.message, 500, { requestId });
-    return ok({ material: data }, { requestId });
+    await audit({
+      action: "mg.os_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_ordens_servico",
+      resourceId: id,
+      requestId,
+      metadata: {
+        detalhes_action: "toggle_material_baixado",
+        material_id: d.material_id,
+        baixado: d.baixado,
+      },
+    });
+    return ok(
+      { material: sanitizarMaterialPorPapel(data as Record<string, unknown>, podeVerCustos) },
+      { requestId },
+    );
   }
 
   const { data, error } = await supabase
@@ -227,5 +337,18 @@ export async function POST(
     .select("*")
     .single();
   if (error) return fail("os_entrega_insert_error", error.message, 500, { requestId });
+  await audit({
+    action: "mg.os_updated",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "mg_ordens_servico",
+    resourceId: id,
+    requestId,
+    metadata: {
+      detalhes_action: "add_entrega",
+      quantidade_entregue: d.quantidade_entregue,
+      recebedor_nome: d.recebedor_nome,
+    },
+  });
   return ok({ entrega: data }, { status: 201, requestId });
 }

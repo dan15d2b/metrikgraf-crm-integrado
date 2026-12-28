@@ -16,6 +16,8 @@ export const FormaPagamentoOrcamentoEnum = z.enum([
   "CartaoDebito",
   "CartaoCredito",
   "BoletoPJ",
+  "Transferencia",
+  "NaRetirada",
 ]);
 export type FormaPagamentoOrcamento = z.infer<typeof FormaPagamentoOrcamentoEnum>;
 

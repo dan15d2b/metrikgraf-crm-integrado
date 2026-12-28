@@ -10,8 +10,13 @@ import { mapOrcamentoRow } from "@/lib/metrikgraf/orcamentos/repo";
 import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
 import { calcularFechamentoFinanceiro } from "@/lib/metrikgraf/orcamentos/fechamento";
 import { buildOrdemServicoFromOrcamento } from "@/lib/metrikgraf/ordens-servico/defaults";
+import { sincronizarEtapasEMateriaisOs } from "@/lib/metrikgraf/ordens-servico/syncDetalhes";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
-import type { OsEtapaKanban, OsStatusArte } from "@/lib/metrikgraf/validators/ordensServico";
+import {
+  OsSnapshotProducaoSchema,
+  type OsEtapaKanban,
+  type OsStatusArte,
+} from "@/lib/metrikgraf/validators/ordensServico";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 
 export interface CriarOsDeOrcamentoOpcoes {
@@ -773,6 +778,21 @@ export async function criarOsDeOrcamento(
 
   const osId = String((insertedOs as { id: string }).id);
   const osCode = String((insertedOs as { codigo_exibicao?: string }).codigo_exibicao ?? numeroOs);
+
+  const parsedSnapForSync = OsSnapshotProducaoSchema.safeParse(snapshotProducaoJson);
+  if (parsedSnapForSync.success) {
+    const osCfg = configFinanceira.os_estoque_fin_config_json;
+    await sincronizarEtapasEMateriaisOs(supabase, orgId, osId, parsedSnapForSync.data, {
+      gerarEtapasAuto: osCfg?.gerar_etapas_auto_os !== false,
+      baixarEstoqueAuto: osCfg?.baixar_estoque_auto_os !== false,
+    }).catch((syncErr) => {
+      logger.warn("criarOsDeOrcamento: falha não-bloqueante ao sincronizar etapas/materiais", {
+        organizationId: orgId,
+        osId,
+        erro: syncErr instanceof Error ? syncErr.message : String(syncErr),
+      });
+    });
+  }
 
   const { error: updOrcErr } = await supabase
     .from("mg_orcamentos")

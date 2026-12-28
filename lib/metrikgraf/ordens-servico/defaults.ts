@@ -231,19 +231,179 @@ export function addBusinessDaysIso(days: number, from = new Date()): string {
   return dt.toISOString();
 }
 
+export const FORMAS_PAGAMENTO_OS_OPTIONS: Array<{
+  id: FormaPagamentoOrcamento;
+  label: string;
+}> = [
+  { id: "Pix", label: "PIX" },
+  { id: "Dinheiro", label: "Dinheiro" },
+  { id: "CartaoDebito", label: "Débito" },
+  { id: "CartaoCredito", label: "Crédito" },
+  { id: "BoletoPJ", label: "Boleto" },
+  { id: "Transferencia", label: "TED / Transf." },
+  { id: "NaRetirada", label: "Na Retirada" },
+];
+
+export function formatFormaPagamentoLabel(forma: FormaPagamentoOrcamento, parcelas = 1): string {
+  if (forma === "CartaoCredito" && parcelas > 1) return `Crédito ${parcelas}×`;
+  if (forma === "CartaoCredito") return "Crédito";
+  if (forma === "CartaoDebito") return "Débito";
+  if (forma === "BoletoPJ") return "Boleto PJ";
+  if (forma === "Transferencia") return "Transferência";
+  if (forma === "NaRetirada") return "Na Retirada";
+  return forma;
+}
+
 export function computeTaxaPagamentoOs(
   forma: FormaPagamentoOrcamento,
   parcelas: number,
   configFinanceira: ConfigFinanceiraCompleta,
 ): number {
   if (forma === "Pix") return configFinanceira.taxa_pix_pct ?? 0;
-  if (forma === "Dinheiro" || forma === "BoletoPJ") return configFinanceira.taxa_dinheiro_pct ?? 0;
+  if (
+    forma === "Dinheiro" ||
+    forma === "BoletoPJ" ||
+    forma === "Transferencia" ||
+    forma === "NaRetirada"
+  ) {
+    return configFinanceira.taxa_dinheiro_pct ?? 0;
+  }
   if (forma === "CartaoDebito") return configFinanceira.taxa_debito_pct ?? 0;
   if (forma === "CartaoCredito") {
     const p = Math.min(12, Math.max(1, Math.round(parcelas || 1)));
     return configFinanceira.taxas_credito_parcelas_json?.[p] ?? 3.19;
   }
   return 0;
+}
+
+export function planejarPagamentosIniciaisOs(params: {
+  valorTotal: number;
+  valorEntrada: number;
+  marcarEntradaPaga: boolean;
+  formaPagamento: FormaPagamentoOrcamento;
+  parcelas?: number;
+  condicaoPagamento: OrcamentoRecord["condicaoPagamento"];
+  condicaoPagamentoTexto?: string | null;
+  prazoEntregaIso?: string | null;
+  prazoFaturamentoDias?: number;
+  configFinanceira: ConfigFinanceiraCompleta;
+  nowIso?: string;
+}): OsPagamentoInput[] {
+  const total = Math.max(0, Math.round((Number(params.valorTotal) || 0) * 100) / 100);
+  if (total <= 0) return [];
+
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const todayYmd = nowIso.slice(0, 10);
+  const prazoEntregaYmd =
+    params.prazoEntregaIso && params.prazoEntregaIso.length >= 10
+      ? params.prazoEntregaIso.slice(0, 10)
+      : todayYmd;
+
+  const entrada = Math.max(
+    0,
+    Math.min(total, Math.round((Number(params.valorEntrada) || 0) * 100) / 100),
+  );
+  const saldo = Math.max(0, Math.round((total - entrada) * 100) / 100);
+  const parcelas =
+    params.formaPagamento === "CartaoCredito"
+      ? Math.min(24, Math.max(1, Math.round(params.parcelas ?? 1)))
+      : 1;
+  const formaLabel = formatFormaPagamentoLabel(params.formaPagamento, parcelas);
+  const taxaEntrada = computeTaxaPagamentoOs(
+    params.formaPagamento,
+    entrada >= total - 0.01 ? parcelas : 1,
+    params.configFinanceira,
+  );
+  const taxaSaldo = computeTaxaPagamentoOs(
+    params.formaPagamento,
+    parcelas,
+    params.configFinanceira,
+  );
+
+  // Caso 1: Entrada parcial + Saldo restante na entrega
+  if (entrada > 0 && saldo > 0.01) {
+    const pct = Math.round((entrada / total) * 100);
+    const formaEntradaLabel = formatFormaPagamentoLabel(params.formaPagamento, 1);
+    return [
+      {
+        descricao: `Sinal ${pct}% — ${formaEntradaLabel}`,
+        formaPagamento: params.formaPagamento,
+        parcelas: 1,
+        valorBruto: entrada,
+        taxaPct: taxaEntrada,
+        taxaRepassada: false,
+        status: params.marcarEntradaPaga ? "pago" : "pendente",
+        dataVencimento: todayYmd,
+        pagoEm: params.marcarEntradaPaga ? nowIso : null,
+        observacao: null,
+      },
+      {
+        descricao: `Saldo na entrega — ${formaLabel}`,
+        formaPagamento: params.formaPagamento,
+        parcelas,
+        valorBruto: saldo,
+        taxaPct: taxaSaldo,
+        taxaRepassada: false,
+        status: "pendente",
+        dataVencimento: prazoEntregaYmd,
+        pagoEm: null,
+        observacao: "Receber na liberação / entrega",
+      },
+    ];
+  }
+
+  // Caso 2: 100% integral (À vista / Cartão integral)
+  if (entrada >= total - 0.01) {
+    return [
+      {
+        descricao:
+          params.formaPagamento === "CartaoCredito" && parcelas > 1
+            ? `Cartão Crédito ${parcelas}×`
+            : `Integral — ${formaLabel}`,
+        formaPagamento: params.formaPagamento,
+        parcelas,
+        valorBruto: total,
+        taxaPct: taxaEntrada,
+        taxaRepassada: false,
+        status: params.marcarEntradaPaga ? "pago" : "pendente",
+        dataVencimento: todayYmd,
+        pagoEm: params.marcarEntradaPaga ? nowIso : null,
+        observacao: params.condicaoPagamentoTexto?.trim() || null,
+      },
+    ];
+  }
+
+  // Caso 3: Sem entrada (Faturado / Boleto / Pago na Retirada)
+  const vencFaturado = (() => {
+    if (
+      params.condicaoPagamento === "faturado" &&
+      params.prazoFaturamentoDias &&
+      params.prazoFaturamentoDias > 0
+    ) {
+      const dt = new Date(nowIso);
+      dt.setUTCDate(dt.getUTCDate() + Math.round(params.prazoFaturamentoDias));
+      return dt.toISOString().slice(0, 10);
+    }
+    return prazoEntregaYmd;
+  })();
+
+  return [
+    {
+      descricao:
+        params.condicaoPagamento === "faturado"
+          ? `Faturado — ${formaLabel}`
+          : `Pagamento na entrega — ${formaLabel}`,
+      formaPagamento: params.formaPagamento,
+      parcelas,
+      valorBruto: total,
+      taxaPct: taxaSaldo,
+      taxaRepassada: false,
+      status: "pendente",
+      dataVencimento: vencFaturado,
+      pagoEm: null,
+      observacao: params.condicaoPagamentoTexto?.trim() || "Receber no vencimento / entrega",
+    },
+  ];
 }
 
 export function computeValorLiquidoPagamento(
@@ -317,20 +477,8 @@ export function computeOsFinanceiro(
   const formasUnicas = Array.from(
     new Set(
       os.pagamentos.length > 0
-        ? os.pagamentos.map((p) =>
-            p.formaPagamento === "CartaoCredito" && p.parcelas > 1
-              ? `Crédito ${p.parcelas}×`
-              : p.formaPagamento === "BoletoPJ"
-                ? "Boleto PJ"
-                : p.formaPagamento === "CartaoDebito"
-                  ? "Débito"
-                  : p.formaPagamento,
-          )
-        : [
-            os.formaPagamentoPrevista === "BoletoPJ"
-              ? "Boleto PJ"
-              : os.formaPagamentoPrevista,
-          ],
+        ? os.pagamentos.map((p) => formatFormaPagamentoLabel(p.formaPagamento, p.parcelas))
+        : [formatFormaPagamentoLabel(os.formaPagamentoPrevista, 1)],
     ),
   );
 

@@ -20,6 +20,7 @@ import {
   Printer,
   Receipt,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Square,
@@ -138,6 +139,7 @@ export function OsWorkspaceView({
   loading,
   selectedOsId,
   canSeeOsFinance = true,
+  canSeeMaterialCosts = false,
   canEmitFiscal = true,
   canInactivateOs = true,
   canDeletePagamento = true,
@@ -152,6 +154,7 @@ export function OsWorkspaceView({
   onDismissAlertaPerdido,
   onOpenRegistrarPagamento,
   onDarBaixaPagamento,
+  onEstornarPagamento,
   onDeletePagamento,
   onOpenPrintA4,
   onInactivateOs,
@@ -164,6 +167,7 @@ export function OsWorkspaceView({
   loading: boolean;
   selectedOsId: string | null;
   canSeeOsFinance?: boolean;
+  canSeeMaterialCosts?: boolean;
   canEmitFiscal?: boolean;
   canInactivateOs?: boolean;
   canDeletePagamento?: boolean;
@@ -181,6 +185,7 @@ export function OsWorkspaceView({
   onDismissAlertaPerdido?: (os: OrdemServicoRecord) => void;
   onOpenRegistrarPagamento: (os: OrdemServicoRecord) => void;
   onDarBaixaPagamento: (os: OrdemServicoRecord, pagamentoId: string) => void;
+  onEstornarPagamento?: (os: OrdemServicoRecord, pagamentoId: string) => void;
   onDeletePagamento: (os: OrdemServicoRecord, pagamentoId: string) => void;
   onOpenPrintA4: (os: OrdemServicoRecord, via: OsPrintVia) => void;
   onInactivateOs: (os: OrdemServicoRecord) => void;
@@ -519,16 +524,64 @@ export function OsWorkspaceView({
 
   const handleCopyLinkPublicoOs = async (os: OrdemServicoRecord) => {
     try {
-      const res = await apiClient.get<{ url: string }>(
+      const res = await apiClient.get<{ data?: { url?: string }; url?: string }>(
         `/api/v1/mg/ordens-servico/${encodeURIComponent(os.id)}/link-publico`,
       );
-      if (res?.url) {
-        await navigator.clipboard.writeText(res.url);
+      const url = res?.data?.url ?? res?.url;
+      if (url) {
+        await navigator.clipboard.writeText(url);
         toast.success(`Link de acompanhamento da ${os.codigoExibicao} copiado!`);
+      } else {
+        toast.error("Não foi possível obter a URL de acompanhamento.");
       }
     } catch {
       toast.error("Não foi possível gerar o link de acompanhamento.");
     }
+  };
+
+  const confirmAndInactivateOs = (os: OrdemServicoRecord) => {
+    const fin = computeOsFinanceiro(os);
+    const msg =
+      fin.totalPagoBruto > 0
+        ? `Arquivar/cancelar a ${os.codigoExibicao} (${os.cliente.nomeRazao})?\n\nAs parcelas pendentes serão canceladas no Financeiro. O valor já pago (${formatBRL(fin.totalPagoBruto)}) será mantido no histórico para você decidir se estorna.`
+        : `Arquivar/cancelar a ${os.codigoExibicao} (${os.cliente.nomeRazao})?\n\nAs parcelas pendentes vinculadas no Financeiro também serão canceladas.`;
+    if (typeof window !== "undefined" && !window.confirm(msg)) return;
+    onInactivateOs(os);
+  };
+
+  const confirmAndDeletePagamento = (
+    os: OrdemServicoRecord,
+    pagId: string,
+    descricao: string,
+    valorBruto: number,
+  ) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Excluir o lançamento "${descricao}" (${formatBRL(valorBruto)}) da ${os.codigoExibicao}?\n\nO lançamento correspondente no Financeiro será cancelado.`,
+      )
+    ) {
+      return;
+    }
+    onDeletePagamento(os, pagId);
+  };
+
+  const confirmAndEstornarPagamento = (
+    os: OrdemServicoRecord,
+    pagId: string,
+    descricao: string,
+    valorBruto: number,
+  ) => {
+    if (!onEstornarPagamento) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Estornar o pagamento "${descricao}" (${formatBRL(valorBruto)}) para Pendente?`,
+      )
+    ) {
+      return;
+    }
+    onEstornarPagamento(os, pagId);
   };
 
   return (
@@ -1186,7 +1239,7 @@ export function OsWorkspaceView({
                   {canInactivateOs && (
                     <button
                       type="button"
-                      onClick={() => onInactivateOs(activeOs)}
+                      onClick={() => confirmAndInactivateOs(activeOs)}
                       title={t("Arquivar O.S.")}
                       aria-label={t("Arquivar O.S.")}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:opacity-85"
@@ -1231,7 +1284,7 @@ export function OsWorkspaceView({
                     {canInactivateOs && (
                       <button
                         type="button"
-                        onClick={() => onInactivateOs(activeOs)}
+                        onClick={() => confirmAndInactivateOs(activeOs)}
                         className="rounded-lg px-3 py-1.5 text-xs font-semibold"
                         style={{
                           backgroundColor: "var(--crm-coral)",
@@ -1464,7 +1517,7 @@ export function OsWorkspaceView({
                                 {formatBRL(pag.valorBruto)}
                               </span>
                               <div className="flex items-center gap-1.5">
-                                {!isPago && (
+                                {!isPago && pag.status !== "estornado" && (
                                   <button
                                     type="button"
                                     onClick={() => onDarBaixaPagamento(activeOs, pag.id)}
@@ -1478,10 +1531,36 @@ export function OsWorkspaceView({
                                     {t("Dar Baixa")}
                                   </button>
                                 )}
+                                {isPago && onEstornarPagamento && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      confirmAndEstornarPagamento(
+                                        activeOs,
+                                        pag.id,
+                                        pag.descricao,
+                                        pag.valorBruto,
+                                      )
+                                    }
+                                    title={t("Estornar para Pendente")}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition hover:border-[var(--crm-accent)]"
+                                    style={{ borderColor: "var(--crm-border-strong)" }}
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                    {t("Estornar")}
+                                  </button>
+                                )}
                                 {canDeletePagamento && (
                                   <button
                                     type="button"
-                                    onClick={() => onDeletePagamento(activeOs, pag.id)}
+                                    onClick={() =>
+                                      confirmAndDeletePagamento(
+                                        activeOs,
+                                        pag.id,
+                                        pag.descricao,
+                                        pag.valorBruto,
+                                      )
+                                    }
                                     aria-label={t("Excluir lançamento")}
                                     className="rounded-md p-1"
                                     style={{ color: "var(--crm-coral-fg)" }}
@@ -1594,6 +1673,29 @@ export function OsWorkspaceView({
 
               {effectiveTab === "producao" && (
                 <div className="space-y-3.5 text-[13px]">
+                  {activeOs.estoqueBaixadoEm && (
+                    <div
+                      className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--crm-accent-soft)",
+                        borderColor: "var(--crm-accent)",
+                        color: "var(--crm-accent)",
+                      }}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {t("Estoque já baixado automaticamente")}
+                      </span>
+                      <span className="font-mono text-[11px]">
+                        {new Date(activeOs.estoqueBaixadoEm).toLocaleString(locale, {
+                          day: "2-digit",
+                          month: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                  )}
                   <div
                     className="space-y-3 rounded-xl border p-3.5"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
@@ -1735,9 +1837,13 @@ export function OsWorkspaceView({
 
                   <div className="pt-2">
                     <OsDetalhesGePanel
+                      key={activeOs.id}
                       osId={activeOs.id}
                       quantidadeTotal={activeOs.quantidade}
                       unidadeComercial={activeOs.unidadeComercial}
+                      canSeeCosts={canSeeMaterialCosts}
+                      etapaAtual={activeOs.etapaKanban}
+                      onMarcarEntregue={() => onMoveEtapa(activeOs, "entregue")}
                     />
                   </div>
                 </div>
@@ -1750,18 +1856,22 @@ export function OsWorkspaceView({
                       {t("Prazo de Entrega")}
                     </label>
                     <input
+                      key={`prazo-${activeOs.id}-${activeOs.prazoEntrega}`}
                       type="datetime-local"
-                      value={(() => {
+                      defaultValue={(() => {
                         const dt = new Date(activeOs.prazoEntrega);
                         if (Number.isNaN(dt.getTime())) return "";
                         const pad = (n: number) => String(n).padStart(2, "0");
                         return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
                       })()}
-                      onChange={(e) => {
+                      onBlur={(e) => {
                         if (!e.target.value) return;
                         const dt = new Date(e.target.value);
                         if (Number.isNaN(dt.getTime())) return;
-                        onUpdateEntregaObs(activeOs, { prazoEntrega: dt.toISOString() });
+                        const nextIso = dt.toISOString();
+                        if (nextIso !== activeOs.prazoEntrega) {
+                          onUpdateEntregaObs(activeOs, { prazoEntrega: nextIso });
+                        }
                       }}
                       className="h-10 w-full rounded-xl border px-3 text-[13px] font-semibold outline-hidden"
                       style={{

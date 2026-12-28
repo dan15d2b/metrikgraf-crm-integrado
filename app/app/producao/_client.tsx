@@ -21,6 +21,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { subscribeWorkspaceTabCommands } from "@/lib/ui/workspace-tabs";
 import { ApiError } from "@/lib/api/types";
+import { formatBRL } from "@/lib/metrikgraf/format";
 import { roleAtLeast } from "@/lib/auth/types";
 import type { FinishRecord, MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
 import type { ClienteRecord, ProdutoTemplateRecord } from "@/lib/metrikgraf/comercial/defaults";
@@ -299,12 +300,29 @@ export function ProducaoOsClient({
   const handleInactivateOs = async (os: OrdemServicoRecord) => {
     setSaving(true);
     try {
-      await apiClient.delete<{ data: { id: string; ativo: false } }>(
-        `/api/v1/mg/ordens-servico/${os.id}`,
-      );
+      const { data: res } = await apiClient.delete<{
+        data: {
+          id: string;
+          ativo: false;
+          parcelasPendentesCanceladas?: number;
+          valorPagoMantido?: number;
+        };
+      }>(`/api/v1/mg/ordens-servico/${os.id}`);
       setOrdens((prev) => prev.filter((item) => item.id !== os.id));
       setSelectedOsId((prev) => (prev === os.id ? null : prev));
-      toast.success(`${os.codigoExibicao} ${t("arquivada.")}`);
+      const canceladas = Number(res?.parcelasPendentesCanceladas ?? 0);
+      const pagoMantido = Number(res?.valorPagoMantido ?? 0);
+      if (pagoMantido > 0) {
+        toast.warning(
+          `${os.codigoExibicao} arquivada${canceladas > 0 ? ` (${canceladas} parcela(s) pendente(s) cancelada(s))` : ""}. Atenção: ${formatBRL(pagoMantido)} já pago foi mantido no Financeiro — estorne lá se houver devolução ao cliente.`,
+        );
+      } else if (canceladas > 0) {
+        toast.success(
+          `${os.codigoExibicao} arquivada e ${canceladas} parcela(s) pendente(s) cancelada(s) no Financeiro.`,
+        );
+      } else {
+        toast.success(`${os.codigoExibicao} ${t("arquivada.")}`);
+      }
     } catch (err) {
       toast.error(extractMgApiError(err, t("Não foi possível arquivar a O.S.")));
     } finally {
@@ -317,6 +335,7 @@ export function ProducaoOsClient({
     sourceOrcamentoId?: string,
     opts?: {
       itemIndex?: number;
+      selectedItemIndexes?: number[];
       marcarSinalPago?: boolean;
       modalidadeEntrega?: string;
       valorEntrada?: number;
@@ -329,6 +348,9 @@ export function ProducaoOsClient({
         ? {
             orcamentoId: sourceOrcamentoId,
             itemIndex: opts?.itemIndex ?? 0,
+            ...(opts?.selectedItemIndexes && opts.selectedItemIndexes.length > 0
+              ? { selectedItemIndexes: opts.selectedItemIndexes }
+              : {}),
             marcarSinalPago: opts?.marcarSinalPago ?? false,
             modalidadeEntrega: opts?.modalidadeEntrega ?? payload.modalidadeEntrega,
             localEntrega: payload.localEntrega,
@@ -337,6 +359,7 @@ export function ProducaoOsClient({
           }
         : {
             ...payload,
+            marcarSinalPago: opts?.marcarSinalPago ?? false,
             enviarWhatsappCliente: opts?.enviarWhatsappCliente ?? true,
           };
 
@@ -402,6 +425,24 @@ export function ProducaoOsClient({
       toast.success(`${os.codigoExibicao}: ${t("baixa de pagamento confirmada.")}`);
     } catch (err) {
       toast.error(extractMgApiError(err, t("Erro ao confirmar baixa de pagamento.")));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEstornarPagamento = async (os: OrdemServicoRecord, pagamentoId: string) => {
+    setSaving(true);
+    try {
+      const { data: res } = await apiClient.patch<{
+        data: { record: OrdemServicoRecord };
+      }>(`/api/v1/mg/ordens-servico/${os.id}/pagamentos`, {
+        pagamentoId,
+        status: "pendente",
+      });
+      upsertOsLocal(res.record);
+      toast.success(`${os.codigoExibicao}: ${t("pagamento estornado para pendente.")}`);
+    } catch (err) {
+      toast.error(extractMgApiError(err, t("Erro ao estornar pagamento.")));
     } finally {
       setSaving(false);
     }
@@ -524,6 +565,7 @@ export function ProducaoOsClient({
         loading={loading}
         selectedOsId={selectedOsId}
         canSeeOsFinance
+        canSeeMaterialCosts={isManagerOrAbove}
         canEmitFiscal={isManagerOrAbove}
         canInactivateOs={isManagerOrAbove}
         canDeletePagamento={isManagerOrAbove}
@@ -539,6 +581,7 @@ export function ProducaoOsClient({
         onDismissAlertaPerdido={handleDismissAlertaPerdido}
         onOpenRegistrarPagamento={(os) => setPaymentModalOs(os)}
         onDarBaixaPagamento={(os, pagId) => void handleDarBaixaPagamento(os, pagId)}
+        onEstornarPagamento={(os, pagId) => void handleEstornarPagamento(os, pagId)}
         onDeletePagamento={(os, pagId) => void handleDeletePagamento(os, pagId)}
         onOpenPrintA4={(os, via) => setPrintState({ open: true, os, via })}
         onInactivateOs={(os) => void handleInactivateOs(os)}

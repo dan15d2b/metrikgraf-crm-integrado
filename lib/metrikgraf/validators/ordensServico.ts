@@ -187,7 +187,7 @@ export const OrdemServicoCreateSchema = z.object({
   orcamentoItemId: z.string().optional().nullable(),
   marcarOrcamentoConvertido: z.boolean().default(true),
   cliente: OsClienteSnapshotSchema,
-  vendedorNome: z.string().trim().min(1).default("Daniel Brito"),
+  vendedorNome: z.string().trim().min(1).default("Atendimento Comercial"),
   tituloServico: z.string().trim().min(2, "Informe o título do serviço."),
   tipoOrcamentoNome: z.string().trim().default("Produção Gráfica"),
   quantidade: z.number().finite().positive().default(1),

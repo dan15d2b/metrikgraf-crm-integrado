@@ -22,11 +22,13 @@ import {
   computeValorLiquidoPagamento,
   DEFAULT_OS_CHECKLIST,
   formatCodigoOs,
+  planejarPagamentosIniciaisOs,
   type OrdemServicoRecord,
   type OsDocumentoFiscalResumo,
   type OsFinanceiroResumo,
   type OsPagamentoRecord,
 } from "@/lib/metrikgraf/ordens-servico/defaults";
+import { sincronizarEtapasEMateriaisOs } from "@/lib/metrikgraf/ordens-servico/syncDetalhes";
 import { obterConfigFinanceiraOrg } from "@/lib/metrikgraf/rkw/repo";
 import {
   CondicaoPagamentoEnum,
@@ -504,74 +506,34 @@ export async function criarOsManualOrg(
   }
 
   // Sincroniza automaticamente Etapas de Produção (mg_os_etapas) e Materiais Empenhados (mg_os_materiais)
-  // a partir do snapshot técnico do orçamento (paridade GE4 OS-2Et + OS-3Mat).
-  const etapasToInsert =
-    payload.snapshotProducao.roteiro.length > 0
-      ? payload.snapshotProducao.roteiro.map((r, idx) => ({
-          organization_id: orgId,
-          os_id: insertedId,
-          ordem: idx + 1,
-          nome_etapa: `${r.etapa}${r.planoNome ? ` — ${r.planoNome}` : ""}`,
-          setor: r.etapa.toLowerCase().includes("impr") ? "Impressão" : "Acabamento",
-          maquina_nome: r.equipamentoProcesso,
-          tempo_previsto_min: r.tempoMin,
-          status: "pendente",
-          observacoes: [r.tiragemText, r.parametros].filter(Boolean).join(" • "),
-        }))
-      : payload.snapshotProducao.planos.map((pl, idx) => ({
-          organization_id: orgId,
-          os_id: insertedId,
-          ordem: idx + 1,
-          nome_etapa: `Impressão — ${pl.nome}`,
-          setor: "Impressão",
-          maquina_nome: pl.maquinaNome,
-          tempo_previsto_min: pl.tempoMin,
-          status: "pendente",
-          observacoes: `${pl.cores} • ${pl.formatoCorteLabel}`,
-        }));
+  await sincronizarEtapasEMateriaisOs(supabase, orgId, insertedId, payload.snapshotProducao, {
+    gerarEtapasAuto: osCfg?.gerar_etapas_auto_os !== false,
+    baixarEstoqueAuto: osCfg?.baixar_estoque_auto_os !== false,
+  });
 
-  if (osCfg?.gerar_etapas_auto_os !== false && etapasToInsert.length > 0) {
-    await supabase.from("mg_os_etapas").insert(etapasToInsert);
-  }
+  const marcarSinalPagoManual = rawInput.marcarSinalPago === true;
+  const pagamentosToCreate =
+    payload.pagamentos.length > 0
+      ? payload.pagamentos
+      : payload.valorTotal > 0
+        ? planejarPagamentosIniciaisOs({
+            valorTotal: payload.valorTotal,
+            valorEntrada: payload.valorEntradaPrevisto,
+            marcarEntradaPaga: marcarSinalPagoManual,
+            formaPagamento: payload.formaPagamentoPrevista,
+            parcelas:
+              typeof rawInput.parcelas === "number" && Number.isFinite(rawInput.parcelas)
+                ? Math.trunc(rawInput.parcelas)
+                : 1,
+            condicaoPagamento: payload.condicaoPagamento,
+            condicaoPagamentoTexto: payload.condicaoPagamentoTexto,
+            prazoEntregaIso: prazoEntregaEfetivo,
+            configFinanceira: configFin,
+          })
+        : [];
 
-  const materiaisToInsert = [
-    ...payload.snapshotProducao.planos.map((pl) => ({
-      organization_id: orgId,
-      os_id: insertedId,
-      substrato_id: pl.substratoId && isUuid(pl.substratoId) ? pl.substratoId : null,
-      descricao: `${pl.nome} — ${pl.substratoNome}`,
-      unidade: pl.substratoTipo === "bobina" ? "m²" : pl.substratoTipo === "chapa" ? "chapa" : "fl",
-      qtd_prevista:
-        pl.substratoTipo === "bobina"
-          ? pl.metrosQuadradosTotais
-          : pl.folhasInteirasEstoque || pl.folhasBrutasMaquina,
-      qtd_consumida: 0,
-      custo_unitario: 0,
-      custo_total: 0,
-      baixado: false,
-      observacoes: pl.instrucaoAlmoxarifado || pl.formatoCorteLabel,
-    })),
-    ...payload.snapshotProducao.insumosExtras.map((ins) => ({
-      organization_id: orgId,
-      os_id: insertedId,
-      substrato_id: null,
-      descricao: ins.nome,
-      unidade: ins.unidade || "un",
-      qtd_prevista: ins.quantidade,
-      qtd_consumida: 0,
-      custo_unitario: 0,
-      custo_total: 0,
-      baixado: false,
-      observacoes: "Material / Insumo extra do orçamento",
-    })),
-  ];
-
-  if (osCfg?.baixar_estoque_auto_os !== false && materiaisToInsert.length > 0) {
-    await supabase.from("mg_os_materiais").insert(materiaisToInsert);
-  }
-
-  for (let i = 0; i < payload.pagamentos.length; i++) {
-    const p = payload.pagamentos[i]!;
+  for (let i = 0; i < pagamentosToCreate.length; i++) {
+    const p = pagamentosToCreate[i]!;
     await registrarPagamentoOsOrg(supabase, orgId, userId, insertedId, p, {
       requestId: opts?.requestId,
       ordemOverride: i + 1,
@@ -1077,14 +1039,20 @@ export async function inativarOsOrg(
   userId: string,
   osId: string,
   requestId?: string,
-): Promise<{ id: string; ativo: false }> {
+): Promise<{
+  id: string;
+  ativo: false;
+  parcelasPendentesCanceladas: number;
+  valorPagoMantido: number;
+}> {
   if (!isUuid(osId)) {
     throw new RepoError("validation_failed", "Identificador de Ordem de Serviço inválido.", 422);
   }
 
+  const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from("mg_ordens_servico")
-    .update({ ativo: false, updated_at: new Date().toISOString() })
+    .update({ ativo: false, updated_at: nowIso })
     .eq("organization_id", orgId)
     .eq("id", osId)
     .select("id, codigo_exibicao")
@@ -1092,6 +1060,54 @@ export async function inativarOsOrg(
 
   if (error) throwOsPgError(error, "cancelar/arquivar Ordem de Serviço");
   if (!data) throw new RepoError("not_found", "Ordem de Serviço não encontrada.", 404);
+
+  // Regra aprovada: cancelar automaticamente APENAS parcelas pendentes;
+  // manter valores já pagos no histórico e retornar o total pago para aviso na tela.
+  const { data: pagsRows, error: pagsErr } = await supabase
+    .from("mg_os_pagamentos")
+    .select("id, status, valor_bruto")
+    .eq("organization_id", orgId)
+    .eq("os_id", osId);
+
+  if (pagsErr) throwOsPgError(pagsErr, "consultar pagamentos ao arquivar Ordem de Serviço");
+
+  const pags = (pagsRows ?? []) as Array<{ id: string; status: string; valor_bruto: number }>;
+  const pendentesIds = pags.filter((p) => p.status === "pendente").map((p) => p.id);
+  const valorPagoMantido =
+    Math.round(
+      pags
+        .filter((p) => p.status === "pago")
+        .reduce((sum, p) => sum + Number(p.valor_bruto ?? 0), 0) * 100,
+    ) / 100;
+
+  let parcelasPendentesCanceladas = 0;
+
+  if (pendentesIds.length > 0) {
+    const { error: estErr } = await supabase
+      .from("mg_os_pagamentos")
+      .update({ status: "estornado", updated_at: nowIso })
+      .eq("organization_id", orgId)
+      .eq("os_id", osId)
+      .in("id", pendentesIds);
+    if (estErr) throwOsPgError(estErr, "cancelar parcelas pendentes da Ordem de Serviço");
+  }
+
+  const { data: canceledFinRows, error: finCancelErr } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .update({ status: "cancelado", updated_at: nowIso })
+    .eq("organization_id", orgId)
+    .eq("os_id", osId)
+    .eq("status", "pendente")
+    .select("id");
+
+  if (finCancelErr) {
+    throwOsPgError(finCancelErr, "cancelar títulos pendentes no financeiro ao arquivar O.S.");
+  }
+
+  parcelasPendentesCanceladas = Math.max(
+    pendentesIds.length,
+    Array.isArray(canceledFinRows) ? canceledFinRows.length : 0,
+  );
 
   await audit({
     action: "mg.os_updated",
@@ -1103,10 +1119,17 @@ export async function inativarOsOrg(
     metadata: {
       inactivated: true,
       codigo_os: (data as { codigo_exibicao?: string }).codigo_exibicao ?? null,
+      parcelas_pendentes_canceladas: parcelasPendentesCanceladas,
+      valor_pago_mantido: valorPagoMantido,
     },
   });
 
-  return { id: String((data as { id: string }).id), ativo: false };
+  return {
+    id: String((data as { id: string }).id),
+    ativo: false,
+    parcelasPendentesCanceladas,
+    valorPagoMantido,
+  };
 }
 
 export interface RegistrarPagamentoOsResult {

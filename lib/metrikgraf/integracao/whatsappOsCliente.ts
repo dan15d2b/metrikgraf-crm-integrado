@@ -218,6 +218,7 @@ export async function enviarOsClienteWhatsApp(
   const fin = computeOsFinanceiro(os);
   const prazoFmt = os.prazoEntrega
     ? new Date(os.prazoEntrega).toLocaleString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -269,7 +270,9 @@ export async function enviarOsClienteWhatsApp(
       const pdfBuffer = await renderOsClientePdfBuffer({
         codigoOs: os.codigoExibicao,
         codigoOrcamento: os.orcamentoCodigo,
-        dataEmissao: new Date().toLocaleDateString("pt-BR"),
+        dataEmissao: new Date().toLocaleDateString("pt-BR", {
+          timeZone: "America/Sao_Paulo",
+        }),
         prazoEntrega: prazoFmt,
         modalidadeEntrega: os.modalidadeEntrega,
         localEntrega: os.localEntrega,
