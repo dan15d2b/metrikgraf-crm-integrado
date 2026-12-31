@@ -136,6 +136,7 @@ export const EstruturaMetalonConfigSchema = z.object({
 
 export const SobraAcabamentoConfigSchema = z.object({
   enabled: z.boolean().default(false),
+  tipoSobra: z.enum(["bolsa", "bainha"]).optional(),
   modo: z
     .enum([
       "cima_baixo",
@@ -155,6 +156,38 @@ export const SobraAcabamentoConfigSchema = z.object({
   direitaCm: z.number().finite().min(0).max(200).default(0),
 });
 export type SobraAcabamentoConfig = z.infer<typeof SobraAcabamentoConfigSchema>;
+
+export const CorteChapaModoEnum = z.enum(["padrao_serra", "router_cnc", "laser"]);
+export type CorteChapaModo = z.infer<typeof CorteChapaModoEnum>;
+
+export const CorteChapaConfigSchema = z.object({
+  modoCorte: CorteChapaModoEnum.default("padrao_serra"),
+  /** Corte Padrão / Serra / Guilhotina: espaçamento mínimo entre peças (mm). */
+  espacamentoPadraoMm: z.number().finite().min(0).max(50).default(8),
+  /** Router CNC (Aspire): diâmetro da fresa (mm) + folga de segurança (mm). */
+  diametroFresaMm: z.number().finite().min(0.5).max(30).default(6),
+  folgaSegurancaMm: z.number().finite().min(0).max(50).default(2),
+  tipoFresa: z.string().trim().max(100).default("Helicoidal 1 Corte Upcut"),
+  passesZ: z.number().int().min(1).max(20).default(2),
+  /** Corte a Laser: kerf + folga + parâmetros de produção para O.S. */
+  kerfMm: z.number().finite().min(0).max(5).default(0.3),
+  folgaLaserMm: z.number().finite().min(0).max(30).default(1.7),
+  potenciaPct: z.number().finite().min(1).max(100).default(75),
+  velocidadeMmS: z.number().finite().min(1).max(1000).default(18),
+  passesLaser: z.number().int().min(1).max(20).default(1),
+  operacaoLaser: z.enum(["corte", "gravacao", "corte_gravacao"]).default("corte"),
+  /** Margem perimetral de fixação/esquadro nas bordas da chapa (mm). */
+  margemBordaMm: z.number().finite().min(0).max(100).default(15),
+});
+export type CorteChapaConfig = z.infer<typeof CorteChapaConfigSchema>;
+
+export const BobinaNestingConfigSchema = z.object({
+  /** Margem lateral reservada aos roletes (pinch rollers) de cada lado da bobina (cm). */
+  margemRoletesCm: z.number().finite().min(0).max(20).default(2),
+  /** Espaçamento / corredor entre peças na bobina (mm). */
+  espacamentoPecasMm: z.number().finite().min(0).max(200).default(10),
+});
+export type BobinaNestingConfig = z.infer<typeof BobinaNestingConfigSchema>;
 
 export const TintaBrancaUvConfigSchema = z.object({
   enabled: z.boolean().default(false),
@@ -209,8 +242,12 @@ export const OrcamentoPlanoDraftSchema = z.object({
   rotatedManual: z.boolean().default(false),
   /** Modo de rotação na bobina: auto (melhor aproveitamento), 0° ou 90°. */
   bobinaRotacaoModo: z.enum(["auto", "0", "90"]).optional(),
-  /** Sobra unificada para acabamento / bolsa / revestimento em Comunicação Visual. */
+  /** Sobra unificada para acabamento / bolsa / bainha em Comunicação Visual. */
   sobraAcabamentoConfig: SobraAcabamentoConfigSchema.optional(),
+  /** Parâmetros de corte dinâmico para chapas rígidas (Serra, Router CNC, Corte a Laser). */
+  corteChapaConfig: CorteChapaConfigSchema.optional(),
+  /** Parâmetros de nesting de bobina/plotter (margem dos roletes e espaçamento entre peças). */
+  bobinaNestingConfig: BobinaNestingConfigSchema.optional(),
   montagemManualOverride: z.number().int().min(1).max(500).nullable().default(null),
   /** Tiro e Retiro (TR — ex.: '9TR' = 9 frente + 9 verso = 18 pçs/fl). */
   tiroRetiro: z.boolean().optional(),

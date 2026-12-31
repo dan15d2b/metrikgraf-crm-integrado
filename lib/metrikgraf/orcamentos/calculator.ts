@@ -59,6 +59,9 @@ import {
   calcularTintaBrancaUvPlano,
 } from "@/lib/metrikgraf/orcamentos/extrasTecnicos";
 import {
+  resolveCorteChapaSpacingMm,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
+import {
   getFatorUnidadeComercial,
   resolveQuantidadeProducao,
 } from "@/lib/metrikgraf/orcamentos/numberFormat";
@@ -190,6 +193,27 @@ export interface F5CalculoResumo {
   cfAtingidoValor: number;
 }
 
+export interface ChapaNestingPreviewData {
+  chapaLarguraCm: number;
+  chapaAlturaCm: number;
+  margemBordaCm: number;
+  espacamentoCorteCm: number;
+  chapasNecessarias: number;
+  pecasNaChapa1: number;
+  aproveitamentoPct: number;
+  retalhoLivreWCm: number;
+  retalhoLivreHCm: number;
+  bandejasChapa1: Array<{
+    id: string;
+    titulo: string;
+    xCm: number;
+    yCm: number;
+    wCm: number;
+    hCm: number;
+    rotacionada90: boolean;
+  }>;
+}
+
 export interface CalculatedPlanoResult {
   planoId: string;
   planoNome: string;
@@ -239,6 +263,8 @@ export interface CalculatedPlanoResult {
   precoKgSubstrato?: number;
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
+  bobinaRotated90?: boolean;
+  chapaNestingPreview?: ChapaNestingPreviewData | null;
   tempoMinCalculado: number;
   tempoMinAplicado: number;
   formatoCorteLabel: string;
@@ -1239,6 +1265,8 @@ function evaluateSingleMachineOnPlano(params: {
   precoKgSubstrato?: number;
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
+  bobinaRotated90?: boolean;
+  chapaNestingPreview?: ChapaNestingPreviewData | null;
   tempoMinCalculado: number;
   tempoMinAplicado: number;
   velocidadeNominalAplicada: number;
@@ -1432,6 +1460,10 @@ function evaluateSingleMachineOnPlano(params: {
       margemBordaChapaMm: 15,
     };
 
+    const corteSpacing = plano.corteChapaConfig
+      ? resolveCorteChapaSpacingMm(plano.corteChapaConfig)
+      : null;
+
     const chapaRes = calcularNestingChapaAcm({
       tipoServico: cfg.tipoServico,
       fatiamentoModo: cfg.fatiamentoModo,
@@ -1450,12 +1482,43 @@ function evaluateSingleMachineOnPlano(params: {
       juntaDilatacaoMm: cfg.juntaDilatacaoCm * 10,
       chapaLarguraCm: Math.max(30, substrate.largura_mm / 10),
       chapaAlturaCm: Math.max(30, substrate.altura_mm / 10),
-      diametroFresaMm: cfg.diametroFresaMm,
-      distanciaEntrePecasMm: cfg.distanciaEntrePecasMm,
-      margemBordaChapaMm: cfg.margemBordaChapaMm,
+      diametroFresaMm: corteSpacing ? corteSpacing.fresaOuKerfMm : cfg.diametroFresaMm,
+      distanciaEntrePecasMm: corteSpacing ? corteSpacing.folgaMm : cfg.distanciaEntrePecasMm,
+      margemBordaChapaMm: corteSpacing ? corteSpacing.bordaMm : cfg.margemBordaChapaMm,
       quantidade: qty,
       custoChapaUnitario: params.custoUnitarioSub,
     });
+
+    const bandejasChapa1Raw = chapaRes.bandejas.filter((b) => b.chapaIndice === 1);
+    const uniqueYRows = new Set(bandejasChapa1Raw.map((b) => Math.round(b.yCm * 10)));
+    const rowsChapa1 = Math.max(1, uniqueYRows.size);
+    const maxColsRow = Math.max(
+      1,
+      ...Array.from(uniqueYRows).map(
+        (yk) => bandejasChapa1Raw.filter((b) => Math.round(b.yCm * 10) === yk).length,
+      ),
+    );
+    const pecasNaChapa1 = Math.max(1, chapaRes.chapas[0]?.pecasCount ?? bandejasChapa1Raw.length ?? 1);
+    const chapaNestingPreview: ChapaNestingPreviewData = {
+      chapaLarguraCm: chapaRes.chapaLarguraCm,
+      chapaAlturaCm: chapaRes.chapaAlturaCm,
+      margemBordaCm: chapaRes.margemBordaCm,
+      espacamentoCorteCm: chapaRes.espacamentoCorteCm,
+      chapasNecessarias: chapaRes.chapasInteirasNecessarias,
+      pecasNaChapa1,
+      aproveitamentoPct: chapaRes.chapas[0]?.aproveitamentoPct ?? chapaRes.aproveitamentoMedioPct,
+      retalhoLivreWCm: chapaRes.chapas[0]?.retalhoLivreWCm ?? 0,
+      retalhoLivreHCm: chapaRes.chapas[0]?.retalhoLivreHCm ?? 0,
+      bandejasChapa1: bandejasChapa1Raw.slice(0, 60).map((b) => ({
+        id: b.id,
+        titulo: b.titulo,
+        xCm: b.xCm,
+        yCm: b.yCm,
+        wCm: b.rotacionada90 ? b.alturaPlanificadaCm : b.larguraPlanificadaCm,
+        hCm: b.rotacionada90 ? b.larguraPlanificadaCm : b.alturaPlanificadaCm,
+        rotacionada90: b.rotacionada90,
+      })),
+    };
 
     const areaM2 = round(
       ((plano.larguraCm * plano.alturaCm) / 10000) * qty,
@@ -1582,7 +1645,7 @@ function evaluateSingleMachineOnPlano(params: {
           custoAcessoriosEditorial,
         2,
       ),
-      pecasPorFolha: chapaRes.bandejas.length,
+      pecasPorFolha: pecasNaChapa1,
       folhasLiquidas: usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias,
       folhasPerda: 0,
       folhasBrutas: usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias,
@@ -1592,13 +1655,14 @@ function evaluateSingleMachineOnPlano(params: {
       corteMaqWCm: folhaMaeWCm,
       corteMaqHCm: folhaMaeHCm,
       formatoCorteN: 1,
-      colunas: Math.max(1, chapaRes.bandejas.length),
-      linhas: 1,
+      colunas: maxColsRow,
+      linhas: rowsChapa1,
       aparaPct: usaFracaoM2 ? round(quebraChapaPct, 2) : round(Math.max(0, 100 - (chapaRes.aproveitamentoMedioPct ?? 85)), 2),
       pesoEstimadoKg: round((usaFracaoM2 ? fracoesChapa : chapaRes.chapasInteirasNecessarias) * (substrate.peso_kg || 0), 2),
       ...densMeta,
       metrosLinearesBobina: 0,
       metrosQuadradosTotais: usaFracaoM2 ? areaCobrancaM2 : areaM2,
+      chapaNestingPreview,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
       velocidadeNominalAplicada: speedCfg.velocidadeNominal,
@@ -1628,7 +1692,12 @@ function evaluateSingleMachineOnPlano(params: {
         Math.max(30, substrate.largura_mm / 10),
         Math.max(30, machine.formato_max_w_mm / 10)
       ),
-      margemLateralMm: machine.margem_lateral_mm || 10,
+      margemLateralMm: plano.bobinaNestingConfig
+        ? Math.round(Math.max(0, plano.bobinaNestingConfig.margemRoletesCm) * 10)
+        : (machine.margem_lateral_mm || 10),
+      espacamentoPecasMm: plano.bobinaNestingConfig
+        ? Math.max(0, plano.bobinaNestingConfig.espacamentoPecasMm)
+        : 0,
       sobreposicaoEmendaMm: Math.max(10, Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) * 10),
       perdaInicialMetros: 0.5,
       rotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
@@ -1724,6 +1793,7 @@ function evaluateSingleMachineOnPlano(params: {
       ...densMeta,
       metrosLinearesBobina: bobRes.metrosLinearesBrutos,
       metrosQuadradosTotais: m2Totais,
+      bobinaRotated90: bobRes.rotacionada90,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
       velocidadeNominalAplicada: speedCfg.velocidadeNominal,
@@ -3586,6 +3656,8 @@ export function calcularItemOrcamento(
       precoKgSubstrato: evaluated.precoKgSubstrato,
       metrosLinearesBobina: evaluated.metrosLinearesBobina,
       metrosQuadradosTotais: evaluated.metrosQuadradosTotais,
+      bobinaRotated90: evaluated.bobinaRotated90,
+      chapaNestingPreview: evaluated.chapaNestingPreview ?? null,
       tempoMinCalculado: evaluated.tempoMinCalculado,
       tempoMinAplicado: tempoMinAplicadoFinal,
       velocidadeNominalAplicada: evaluated.velocidadeNominalAplicada,

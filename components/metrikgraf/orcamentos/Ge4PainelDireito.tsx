@@ -1609,7 +1609,7 @@ export function Ge4PainelDireito({
         </div>
       )}
 
-      {/* BLOCO INFERIOR DIREITO: Visualização em 3 Fases (Folha Mãe -> Máquina -> Peça Final) */}
+      {/* BLOCO INFERIOR DIREITO: Visualização de Aproveitamento (Folha Mãe -> Máquina | Plotter | Chapa) */}
       {rightTab !== "mem" && activePlano && (
         <div className="rounded-xl border border-border-strong bg-surface p-2.5 shadow-2xs">
           <div className="mb-2 flex items-center justify-between px-1">
@@ -1626,7 +1626,11 @@ export function Ge4PainelDireito({
             </button>
           </div>
           <SheetDiagram3Fases
-            data={buildSheetDiagramDataFromPlano(activePlano, activePlanoCalc)}
+            data={buildSheetDiagramDataFromPlano(
+              activePlano,
+              activePlanoCalc,
+              activeItem.quantidade,
+            )}
             onExpand={onExpandNesting}
             planoIndex={Math.max(0, activeItem.planos.findIndex((p) => p.id === activePlano.id))}
             totalPlanos={activeItem.planos.length}

@@ -1,8 +1,11 @@
 import { z } from "zod";
 import {
+  BobinaNestingConfigSchema,
   ClienteSnapshotSchema,
   CondicaoPagamentoEnum,
+  CorteChapaConfigSchema,
   FormaPagamentoOrcamentoEnum,
+  SobraAcabamentoConfigSchema,
 } from "@/lib/metrikgraf/validators/orcamentos";
 
 export const OsEtapaKanbanEnum = z.enum([
@@ -124,6 +127,10 @@ export const OsPlanoSnapshotSchema = z.object({
   tempoMin: z.number().finite().nonnegative().default(0),
   metrosLinearesBobina: z.number().finite().nonnegative().default(0),
   metrosQuadradosTotais: z.number().finite().nonnegative().default(0),
+  aparaPct: z.number().finite().nonnegative().nullable().optional(),
+  corteChapaConfig: CorteChapaConfigSchema.nullable().optional(),
+  bobinaNestingConfig: BobinaNestingConfigSchema.nullable().optional(),
+  sobraAcabamentoConfig: SobraAcabamentoConfigSchema.nullable().optional(),
   instrucaoAlmoxarifado: z.string().default(""),
   estruturaMetalon: OsEstruturaMetalonSnapshotSchema.nullable().optional().default(null),
 });

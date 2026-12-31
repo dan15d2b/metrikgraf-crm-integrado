@@ -7,6 +7,10 @@ import {
   buildSheetDiagramDataFromOsPlano,
   SheetDiagram3Fases,
 } from "@/components/metrikgraf/shared/SheetDiagram3Fases";
+import {
+  formatBobinaSetupResumoOs,
+  formatCorteChapaResumoOs,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
@@ -699,6 +703,26 @@ export function OsPdfA4Modal({
                                         )}
                                       </div>
                                     </div>
+
+                                    {(() => {
+                                      const setupLine =
+                                        pl.substratoTipo === "chapa" && pl.corteChapaConfig
+                                          ? formatCorteChapaResumoOs(pl.corteChapaConfig)
+                                          : pl.substratoTipo === "bobina"
+                                            ? formatBobinaSetupResumoOs(
+                                                pl.bobinaNestingConfig,
+                                                pl.sobraAcabamentoConfig,
+                                                pl.comercialWCm,
+                                                pl.comercialHCm,
+                                              )
+                                            : "";
+                                      if (!setupLine) return null;
+                                      return (
+                                        <div className="mt-1.5 rounded-sm border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[9.5px] font-bold text-slate-800">
+                                          {t("Setup Produção:")} {setupLine}
+                                        </div>
+                                      );
+                                    })()}
 
                                     <div className="mt-2">
                                       <SheetDiagram3Fases

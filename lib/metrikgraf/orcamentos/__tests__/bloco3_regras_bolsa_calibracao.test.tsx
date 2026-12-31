@@ -124,7 +124,7 @@ describe("Bloco 3 — Bolsa para Banner (12cm Cima/Baixo ou Laterais) e Lona c/ 
     expect(lona4.resumo).toContain("+5cm nos 4 lados");
   });
 
-  it("botões rápidos de bolsa na ficha técnica alternam 12cm cima/baixo, 12cm laterais e 5cm 4 lados em 1 clique", () => {
+  it("checkboxes Bolsa e Bainha só exibem controles quando marcados e permitem editar posição e tamanho em cm", () => {
     function Harness() {
       const [plano, setPlano] = useState(() =>
         createBlankPlanoOrcamento({
@@ -174,14 +174,25 @@ describe("Bloco 3 — Bolsa para Banner (12cm Cima/Baixo ou Laterais) e Lona c/ 
 
     render(<Harness />);
 
-    fireEvent.click(screen.getByText("Banner Cima/Baixo (12cm)"));
+    // Inicialmente nada marcado -> campos extras ocultos
+    expect(screen.queryByTestId("bolsa-sobra-resumo")).toBeNull();
+
+    // Marca Bolsa (padrão 12cm cima/baixo -> 80x144 cm)
+    fireEvent.click(screen.getByTestId("toggle-sobra-bolsa"));
     expect(screen.getByTestId("bolsa-sobra-resumo").textContent).toContain("80×144 cm");
 
-    fireEvent.click(screen.getByText("Banner Laterais (12cm)"));
+    // Muda posição da Bolsa para Laterais -> 104x120 cm
+    const selectPos = screen.getByLabelText(/Posição da bolsa/i);
+    fireEvent.change(selectPos, { target: { value: "laterais" } });
     expect(screen.getByTestId("bolsa-sobra-resumo").textContent).toContain("104×120 cm");
 
-    fireEvent.click(screen.getByText("Lona c/ Ilhós • 4 lados (5cm)"));
+    // Marca Bainha (padrão 5cm nos 4 lados -> 90x130 cm)
+    fireEvent.click(screen.getByTestId("toggle-sobra-bainha"));
     expect(screen.getByTestId("bolsa-sobra-resumo").textContent).toContain("90×130 cm");
+
+    // Desmarca Bainha -> volta a ocultar campos extras
+    fireEvent.click(screen.getByTestId("toggle-sobra-bainha"));
+    expect(screen.queryByTestId("bolsa-sobra-resumo")).toBeNull();
   });
 
   it("telemetria visual de bobina reflete exatamente a bolsa/sobra e rotação 90° (Bug A15)", () => {

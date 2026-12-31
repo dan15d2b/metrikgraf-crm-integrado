@@ -41,6 +41,10 @@ import {
   buildSheetDiagramDataFromOsPlano,
   SheetDiagram3Fases,
 } from "@/components/metrikgraf/shared/SheetDiagram3Fases";
+import {
+  formatBobinaSetupResumoOs,
+  formatCorteChapaResumoOs,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
 import type { OsPrintVia } from "@/components/metrikgraf/ordens-servico/OsPdfA4Modal";
 import { OsDetalhesGePanel } from "@/components/metrikgraf/ordens-servico/OsDetalhesGePanel";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
@@ -1741,8 +1745,36 @@ export function OsWorkspaceView({
                               <div className="font-mono text-xs font-semibold" style={{ color: "var(--crm-accent)" }}>
                                 {pl.instrucaoAlmoxarifado}
                               </div>
+                              {(() => {
+                                const setupLine =
+                                  pl.substratoTipo === "chapa" && pl.corteChapaConfig
+                                    ? formatCorteChapaResumoOs(pl.corteChapaConfig)
+                                    : pl.substratoTipo === "bobina"
+                                      ? formatBobinaSetupResumoOs(
+                                          pl.bobinaNestingConfig,
+                                          pl.sobraAcabamentoConfig,
+                                          pl.comercialWCm,
+                                          pl.comercialHCm,
+                                        )
+                                      : "";
+                                if (!setupLine || pl.instrucaoAlmoxarifado.includes(setupLine)) {
+                                  return null;
+                                }
+                                return (
+                                  <div
+                                    className="rounded-md border px-2 py-1 font-mono text-[11px] font-semibold"
+                                    style={{
+                                      backgroundColor: "var(--crm-surface-muted)",
+                                      borderColor: "var(--crm-border)",
+                                      color: "var(--crm-text)",
+                                    }}
+                                  >
+                                    {setupLine}
+                                  </div>
+                                );
+                              })()}
 
-                              {/* Imposição Técnica Unificada em 3 Fases */}
+                              {/* Imposição / Nesting Técnico Dinâmico */}
                               <SheetDiagram3Fases
                                 data={buildSheetDiagramDataFromOsPlano(pl)}
                                 planoIndex={itemPlanos.indexOf(pl)}

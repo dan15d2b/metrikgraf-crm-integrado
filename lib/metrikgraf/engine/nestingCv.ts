@@ -7,6 +7,8 @@ export interface BobinaNestingInput {
   quantidade: number;
   bocaBobinaCm: number;
   margemLateralMm?: number;
+  /** Espaçamento / corredor entre peças na bobina (mm). Padrão 0 (mantém compatibilidade). */
+  espacamentoPecasMm?: number;
   sobreposicaoEmendaMm?: number;
   perdaInicialMetros?: number;
   /** "auto" escolhe a orientação de menor consumo; "0" fixa 0°; "90" força giro de 90°. */
@@ -46,6 +48,7 @@ export interface ResultadoNestingBobina {
 export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNestingBobina {
   const sangriaCm = Math.max(0, input.sangriaMm) / 10;
   const margemCm = Math.max(0, input.margemLateralMm ?? 10) / 10;
+  const gapCm = Math.max(0, input.espacamentoPecasMm ?? 0) / 10;
   const emendaCm = Math.max(0, input.sobreposicaoEmendaMm ?? 20) / 10;
   const perdaM = Math.max(0, input.perdaInicialMetros ?? 0.5);
   const qty = Math.max(1, Math.trunc(input.quantidade) || 1);
@@ -61,21 +64,29 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
   const permiteGiradoSemEmenda = cabeGirado && rotacaoModo !== "0";
 
   if (permiteNormalSemEmenda || permiteGiradoSemEmenda) {
-    const cols0 = permiteNormalSemEmenda ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaWCm)) : 0;
-    const linM0 = cols0 > 0 ? (Math.ceil(qty / cols0) * pecaBrutaHCm) / 100 : Number.POSITIVE_INFINITY;
+    const cols0 = permiteNormalSemEmenda
+      ? Math.max(1, Math.floor((bocaUtilCm + gapCm) / (pecaBrutaWCm + gapCm)))
+      : 0;
+    const rows0 = cols0 > 0 ? Math.ceil(qty / cols0) : 0;
+    const linM0 =
+      cols0 > 0 ? (rows0 * pecaBrutaHCm + Math.max(0, rows0 - 1) * gapCm) / 100 : Number.POSITIVE_INFINITY;
 
-    const cols90 = permiteGiradoSemEmenda ? Math.max(1, Math.floor(bocaUtilCm / pecaBrutaHCm)) : 0;
-    const linM90 = cols90 > 0 ? (Math.ceil(qty / cols90) * pecaBrutaWCm) / 100 : Number.POSITIVE_INFINITY;
+    const cols90 = permiteGiradoSemEmenda
+      ? Math.max(1, Math.floor((bocaUtilCm + gapCm) / (pecaBrutaHCm + gapCm)))
+      : 0;
+    const rows90 = cols90 > 0 ? Math.ceil(qty / cols90) : 0;
+    const linM90 =
+      cols90 > 0 ? (rows90 * pecaBrutaWCm + Math.max(0, rows90 - 1) * gapCm) / 100 : Number.POSITIVE_INFINITY;
 
     const usar90 = rotacaoModo === "90" ? true : rotacaoModo === "0" ? false : linM90 < linM0;
     const cols = usar90 ? cols90 : cols0;
     const wNaBoca = usar90 ? pecaBrutaHCm : pecaBrutaWCm;
     const compPecaCm = usar90 ? pecaBrutaWCm : pecaBrutaHCm;
     const linhas = Math.ceil(qty / cols);
-    const metrosLinearesLiquidos = round((linhas * compPecaCm) / 100, 3);
+    const metrosLinearesLiquidos = round((linhas * compPecaCm + Math.max(0, linhas - 1) * gapCm) / 100, 3);
     const metrosLinearesBrutos = round(metrosLinearesLiquidos + perdaM, 3);
     const metrosQuadradosTotais = round(metrosLinearesBrutos * (input.bocaBobinaCm / 100), 3);
-    const larguraOcupada = cols * wNaBoca;
+    const larguraOcupada = cols * wNaBoca + Math.max(0, cols - 1) * gapCm;
     const aproveitamentoBocaPct = round(Math.min(100, (larguraOcupada / input.bocaBobinaCm) * 100), 1);
 
     const faixas: FaixaBobinaItem[] = Array.from({ length: cols }, (_, i) => ({

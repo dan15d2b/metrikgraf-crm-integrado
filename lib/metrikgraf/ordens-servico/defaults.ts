@@ -5,6 +5,12 @@ import {
   type CatalogoCalculo,
 } from "@/lib/metrikgraf/orcamentos/calculator";
 import { sanitizeTextoSemTerceirizacao } from "@/lib/metrikgraf/orcamentos/cvRules";
+import {
+  defaultCorteChapaConfig,
+  formatBobinaSetupResumoOs,
+  formatCorteChapaResumoOs,
+  inferirModoCorteChapa,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
 import type {
   ConfigFinanceiraCompleta,
   OrcamentoRecord,
@@ -508,12 +514,14 @@ function buildInstrucaoAlmoxarifado(params: {
   bandejasQtd: number;
   metrosLineares: number;
   metrosQuadrados: number;
+  setupExtra?: string;
 }): string {
+  const extra = params.setupExtra ? ` • ${params.setupExtra}` : "";
   if (params.substratoTipo === "chapa") {
-    return `Retirar ${params.folhasInteirasEstoque} chapa(s) (${params.stockWCm}×${params.stockHCm} cm) → usinar/cortar ${params.bandejasQtd} peça(s) conforme plano CNC`;
+    return `Retirar ${params.folhasInteirasEstoque} chapa(s) (${params.stockWCm}×${params.stockHCm} cm) → usinar/cortar ${params.bandejasQtd} peça(s)${extra}`;
   }
   if (params.substratoTipo === "bobina") {
-    return `Separar bobina ${params.stockWCm} cm → imprimir ${formatNumberBR(params.metrosLineares, 2, 2)} m lineares (${formatNumberBR(params.metrosQuadrados, 2, 2)} m² c/ sangria)`;
+    return `Separar bobina ${params.stockWCm} cm → imprimir ${formatNumberBR(params.metrosLineares, 2, 2)} m lineares (${formatNumberBR(params.metrosQuadrados, 2, 2)} m² c/ sangria)${extra}`;
   }
   return `Retirar ${params.folhasInteirasEstoque} fls inteiras (${params.stockWCm}×${params.stockHCm} cm) → cortar em ${params.folhasBrutasMaquina} fls (${params.formatoCorteLabel} • ${formatNumberBR(params.cutWCm, 1, 1)}×${formatNumberBR(params.cutHCm, 1, 1)} cm)`;
 }
@@ -810,6 +818,28 @@ export function buildOrdemServicoFromOrcamento(params: {
       const maqNomeResolved =
         calcPlano?.machine?.nome ?? planoDraft.maquinaNome ?? "Equipamento padrão";
 
+      const resolvedCorteChapa =
+        substratoTipo === "chapa"
+          ? (planoDraft.corteChapaConfig ??
+              defaultCorteChapaConfig(inferirModoCorteChapa(calcPlano?.machine)))
+          : null;
+      const resolvedBobinaCfg =
+        substratoTipo === "bobina" ? (planoDraft.bobinaNestingConfig ?? null) : null;
+      const resolvedSobraCfg = planoDraft.sobraAcabamentoConfig?.enabled
+        ? planoDraft.sobraAcabamentoConfig
+        : null;
+      const setupExtraTexto =
+        substratoTipo === "chapa"
+          ? formatCorteChapaResumoOs(resolvedCorteChapa)
+          : substratoTipo === "bobina"
+            ? formatBobinaSetupResumoOs(
+                resolvedBobinaCfg,
+                resolvedSobraCfg,
+                planoDraft.larguraCm,
+                planoDraft.alturaCm,
+              )
+            : "";
+
       return {
         planoId: uniquePlanoId,
         itemId: itemDraft.id,
@@ -848,7 +878,10 @@ export function buildOrdemServicoFromOrcamento(params: {
         cols,
         rows,
         effectiveUp,
-        rotated: tel?.rotated ?? false,
+        rotated:
+          substratoTipo === "bobina"
+            ? Boolean(calcPlano?.bobinaRotated90 ?? planoDraft.rotatedManual)
+            : (tel?.rotated ?? false),
         gripperMm: pInput?.gripperMm ?? 12,
         maquinaNome: maqNomeResolved,
         maquinaCodigo: planoDraft.maquinaCodigo ?? null,
@@ -856,6 +889,10 @@ export function buildOrdemServicoFromOrcamento(params: {
         tempoMin: Math.round((calcPlano?.tempoMinAplicado ?? 0) * 10) / 10,
         metrosLinearesBobina: metrosLin,
         metrosQuadradosTotais: metrosM2,
+        aparaPct: calcPlano?.aparaPct ?? null,
+        corteChapaConfig: resolvedCorteChapa,
+        bobinaNestingConfig: resolvedBobinaCfg,
+        sobraAcabamentoConfig: resolvedSobraCfg,
         instrucaoAlmoxarifado: buildInstrucaoAlmoxarifado({
           substratoTipo,
           folhasInteirasEstoque: folhasInteiras,
@@ -868,6 +905,7 @@ export function buildOrdemServicoFromOrcamento(params: {
           bandejasQtd,
           metrosLineares: metrosLin,
           metrosQuadrados: metrosM2,
+          setupExtra: setupExtraTexto,
         }),
         estruturaMetalon,
       };
@@ -892,6 +930,23 @@ export function buildOrdemServicoFromOrcamento(params: {
             ? `${pl.folhasInteirasEstoque} chapa(s)`
             : `${pl.folhasBrutasMaquina.toLocaleString("pt-BR")} fls`;
       const densidadeTexto = pl.densidade === "Media" ? "Média" : pl.densidade;
+      const setupRotExtra =
+        pl.substratoTipo === "chapa" && pl.corteChapaConfig
+          ? formatCorteChapaResumoOs(pl.corteChapaConfig)
+          : pl.substratoTipo === "bobina"
+            ? formatBobinaSetupResumoOs(
+                pl.bobinaNestingConfig,
+                pl.sobraAcabamentoConfig,
+                pl.comercialWCm,
+                pl.comercialHCm,
+              )
+            : "";
+      const etapaChapaLabel =
+        pl.corteChapaConfig?.modoCorte === "laser"
+          ? "Corte a Laser"
+          : pl.corteChapaConfig?.modoCorte === "router_cnc"
+            ? "Corte CNC / Router"
+            : "Corte / Preparação";
       pushRot({
         id: `rot-imp-${pl.planoId}`,
         itemId: itemDraft.id,
@@ -900,17 +955,21 @@ export function buildOrdemServicoFromOrcamento(params: {
         etapa:
           pl.cores === "sem_impressao"
             ? pl.substratoTipo === "chapa"
-              ? "Corte CNC / Usinagem"
+              ? etapaChapaLabel
               : "Corte / Preparação"
             : "Impressão",
         planoNome: pl.nome,
         equipamentoProcesso: pl.maquinaNome,
         tiragemText: tiragemTexto,
         tempoMin: Math.max(5, Math.round(pl.tempoMin)),
-        parametros:
+        parametros: [
           pl.cores === "sem_impressao"
             ? `Sem Impressão • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`
             : `${formatCoresResumoOs(pl.cores)} • Densidade ${densidadeTexto} • Imposição ${pl.effectiveUp} pçs/lado${pl.machineVelocidadeLabel ? ` • ${pl.machineVelocidadeLabel}` : ""}`,
+          setupRotExtra,
+        ]
+          .filter(Boolean)
+          .join(" • "),
       });
 
       if (pl.estruturaMetalon) {

@@ -3,14 +3,33 @@
 import React from "react";
 import { Maximize2 } from "lucide-react";
 import { useT } from "@/hooks/i18n/useT";
+import { calcularNestingChapaAcm } from "@/lib/metrikgraf/engine";
 import { formatNumberBR } from "@/lib/metrikgraf/format";
-import type { CalculatedPlanoResult } from "@/lib/metrikgraf/orcamentos/calculator";
-import type { OrcamentoPlanoDraft } from "@/lib/metrikgraf/validators/orcamentos";
+import type {
+  CalculatedPlanoResult,
+  ChapaNestingPreviewData,
+} from "@/lib/metrikgraf/orcamentos/calculator";
+import {
+  defaultCorteChapaConfig,
+  formatCorteChapaModoLabel,
+  formatOperacaoLaserLabel,
+  inferirModoCorteChapa,
+  isPvcMaterialName,
+  resolveCorteChapaSpacingMm,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
+import { calcularSobrasAcabamentoCm } from "@/lib/metrikgraf/orcamentos/cvRules";
+import type {
+  BobinaNestingConfig,
+  CorteChapaConfig,
+  OrcamentoPlanoDraft,
+  SobraAcabamentoConfig,
+} from "@/lib/metrikgraf/validators/orcamentos";
 import type { OsPlanoSnapshot } from "@/lib/metrikgraf/validators/ordensServico";
 
 export interface SheetDiagram3FasesData {
   keyId: string;
   substratoTipo: "folha" | "chapa" | "bobina";
+  substratoNome?: string;
   folhaMaeWCm: number;
   folhaMaeHCm: number;
   folhasInteirasEstoque: number;
@@ -36,6 +55,13 @@ export interface SheetDiagram3FasesData {
   metrosLinearesBobina?: number;
   metrosQuadradosTotais?: number;
   maquinaNome?: string;
+  quantidadePecas?: number;
+  machineMargemLateralMm?: number;
+  bobinaRotacaoModo?: "auto" | "0" | "90";
+  corteChapaConfig?: CorteChapaConfig | null;
+  bobinaNestingConfig?: BobinaNestingConfig | null;
+  sobraAcabamentoConfig?: SobraAcabamentoConfig | null;
+  chapaNestingPreview?: ChapaNestingPreviewData | null;
 }
 
 function r1(v: number): number {
@@ -74,6 +100,7 @@ function resolveGridCuts(
 export function buildSheetDiagramDataFromPlano(
   plano: OrcamentoPlanoDraft,
   calc: CalculatedPlanoResult | undefined,
+  quantidadeItem?: number,
 ): SheetDiagram3FasesData {
   const sangriaMm = Math.max(0, calc?.painelInput?.bleedMm ?? 3);
   const comercialW = Math.max(0.5, plano.larguraCm || 1);
@@ -93,10 +120,17 @@ export function buildSheetDiagramDataFromPlano(
   const corteH = Math.max(2, calc?.corteMaqHCm ?? Math.min(fmH, 32));
   const cols = Math.max(1, calc?.colunas ?? 1);
   const rows = Math.max(1, calc?.linhas ?? 1);
+  const substratoTipo = calc?.substratoTipo ?? "folha";
+  const resolvedCorteChapa =
+    substratoTipo === "chapa"
+      ? (plano.corteChapaConfig ??
+          defaultCorteChapaConfig(inferirModoCorteChapa(calc?.machine)))
+      : null;
 
   return {
     keyId: plano.id,
-    substratoTipo: calc?.substratoTipo ?? "folha",
+    substratoTipo,
+    substratoNome: calc?.substrate?.nome ?? plano.substratoNome ?? undefined,
     folhaMaeWCm: fmW,
     folhaMaeHCm: fmH,
     folhasInteirasEstoque: calc?.folhasInteirasEstoque ?? 0,
@@ -108,7 +142,10 @@ export function buildSheetDiagramDataFromPlano(
     cols,
     rows,
     pecasPorFolha: Math.max(1, calc?.pecasPorFolha ?? cols * rows),
-    rotated: false,
+    rotated:
+      substratoTipo === "bobina"
+        ? Boolean(calc?.bobinaRotated90 ?? plano.rotatedManual)
+        : Boolean(plano.rotatedManual),
     gripperMm: calc?.painelInput?.gripperMm ?? 10,
     sangriaMm,
     comercialWCm: comercialW,
@@ -121,7 +158,17 @@ export function buildSheetDiagramDataFromPlano(
     aparaPct: calc?.aparaPct,
     metrosLinearesBobina: calc?.metrosLinearesBobina ?? 0,
     metrosQuadradosTotais: calc?.metrosQuadradosTotais ?? 0,
-    maquinaNome: calc?.machine?.nome ?? undefined,
+    maquinaNome: calc?.machine?.nome ?? plano.maquinaNome ?? undefined,
+    quantidadePecas: Math.max(
+      1,
+      Math.round(quantidadeItem ?? calc?.painelInput?.tiragem ?? 1),
+    ),
+    machineMargemLateralMm: calc?.machine?.margem_lateral_mm ?? 10,
+    bobinaRotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
+    corteChapaConfig: resolvedCorteChapa,
+    bobinaNestingConfig: plano.bobinaNestingConfig ?? null,
+    sobraAcabamentoConfig: plano.sobraAcabamentoConfig ?? null,
+    chapaNestingPreview: calc?.chapaNestingPreview ?? null,
   };
 }
 
@@ -130,7 +177,7 @@ export function buildSheetDiagramDataFromOsPlano(
 ): SheetDiagram3FasesData {
   // Em alguns snapshots antigos, `feedWCm` vinha como a largura da folha mãe inteira
   // mesmo quando `cutWCm` já tinha o corte da máquina (ou vice-versa). Preferimos a
-  // dimensão coerente com `cutParts` para os 3 quadros exibirem exatamente a mesma geometria.
+  // dimensão coerente com `cutParts` para os quadros exibirem exatamente a mesma geometria.
   const fmW = Math.max(10, plano.substratoLarguraCm || 66);
   const fmH = Math.max(10, plano.substratoAlturaCm || 96);
   const rawCutW = Math.max(2, plano.cutWCm || plano.feedWCm || fmW);
@@ -148,9 +195,21 @@ export function buildSheetDiagramDataFromOsPlano(
   const corteWCm = feedLooksMoreConsistent ? feedW : rawCutW;
   const corteHCm = feedLooksMoreConsistent ? feedH : rawCutH;
 
+  const resolvedCorteChapa =
+    plano.substratoTipo === "chapa"
+      ? (plano.corteChapaConfig ??
+          defaultCorteChapaConfig(
+            inferirModoCorteChapa({
+              nome: plano.maquinaNome,
+              preset_origem_codigo: plano.maquinaCodigo,
+            }),
+          ))
+      : null;
+
   return {
     keyId: plano.planoId,
     substratoTipo: plano.substratoTipo,
+    substratoNome: plano.substratoNome,
     folhaMaeWCm: fmW,
     folhaMaeHCm: fmH,
     folhasInteirasEstoque: plano.folhasInteirasEstoque,
@@ -172,9 +231,15 @@ export function buildSheetDiagramDataFromOsPlano(
     cores: plano.cores,
     tiroRetiro: false,
     paginasOuVias: Math.max(1, plano.paginasOuVias),
+    aparaPct: plano.aparaPct ?? undefined,
     metrosLinearesBobina: plano.metrosLinearesBobina,
     metrosQuadradosTotais: plano.metrosQuadradosTotais,
     maquinaNome: plano.maquinaNome,
+    quantidadePecas: Math.max(1, Math.round(plano.itemQuantidade ?? 1)),
+    corteChapaConfig: resolvedCorteChapa,
+    bobinaNestingConfig: plano.bobinaNestingConfig ?? null,
+    sobraAcabamentoConfig: plano.sobraAcabamentoConfig ?? null,
+    chapaNestingPreview: null,
   };
 }
 
@@ -193,6 +258,11 @@ interface DiagramPalette {
   warnText: string;
   gripperStroke: string;
   gripperText: string;
+  dangerFill: string;
+  dangerStroke: string;
+  dangerText: string;
+  rulerBg: string;
+  gridLine: string;
 }
 
 const PRINT_PALETTE: DiagramPalette = {
@@ -210,6 +280,11 @@ const PRINT_PALETTE: DiagramPalette = {
   warnText: "#B45309",
   gripperStroke: "#16A34A",
   gripperText: "#14532D",
+  dangerFill: "#FEE2E2",
+  dangerStroke: "#DC2626",
+  dangerText: "#991B1B",
+  rulerBg: "#F8FAFC",
+  gridLine: "#E2E8F0",
 };
 
 const THEME_PALETTE: DiagramPalette = {
@@ -227,6 +302,11 @@ const THEME_PALETTE: DiagramPalette = {
   warnText: "var(--color-warning-fg)",
   gripperStroke: "var(--color-success)",
   gripperText: "var(--color-success-fg)",
+  dangerFill: "var(--crm-coral-soft)",
+  dangerStroke: "var(--crm-coral)",
+  dangerText: "var(--crm-coral-fg)",
+  rulerBg: "var(--color-surface-elevated)",
+  gridLine: "var(--color-border)",
 };
 
 function Fase1FolhaMaeSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
@@ -234,58 +314,6 @@ function Fase1FolhaMaeSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: Di
   const maxBoxW = 246;
   const maxBoxH = 124;
   const hatchId = `f1_hatch_${data.keyId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-
-  if (data.substratoTipo === "bobina") {
-    const mediaW = Math.max(20, data.folhaMaeWCm);
-    const drawLengthCm = Math.max(40, Math.min(mediaW * 2, data.prodHCm * 2 + 24));
-    const scale = Math.min(maxBoxW / drawLengthCm, maxBoxH / mediaW);
-    const sw = r1(drawLengthCm * scale);
-    const sh = r1(mediaW * scale);
-    const sx = r1(34 + (maxBoxW - sw) / 2);
-    const sy = r1(24 + (maxBoxH - sh) / 2);
-
-    return (
-      <svg viewBox="0 0 300 176" className="block h-auto w-full">
-        <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke={pal.subtle} strokeWidth="1" />
-        <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="700" fill={pal.ink}>
-          {t("Comprimento:")} {formatNumberBR(data.metrosLinearesBobina ?? 0, 2, 2)} m
-        </text>
-        <text
-          x="14"
-          y={sy + sh / 2}
-          textAnchor="middle"
-          fontSize="9.5"
-          fontWeight="700"
-          fill={pal.ink}
-          transform={`rotate(-90 14 ${sy + sh / 2})`}
-        >
-          {t("Boca")} {formatNumberBR(mediaW, 0, 1)}cm
-        </text>
-        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
-        {Array.from({ length: Math.max(0, data.cols - 1) }).map((_, idx) => {
-          const ly = r1(sy + ((idx + 1) * sh) / data.cols);
-          return (
-            <line
-              key={idx}
-              x1={sx}
-              y1={ly}
-              x2={sx + sw}
-              y2={ly}
-              stroke={pal.subtle}
-              strokeWidth="1"
-              strokeDasharray="4,2.5"
-            />
-          );
-        })}
-        <text x={sx + sw / 2} y={sy + sh / 2 + 3} textAnchor="middle" fontSize="10" fontWeight="800" fill={pal.ink}>
-          {data.cols} {t("faixa(s)")} • {formatNumberBR(data.metrosQuadradosTotais ?? 0, 2, 2)} m²
-        </text>
-        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
-          {t("Bobina Estoque:")} {formatNumberBR(mediaW, 0, 1)}cm • {formatNumberBR(data.metrosLinearesBobina ?? 0, 2, 2)} m
-        </text>
-      </svg>
-    );
-  }
 
   // Orienta folha mãe proporcionalmente para aproveitamento visual ótimo
   const fmLong = Math.max(data.folhaMaeWCm, data.folhaMaeHCm);
@@ -397,9 +425,9 @@ function Fase1FolhaMaeSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: Di
       {cuts}
 
       <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
-        {data.substratoTipo === "chapa" ? t("Chapa:") : t("Guilhotina:")}{" "}
-        {data.folhasInteirasEstoque} {t("fl(s)")} → {data.formatoCorteN}×{" "}
+        {t("Guilhotina:")} {data.folhasInteirasEstoque} {t("fl(s)")} → {data.formatoCorteN}×{" "}
         {formatNumberBR(grid.partW, 0, 1)}×{formatNumberBR(grid.partH, 0, 1)} cm
+        {typeof data.aparaPct === "number" ? ` • ${t("Apara:")} ${formatNumberBR(data.aparaPct, 1, 1)}%` : ""}
       </text>
     </svg>
   );
@@ -408,60 +436,8 @@ function Fase1FolhaMaeSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: Di
 function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
   const t = useT();
   const maxBoxW = 246;
-  const maxBoxH = 124;
+  const maxBoxH = 118;
   const hatchId = `f2_pinca_${data.keyId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-
-  if (data.substratoTipo === "bobina") {
-    const mediaW = Math.max(20, data.folhaMaeWCm);
-    const pieceDrawW = data.rotated ? data.prodHCm : data.prodWCm;
-    const pieceDrawH = data.rotated ? data.prodWCm : data.prodHCm;
-    const cols = Math.max(1, data.cols);
-    const drawLen = Math.max(30, pieceDrawH * 2 + 12);
-    const scale = Math.min(maxBoxW / drawLen, maxBoxH / mediaW);
-    const sw = r1(drawLen * scale);
-    const sh = r1(mediaW * scale);
-    const sx = r1(34 + (maxBoxW - sw) / 2);
-    const sy = r1(24 + (maxBoxH - sh) / 2);
-    const pw = Math.max(14, r1(pieceDrawH * scale));
-    const ph = Math.max(12, Math.min(r1(pieceDrawW * scale), (sh - 6) / cols));
-
-    const cells: React.ReactNode[] = [];
-    let num = 1;
-    for (let c = 0; c < Math.min(2, Math.floor(sw / Math.max(12, pw + 2))); c++) {
-      for (let r = 0; r < Math.min(8, cols); r++) {
-        const px = r1(sx + 4 + c * (pw + 3));
-        const py = r1(sy + 3 + r * (ph + 2));
-        if (px + pw > sx + sw - 2 || py + ph > sy + sh - 2) continue;
-        cells.push(
-          <rect
-            key={num}
-            x={px}
-            y={py}
-            width={pw}
-            height={ph}
-            rx="1.5"
-            fill={pal.pieceFill}
-            stroke={pal.ink}
-            strokeWidth="1.1"
-          />,
-        );
-        num++;
-      }
-    }
-
-    return (
-      <svg viewBox="0 0 300 176" className="block h-auto w-full">
-        <text x="150" y="12" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
-          {t("Impressão na Bobina")} ({cols} {t("por largura")})
-        </text>
-        <rect x={sx} y={sy} width={sw} height={sh} rx="2" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
-        {cells}
-        <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
-          {cols} {t("faixa(s)")} ({data.rotated ? t("Rot. 90°") : "0°"}) • {t("Sangria")} {data.sangriaMm}mm
-        </text>
-      </svg>
-    );
-  }
 
   // Orienta folha de máquina coerente com colunas × linhas
   const cols = Math.max(1, data.cols);
@@ -483,11 +459,10 @@ function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal
   const sw = r1(sheetW * scale);
   const sh = r1(sheetH * scale);
   const sx = r1(34 + (maxBoxW - sw) / 2);
-  const sy = r1(24 + (maxBoxH - sh) / 2);
+  const sy = r1(22 + (maxBoxH - sh) / 2);
 
-  const gripperCm = data.substratoTipo === "folha" ? Math.max(0.6, data.gripperMm / 10) : 0;
-  const pincaPx =
-    data.substratoTipo === "folha" ? Math.min(22, Math.max(11, r1(gripperCm * scale))) : 0;
+  const gripperCm = Math.max(0.6, data.gripperMm / 10);
+  const pincaPx = Math.min(22, Math.max(11, r1(gripperCm * scale)));
   const usableX = sx + pincaPx;
 
   const rawPw = r1(pieceDrawW * scale);
@@ -551,6 +526,11 @@ function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal
     }
   }
 
+  const coresLabel =
+    data.cores === "sem_impressao"
+      ? t("Sem Imp.")
+      : data.cores.replace("x", "×");
+
   return (
     <svg viewBox="0 0 300 176" className="block h-auto w-full">
       <defs>
@@ -565,8 +545,8 @@ function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal
         </pattern>
       </defs>
 
-      <line x1={sx} y1="15" x2={sx + sw} y2="15" stroke={pal.subtle} strokeWidth="1" />
-      <text x={sx + sw / 2} y="11" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
+      <line x1={sx} y1="14" x2={sx + sw} y2="14" stroke={pal.subtle} strokeWidth="1" />
+      <text x={sx + sw / 2} y="10.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
         {t("Folha Máq.:")} {formatNumberBR(sheetW, 0, 1)}×{formatNumberBR(sheetH, 0, 1)} cm
       </text>
 
@@ -612,7 +592,12 @@ function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal
 
       {pieces}
 
-      <text x="150" y="168" textAnchor="middle" fontSize="8.8" fontWeight="700" fill={pal.muted}>
+      <text x="150" y="156" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={pal.accentText}>
+        {t("Peça:")} {formatNumberBR(data.comercialWCm, 1, 1)}×{formatNumberBR(data.comercialHCm, 1, 1)} cm •{" "}
+        {coresLabel}
+        {data.tiroRetiro ? " • TR" : ""} • {t("Sangria")} {data.sangriaMm}mm
+      </text>
+      <text x="150" y="169" textAnchor="middle" fontSize="8.6" fontWeight="700" fill={pal.muted}>
         {data.pecasPorFolha} {t("pçs/lado")} ({cols}×{rows} •{" "}
         {data.rotated ? t("Rot. 90°") : "0°"}) • {data.folhasBrutasMaquina} {t("fls máq.")}
       </text>
@@ -620,111 +605,580 @@ function Fase2FolhaMaquinaSvg({ data, pal }: { data: SheetDiagram3FasesData; pal
   );
 }
 
-function Fase3PecaFinalSvg({ data, pal }: { data: SheetDiagram3FasesData; pal: DiagramPalette }) {
+/**
+ * MODO 2 — BOBINA / PLOTTER (Estilo Roland VersaWorks):
+ * Mostra a boca útil com faixas laterais de roletes, régua superior em metros lineares,
+ * peças encaixadas com borda de Bolsa/Bainha (se marcada), e área de sobra lateral.
+ */
+function BobinaPlotterVersaWorksSvg({
+  data,
+  pal,
+}: {
+  data: SheetDiagram3FasesData;
+  pal: DiagramPalette;
+}) {
   const t = useT();
-  const maxBoxW = 196;
-  const maxBoxH = 104;
-  const wCm = Math.max(0.5, data.prodWCm);
-  const hCm = Math.max(0.5, data.prodHCm);
-  const scale = Math.min(maxBoxW / wCm, maxBoxH / hCm);
-  const ow = Math.max(54, r1(wCm * scale));
-  const oh = Math.max(40, r1(hCm * scale));
-  const ox = r1(48 + (maxBoxW - ow) / 2);
-  const oy = r1(30 + (maxBoxH - oh) / 2);
+  const safeId = data.keyId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const roleteHatchId = `bob_rolete_${safeId}`;
+  const sobraHatchId = `bob_sobra_${safeId}`;
 
-  const hasBleed = data.sangriaMm > 0;
-  const padPx = hasBleed ? 7 : 0;
-  const iw = Math.max(36, ow - padPx * 2);
-  const ih = Math.max(26, oh - padPx * 2);
-  const ix = ox + padPx;
-  const iy = oy + padPx;
+  const bocaCm = Math.max(30, data.folhaMaeWCm || 150);
+  const roleteCm =
+    data.bobinaNestingConfig?.margemRoletesCm ??
+    Math.round(((data.machineMargemLateralMm ?? 10) / 10) * 10) / 10;
+  const gapMm = data.bobinaNestingConfig?.espacamentoPecasMm ?? 0;
+  const gapCm = gapMm / 10;
+  const bocaUtilCm = Math.max(10, bocaCm - roleteCm * 2);
 
-  const coresLabel =
-    data.cores === "sem_impressao"
-      ? t("Sem Imp.")
-      : data.cores.replace("x", "×");
+  const sobraRes = calcularSobrasAcabamentoCm(
+    data.comercialWCm,
+    data.comercialHCm,
+    data.sobraAcabamentoConfig,
+  );
+  const sangriaCm = Math.max(0, data.sangriaMm) / 10;
+  const pecaBrutaW = Math.max(1, sobraRes.larguraComSobraCm + sangriaCm * 2);
+  const pecaBrutaH = Math.max(1, sobraRes.alturaComSobraCm + sangriaCm * 2);
+
+  const wNaBocaCm = data.rotated ? pecaBrutaH : pecaBrutaW;
+  const compPecaCm = data.rotated ? pecaBrutaW : pecaBrutaH;
+  const colsNaBoca = Math.max(1, data.cols);
+  const totalPecas = Math.max(1, (data.quantidadePecas ?? colsNaBoca) * data.paginasOuVias);
+  const totalLinhas = Math.max(1, Math.ceil(totalPecas / colsNaBoca));
+
+  const metrosLineares = Math.max(
+    0.1,
+    data.metrosLinearesBobina || (totalLinhas * compPecaCm) / 100,
+  );
+  const avancoTotalCm = Math.max(compPecaCm, metrosLineares * 100);
+  const maxLinhasDraw = Math.min(totalLinhas, 6);
+  const viewLenCm = Math.max(
+    compPecaCm + 12,
+    Math.min(avancoTotalCm, maxLinhasDraw * (compPecaCm + gapCm) + 12),
+  );
+
+  // Área do rolo dentro do viewBox 640×228
+  const rollX = 56;
+  const rollY = 36;
+  const rollW = 556;
+  const rollH = 148;
+
+  const scaleY = rollH / bocaCm;
+  const scaleX = rollW / viewLenCm;
+  const roletePx = Math.max(6, Math.min(18, r1(roleteCm * scaleY)));
+  const utilTopY = rollY + roletePx;
+  const utilH = Math.max(24, rollH - roletePx * 2);
+
+  const larguraOcupadaCm = Math.min(
+    bocaUtilCm,
+    colsNaBoca * wNaBocaCm + Math.max(0, colsNaBoca - 1) * gapCm,
+  );
+  const sobraLateralCm = Math.max(0, Math.round((bocaUtilCm - larguraOcupadaCm) * 10) / 10);
+
+  const piecePxW = Math.max(16, r1(compPecaCm * scaleX));
+  const piecePxH = Math.max(
+    12,
+    Math.min(r1(wNaBocaCm * scaleY), (utilH - Math.max(0, colsNaBoca - 1) * 2) / colsNaBoca),
+  );
+  const gapPxX = Math.max(2, Math.min(10, r1(gapCm * scaleX)));
+  const gapPxY = Math.max(2, Math.min(8, r1(gapCm * scaleY)));
+
+  const hasSobraBorda = Boolean(sobraRes.enabled && sobraRes.resumo);
+  const sobraTipoLabel =
+    data.sobraAcabamentoConfig?.tipoSobra === "bainha" ||
+    (!data.sobraAcabamentoConfig?.tipoSobra && data.sobraAcabamentoConfig?.modo === "todos_4")
+      ? t("Bainha")
+      : t("Bolsa");
+
+  // Régua superior (6 marcações lineares em metros)
+  const ticksCount = 5;
+  const rulerTicks = Array.from({ length: ticksCount + 1 }, (_, i) => {
+    const frac = i / ticksCount;
+    const tx = r1(rollX + frac * rollW);
+    const metersVal = (viewLenCm * frac) / 100;
+    return { tx, label: `${formatNumberBR(metersVal, 2, 2)} m` };
+  });
+
+  const renderedPieces: React.ReactNode[] = [];
+  let pieceNum = 1;
+  for (let l = 0; l < maxLinhasDraw; l++) {
+    for (let c = 0; c < Math.min(colsNaBoca, 8); c++) {
+      if (pieceNum > totalPecas) break;
+      const px = r1(rollX + 6 + l * (piecePxW + gapPxX));
+      const py = r1(utilTopY + 2 + c * (piecePxH + gapPxY));
+      if (px + 10 > rollX + rollW - 4 || py + 8 > utilTopY + utilH) continue;
+      const clampedW = Math.min(piecePxW, rollX + rollW - 4 - px);
+      const clampedH = Math.min(piecePxH, utilTopY + utilH - 1 - py);
+      if (clampedW < 10 || clampedH < 8) continue;
+
+      const innerPad = hasSobraBorda ? Math.min(5, clampedW * 0.14, clampedH * 0.18) : 0;
+
+      renderedPieces.push(
+        <g key={pieceNum}>
+          <rect
+            x={px}
+            y={py}
+            width={clampedW}
+            height={clampedH}
+            rx="2"
+            fill={hasSobraBorda ? pal.warnFill : pal.accentFill}
+            stroke={pal.accentStroke}
+            strokeWidth="1.2"
+          />
+          {hasSobraBorda && clampedW > 18 && clampedH > 14 && (
+            <rect
+              x={r1(px + innerPad)}
+              y={r1(py + innerPad)}
+              width={r1(clampedW - innerPad * 2)}
+              height={r1(clampedH - innerPad * 2)}
+              rx="1"
+              fill={pal.sheetFill}
+              stroke={pal.warnStroke}
+              strokeWidth="0.95"
+              strokeDasharray="3,2"
+            />
+          )}
+          {clampedW >= 24 && clampedH >= 14 && (
+            <text
+              x={px + clampedW / 2}
+              y={py + clampedH / 2 - (clampedW > 66 && clampedH > 28 ? 2 : -3)}
+              textAnchor="middle"
+              fontSize={clampedW > 75 ? "9.5" : "8"}
+              fontWeight="800"
+              fill={pal.ink}
+            >
+              #{pieceNum}
+            </text>
+          )}
+          {clampedW > 66 && clampedH > 28 && (
+            <text
+              x={px + clampedW / 2}
+              y={py + clampedH / 2 + 9}
+              textAnchor="middle"
+              fontSize="7.4"
+              fontWeight="600"
+              fill={pal.subtle}
+            >
+              {formatNumberBR(data.comercialWCm, 0, 1)}×{formatNumberBR(data.comercialHCm, 0, 1)} cm
+            </text>
+          )}
+        </g>,
+      );
+      pieceNum++;
+    }
+  }
+
+  const usedBottomY = r1(
+    utilTopY + 2 + Math.min(colsNaBoca, 8) * piecePxH + Math.max(0, Math.min(colsNaBoca, 8) - 1) * gapPxY,
+  );
+  const wasteBandH = Math.max(0, r1(utilTopY + utilH - usedBottomY - 1));
+  const aproPct =
+    typeof data.aparaPct === "number"
+      ? Math.max(0, Math.min(100, Math.round((100 - data.aparaPct) * 10) / 10))
+      : Math.min(100, Math.round((larguraOcupadaCm / bocaCm) * 1000) / 10);
 
   return (
-    <svg viewBox="0 0 300 176" className="block h-auto w-full">
-      {/* Cota largura final */}
-      <line x1={ix} y1="16" x2={ix + iw} y2="16" stroke={pal.accentStroke} strokeWidth="1.2" />
-      <text x={ix + iw / 2} y="12" textAnchor="middle" fontSize="9.8" fontWeight="800" fill={pal.accentText}>
-        {t("Final:")} {formatNumberBR(data.comercialWCm, 1, 1)}×{formatNumberBR(data.comercialHCm, 1, 1)} cm
+    <svg viewBox="0 0 640 228" className="block h-auto w-full">
+      <defs>
+        <pattern
+          id={roleteHatchId}
+          width="6"
+          height="6"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line x1="0" y1="0" x2="0" y2="6" stroke={pal.gripperStroke} strokeWidth="1.2" />
+        </pattern>
+        <pattern
+          id={sobraHatchId}
+          width="7"
+          height="7"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(-45)"
+        >
+          <line x1="0" y1="0" x2="0" y2="7" stroke={pal.hatchStroke} strokeWidth="1.3" />
+        </pattern>
+      </defs>
+
+      {/* Régua superior de avanço linear */}
+      <rect x={rollX} y="10" width={rollW} height="18" rx="2" fill={pal.rulerBg} stroke={pal.gridLine} strokeWidth="1" />
+      {rulerTicks.map((tk, idx) => (
+        <g key={idx}>
+          <line x1={tk.tx} y1="22" x2={tk.tx} y2="28" stroke={pal.subtle} strokeWidth="1" />
+          <text
+            x={idx === 0 ? tk.tx + 2 : idx === rulerTicks.length - 1 ? tk.tx - 2 : tk.tx}
+            y="20"
+            textAnchor={idx === 0 ? "start" : idx === rulerTicks.length - 1 ? "end" : "middle"}
+            fontSize="8"
+            fontWeight="700"
+            fill={pal.muted}
+          >
+            {tk.label}
+          </text>
+        </g>
+      ))}
+      <text x={rollX + rollW / 2} y="8.5" textAnchor="middle" fontSize="8" fontWeight="800" fill={pal.accentText}>
+        {t("Avanço do Rolo →")} ({t("Consumo total:")} {formatNumberBR(metrosLineares, 2, 2)} m)
       </text>
 
-      {/* Cota altura final */}
-      <line x1={Math.max(22, ox - 10)} y1={iy} x2={Math.max(22, ox - 10)} y2={iy + ih} stroke={pal.accentStroke} strokeWidth="1.2" />
+      {/* Régua vertical esquerda (Boca da bobina) */}
+      <rect x="28" y={rollY} width="22" height={rollH} rx="2" fill={pal.rulerBg} stroke={pal.gridLine} strokeWidth="1" />
       <text
-        x={Math.max(13, ox - 19)}
-        y={iy + ih / 2}
+        x="15"
+        y={rollY + rollH / 2}
         textAnchor="middle"
-        fontSize="9"
-        fontWeight="700"
-        fill={pal.accentText}
-        transform={`rotate(-90 ${Math.max(13, ox - 19)} ${iy + ih / 2})`}
-      >
-        {formatNumberBR(data.comercialHCm, 1, 1)} cm
-      </text>
-
-      {/* Área bruta c/ sangria */}
-      {hasBleed && (
-        <rect
-          x={ox}
-          y={oy}
-          width={ow}
-          height={oh}
-          rx="2.5"
-          fill={pal.warnFill}
-          stroke={pal.warnStroke}
-          strokeWidth="1.15"
-          strokeDasharray="4,2.5"
-        />
-      )}
-
-      {/* Área útil / formato comercial */}
-      <rect
-        x={ix}
-        y={iy}
-        width={iw}
-        height={ih}
-        rx="2"
-        fill={pal.sheetFill}
-        stroke={pal.ink}
-        strokeWidth="1.6"
-      />
-
-      <text
-        x={ix + iw / 2}
-        y={iy + ih / 2 - 4}
-        textAnchor="middle"
-        fontSize="11"
+        fontSize="8.8"
         fontWeight="800"
         fill={pal.ink}
+        transform={`rotate(-90 15 ${rollY + rollH / 2})`}
       >
-        {formatNumberBR(data.comercialWCm, 1, 1)}×{formatNumberBR(data.comercialHCm, 1, 1)} cm
+        {t("Boca")} {formatNumberBR(bocaCm, 0, 1)} cm
       </text>
-      <text
-        x={ix + iw / 2}
-        y={iy + ih / 2 + 10}
-        textAnchor="middle"
-        fontSize="8.5"
-        fontWeight="700"
-        fill={pal.subtle}
-      >
-        {coresLabel}
-        {data.tiroRetiro ? " • TR" : ""}
-        {data.paginasOuVias > 1 ? ` • ${data.paginasOuVias} p/v` : ""}
+      <text x="39" y={rollY + 10} textAnchor="middle" fontSize="7" fontWeight="700" fill={pal.muted}>
+        0
+      </text>
+      <text x="39" y={rollY + rollH / 2 + 3} textAnchor="middle" fontSize="7" fontWeight="700" fill={pal.muted}>
+        {formatNumberBR(bocaCm / 2, 0, 0)}
+      </text>
+      <text x="39" y={rollY + rollH - 4} textAnchor="middle" fontSize="7" fontWeight="700" fill={pal.muted}>
+        {formatNumberBR(bocaCm, 0, 0)}
       </text>
 
-      <text x="150" y="154" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={pal.warnText}>
-        {hasBleed
-          ? `${t("Bruto c/ sangria:")} ${formatNumberBR(data.prodWCm, 1, 1)}×${formatNumberBR(data.prodHCm, 1, 1)} cm (${data.sangriaMm}mm)`
-          : t("Corte seco (sem sangria)")}
+      {/* Corpo da bobina */}
+      <rect x={rollX} y={rollY} width={rollW} height={rollH} rx="2.5" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
+
+      {/* Faixa superior e inferior de roletes (Pinch Rollers) */}
+      <rect x={rollX} y={rollY} width={rollW} height={roletePx} fill={`url(#${roleteHatchId})`} stroke={pal.gripperStroke} strokeWidth="0.7" />
+      <rect x={rollX} y={rollY + rollH - roletePx} width={rollW} height={roletePx} fill={`url(#${roleteHatchId})`} stroke={pal.gripperStroke} strokeWidth="0.7" />
+      <text x={rollX + rollW - 6} y={rollY + roletePx - 2} textAnchor="end" fontSize="6.8" fontWeight="800" fill={pal.gripperText}>
+        {t("Roletes")} {formatNumberBR(roleteCm, 0, 1)}cm
       </text>
-      <text x="150" y="168" textAnchor="middle" fontSize="8.5" fontWeight="700" fill={pal.muted}>
-        {typeof data.aparaPct === "number"
-          ? `${t("Apara:")} ${formatNumberBR(data.aparaPct, 1, 1)}% • ${data.formatoCorteLabel}`
-          : data.formatoCorteLabel}
+
+      {/* Faixa de sobra lateral */}
+      {wasteBandH >= 12 && sobraLateralCm >= 2 && (
+        <g>
+          <rect
+            x={rollX + 2}
+            y={usedBottomY + 1}
+            width={rollW - 4}
+            height={wasteBandH}
+            fill={`url(#${sobraHatchId})`}
+            stroke={pal.hatchStroke}
+            strokeWidth="0.7"
+            strokeDasharray="3,2"
+          />
+          <text
+            x={rollX + rollW / 2}
+            y={usedBottomY + wasteBandH / 2 + 3}
+            textAnchor="middle"
+            fontSize="8"
+            fontWeight="700"
+            fill={pal.muted}
+          >
+            {t("Sobra lateral:")} {formatNumberBR(sobraLateralCm, 0, 1)} cm
+          </text>
+        </g>
+      )}
+
+      {/* Peças posicionadas no plotter */}
+      {renderedPieces}
+
+      {/* Indicador de continuação do rolo quando houver mais linhas */}
+      {totalLinhas > maxLinhasDraw && (
+        <g>
+          <rect x={rollX + rollW - 92} y={utilTopY + 6} width="84" height="20" rx="4" fill={pal.sheetFill} stroke={pal.accentStroke} strokeWidth="1" />
+          <text x={rollX + rollW - 50} y={utilTopY + 19} textAnchor="middle" fontSize="8" fontWeight="800" fill={pal.accentText}>
+            +{totalPecas - Math.min(totalPecas, maxLinhasDraw * colsNaBoca)} {t("pçs no rolo")}
+          </text>
+        </g>
+      )}
+
+      {/* Rodapé técnico */}
+      <text x="320" y="203" textAnchor="middle" fontSize="8.8" fontWeight="800" fill={pal.ink}>
+        {colsNaBoca} {t("por largura")} ({data.rotated ? t("Rot. 90°") : "0°"}) • {t("Consumo:")}{" "}
+        {formatNumberBR(metrosLineares, 2, 2)} m ({formatNumberBR(data.metrosQuadradosTotais ?? 0, 2, 2)} m²) •{" "}
+        {t("Aprov.:")} {formatNumberBR(aproPct, 1, 1)}%
+      </text>
+      <text x="320" y="218" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={hasSobraBorda ? pal.warnText : pal.muted}>
+        {t("Peça:")} {formatNumberBR(data.comercialWCm, 0, 1)}×{formatNumberBR(data.comercialHCm, 0, 1)} cm
+        {hasSobraBorda ? ` • ${sobraTipoLabel}: ${sobraRes.resumo} → ${formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×${formatNumberBR(sobraRes.alturaComSobraCm, 0, 1)} cm` : ""}
+        {` • ${t("Útil:")} ${formatNumberBR(bocaUtilCm, 0, 1)} cm • ${t("Espaço:")} ${formatNumberBR(gapMm, 0, 1)} mm`}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * MODO 3 — CHAPA RÍGIDA (Adaptável à Máquina de Corte):
+ * - Padrão / Serra: espaçamento padrão configurável (ex.: 8 mm)
+ * - Router CNC (estilo Vectric Aspire): halo tracejado da fresa + folga de segurança
+ * - Corte a Laser: grade mesa laser + contornos finos (kerf + folga) + setup Potência/Vel./Passes
+ */
+function ChapaRigidaAdaptativaSvg({
+  data,
+  pal,
+}: {
+  data: SheetDiagram3FasesData;
+  pal: DiagramPalette;
+}) {
+  const t = useT();
+  const safeId = data.keyId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const retalhoHatchId = `chp_retalho_${safeId}`;
+  const laserGridId = `chp_lasergrid_${safeId}`;
+
+  const corteCfg: CorteChapaConfig =
+    data.corteChapaConfig ?? defaultCorteChapaConfig("padrao_serra");
+  const sp = resolveCorteChapaSpacingMm(corteCfg);
+
+  const preview: ChapaNestingPreviewData = React.useMemo(() => {
+    if (data.chapaNestingPreview && data.chapaNestingPreview.bandejasChapa1.length > 0) {
+      return data.chapaNestingPreview;
+    }
+    const res = calcularNestingChapaAcm({
+      tipoServico: "chapa_plana",
+      larguraTotalCm: Math.max(1, data.comercialWCm),
+      alturaTotalCm: Math.max(1, data.comercialHCm),
+      profundidadeTotemCm: 0,
+      facesTotem: 1,
+      juntaDilatacaoMm: 0,
+      chapaLarguraCm: Math.max(30, data.folhaMaeWCm),
+      chapaAlturaCm: Math.max(30, data.folhaMaeHCm),
+      diametroFresaMm: sp.fresaOuKerfMm,
+      distanciaEntrePecasMm: sp.folgaMm,
+      margemBordaChapaMm: sp.bordaMm,
+      quantidade: Math.max(1, data.quantidadePecas ?? data.pecasPorFolha ?? 1),
+    });
+    const b1 = res.bandejas.filter((b) => b.chapaIndice === 1);
+    return {
+      chapaLarguraCm: res.chapaLarguraCm,
+      chapaAlturaCm: res.chapaAlturaCm,
+      margemBordaCm: res.margemBordaCm,
+      espacamentoCorteCm: res.espacamentoCorteCm,
+      chapasNecessarias: res.chapasInteirasNecessarias,
+      pecasNaChapa1: res.chapas[0]?.pecasCount ?? b1.length,
+      aproveitamentoPct: res.chapas[0]?.aproveitamentoPct ?? res.aproveitamentoMedioPct,
+      retalhoLivreWCm: res.chapas[0]?.retalhoLivreWCm ?? 0,
+      retalhoLivreHCm: res.chapas[0]?.retalhoLivreHCm ?? 0,
+      bandejasChapa1: b1.slice(0, 60).map((b) => ({
+        id: b.id,
+        titulo: b.titulo,
+        xCm: b.xCm,
+        yCm: b.yCm,
+        wCm: b.rotacionada90 ? b.alturaPlanificadaCm : b.larguraPlanificadaCm,
+        hCm: b.rotacionada90 ? b.larguraPlanificadaCm : b.alturaPlanificadaCm,
+        rotacionada90: b.rotacionada90,
+      })),
+    };
+  }, [
+    data.chapaNestingPreview,
+    data.comercialWCm,
+    data.comercialHCm,
+    data.folhaMaeWCm,
+    data.folhaMaeHCm,
+    data.quantidadePecas,
+    data.pecasPorFolha,
+    sp.fresaOuKerfMm,
+    sp.folgaMm,
+    sp.bordaMm,
+  ]);
+
+  const chapaW = Math.max(30, preview.chapaLarguraCm);
+  const chapaH = Math.max(30, preview.chapaAlturaCm);
+  const maxBoxW = 548;
+  const maxBoxH = 158;
+  const scale = Math.min(maxBoxW / chapaW, maxBoxH / chapaH);
+  const sw = r1(chapaW * scale);
+  const sh = r1(chapaH * scale);
+  const sx = r1(54 + (maxBoxW - sw) / 2);
+  const sy = r1(26 + (maxBoxH - sh) / 2);
+
+  const bordaPx = Math.max(2, r1(preview.margemBordaCm * scale));
+  const isRouter = corteCfg.modoCorte === "router_cnc";
+  const isLaser = corteCfg.modoCorte === "laser";
+  const haloPx = isRouter ? Math.max(1.8, Math.min(5, r1((sp.totalMm / 20) * scale))) : 0;
+
+  const pieceStroke = isLaser
+    ? pal.dangerStroke
+    : isRouter
+      ? pal.accentStroke
+      : pal.ink;
+  const pieceFill = isLaser
+    ? pal.warnFill
+    : isRouter
+      ? pal.accentFill
+      : pal.pieceFill;
+
+  const maxPieceBottomY = preview.bandejasChapa1.reduce(
+    (maxY, b) => Math.max(maxY, sy + (b.yCm + b.hCm) * scale),
+    sy + bordaPx,
+  );
+  const retalhoTopY = r1(maxPieceBottomY + 2);
+  const retalhoH = Math.max(0, r1(sy + sh - bordaPx - retalhoTopY));
+
+  const footerSetup = isRouter
+    ? `Router CNC • Fresa Ø${formatNumberBR(corteCfg.diametroFresaMm, 0, 1)}mm (${corteCfg.tipoFresa}) + Folga ${formatNumberBR(corteCfg.folgaSegurancaMm, 0, 1)}mm = ${formatNumberBR(sp.totalMm, 0, 1)}mm • ${corteCfg.passesZ} passe(s) Z`
+    : isLaser
+      ? `Laser CO2 (${formatOperacaoLaserLabel(corteCfg.operacaoLaser)}) • Potência ${formatNumberBR(corteCfg.potenciaPct, 0, 1)}% • Vel. ${formatNumberBR(corteCfg.velocidadeMmS, 0, 1)} mm/s • ${corteCfg.passesLaser} passe(s) • Kerf+Folga ${formatNumberBR(sp.totalMm, 1, 1)}mm`
+      : `Corte Padrão / Serra • Espaçamento ${formatNumberBR(sp.totalMm, 0, 1)}mm • Margem borda ${formatNumberBR(sp.bordaMm, 0, 1)}mm`;
+
+  return (
+    <svg viewBox="0 0 640 232" className="block h-auto w-full">
+      <defs>
+        <pattern
+          id={retalhoHatchId}
+          width="7"
+          height="7"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line x1="0" y1="0" x2="0" y2="7" stroke={pal.gripperStroke} strokeWidth="1" opacity="0.55" />
+        </pattern>
+        <pattern id={laserGridId} width="12" height="12" patternUnits="userSpaceOnUse">
+          <path d="M 12 0 L 0 0 0 12" fill="none" stroke={pal.gridLine} strokeWidth="0.7" />
+        </pattern>
+      </defs>
+
+      {/* Cota superior */}
+      <line x1={sx} y1="16" x2={sx + sw} y2="16" stroke={pal.subtle} strokeWidth="1" />
+      <text x={sx + sw / 2} y="12" textAnchor="middle" fontSize="9.5" fontWeight="800" fill={pal.ink}>
+        {t("Chapa Inteira:")} {formatNumberBR(chapaW, 0, 1)}×{formatNumberBR(chapaH, 0, 1)} cm
+      </text>
+
+      {/* Cota esquerda */}
+      <line x1={Math.max(24, sx - 12)} y1={sy} x2={Math.max(24, sx - 12)} y2={sy + sh} stroke={pal.subtle} strokeWidth="1" />
+      <text
+        x={Math.max(13, sx - 22)}
+        y={sy + sh / 2}
+        textAnchor="middle"
+        fontSize="8.8"
+        fontWeight="700"
+        fill={pal.ink}
+        transform={`rotate(-90 ${Math.max(13, sx - 22)} ${sy + sh / 2})`}
+      >
+        {formatNumberBR(chapaH, 0, 1)} cm
+      </text>
+
+      {/* Fundo da chapa */}
+      <rect
+        x={sx}
+        y={sy}
+        width={sw}
+        height={sh}
+        rx="2"
+        fill={isLaser ? `url(#${laserGridId})` : pal.sheetFill}
+        stroke={pal.ink}
+        strokeWidth="1.5"
+      />
+
+      {/* Área útil interna (margem de borda / grampos) */}
+      <rect
+        x={r1(sx + bordaPx)}
+        y={r1(sy + bordaPx)}
+        width={Math.max(10, r1(sw - bordaPx * 2))}
+        height={Math.max(10, r1(sh - bordaPx * 2))}
+        fill="none"
+        stroke={isRouter ? pal.accentStroke : pal.subtle}
+        strokeWidth="0.9"
+        strokeDasharray="4,2.5"
+        opacity="0.7"
+      />
+
+      {/* Retalho aproveitável inferior */}
+      {retalhoH >= 15 && preview.retalhoLivreHCm >= 8 && (
+        <g>
+          <rect
+            x={r1(sx + bordaPx + 1)}
+            y={retalhoTopY}
+            width={Math.max(12, r1(sw - bordaPx * 2 - 2))}
+            height={retalhoH}
+            rx="1.5"
+            fill={`url(#${retalhoHatchId})`}
+            stroke={pal.gripperStroke}
+            strokeWidth="0.85"
+            strokeDasharray="3,2"
+          />
+          <text
+            x={sx + sw / 2}
+            y={retalhoTopY + retalhoH / 2 + 3}
+            textAnchor="middle"
+            fontSize="8"
+            fontWeight="800"
+            fill={pal.gripperText}
+          >
+            {t("Retalho aproveitável:")} {formatNumberBR(preview.retalhoLivreWCm, 0, 0)}×
+            {formatNumberBR(preview.retalhoLivreHCm, 0, 0)} cm
+          </text>
+        </g>
+      )}
+
+      {/* Peças encaixadas na Chapa #1 */}
+      {preview.bandejasChapa1.map((b, idx) => {
+        const px = r1(sx + b.xCm * scale);
+        const py = r1(sy + b.yCm * scale);
+        const pw = Math.max(8, r1(b.wCm * scale));
+        const ph = Math.max(8, r1(b.hCm * scale));
+        return (
+          <g key={b.id || idx}>
+            {/* Halo tracejado do caminho da fresa (Vectric Aspire style) */}
+            {isRouter && (
+              <rect
+                x={r1(px - haloPx)}
+                y={r1(py - haloPx)}
+                width={r1(pw + haloPx * 2)}
+                height={r1(ph + haloPx * 2)}
+                rx="2"
+                fill="none"
+                stroke={pal.accentStroke}
+                strokeWidth="0.85"
+                strokeDasharray="2.5,2"
+                opacity="0.7"
+              />
+            )}
+            <rect
+              x={px}
+              y={py}
+              width={pw}
+              height={ph}
+              rx="1.5"
+              fill={pieceFill}
+              stroke={pieceStroke}
+              strokeWidth={isLaser ? "1.35" : "1.15"}
+            />
+            {pw >= 18 && ph >= 12 && (
+              <text
+                x={px + pw / 2}
+                y={py + ph / 2 - (pw > 44 && ph > 24 ? 1.5 : -2.8)}
+                textAnchor="middle"
+                fontSize={pw > 50 ? "9" : "7.5"}
+                fontWeight="800"
+                fill={pal.ink}
+              >
+                #{idx + 1}
+              </text>
+            )}
+            {pw > 44 && ph > 24 && (
+              <text
+                x={px + pw / 2}
+                y={py + ph / 2 + 8.5}
+                textAnchor="middle"
+                fontSize="7"
+                fontWeight="600"
+                fill={pal.subtle}
+              >
+                {formatNumberBR(b.wCm, 0, 1)}×{formatNumberBR(b.hCm, 0, 1)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+
+      {/* Rodapé técnico */}
+      <text x="320" y="206" textAnchor="middle" fontSize="8.8" fontWeight="800" fill={pal.ink}>
+        {preview.chapasNecessarias} {t("chapa(s)")} • {preview.pecasNaChapa1} {t("pçs na chapa #1")} •{" "}
+        {t("Aprov.:")} {formatNumberBR(preview.aproveitamentoPct, 1, 1)}% • {t("Peça:")}{" "}
+        {formatNumberBR(data.comercialWCm, 0, 1)}×{formatNumberBR(data.comercialHCm, 0, 1)} cm
+      </text>
+      <text x="320" y="221" textAnchor="middle" fontSize="8.1" fontWeight="700" fill={isLaser ? pal.dangerText : pal.muted}>
+        {footerSetup}
       </text>
     </svg>
   );
@@ -752,12 +1206,104 @@ export function SheetDiagram3Fases({
   const titleCls = printMode
     ? "text-[10.5px] font-extrabold uppercase tracking-wide text-slate-700"
     : "text-[10.5px] font-extrabold uppercase tracking-wide text-foreground";
+  const badgeCls = printMode
+    ? "rounded-md bg-slate-200/80 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-800"
+    : "rounded-md bg-info-bg px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-info-fg";
+
+  // MODO 2: BOBINA / PLOTTER (Roland VersaWorks style)
+  if (data.substratoTipo === "bobina") {
+    const roleteCm =
+      data.bobinaNestingConfig?.margemRoletesCm ??
+      Math.round(((data.machineMargemLateralMm ?? 10) / 10) * 10) / 10;
+    const bocaUtilCm = Math.max(10, (data.folhaMaeWCm || 150) - roleteCm * 2);
+
+    return (
+      <div className={cardCls} data-testid="nesting-diagram-bobina">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 px-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={titleCls}>{t("Plotter / Bobina")}</span>
+            <span className={badgeCls}>
+              {t("Boca")} {formatNumberBR(data.folhaMaeWCm, 0, 1)} cm • {t("Útil")}{" "}
+              {formatNumberBR(bocaUtilCm, 0, 1)} cm
+            </span>
+            {multiPlano && (
+              <span className={badgeCls}>
+                {t("Plano")} {(planoIndex ?? 0) + 1}/{totalPlanos}
+              </span>
+            )}
+          </div>
+          {onExpand && (
+            <button
+              type="button"
+              onClick={onExpand}
+              title={t("Expandir esquema de corte interativo")}
+              className="rounded-md border border-border bg-surface p-1 text-muted-foreground shadow-2xs transition hover:bg-surface-elevated hover:text-foreground"
+            >
+              <Maximize2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <BobinaPlotterVersaWorksSvg data={data} pal={pal} />
+      </div>
+    );
+  }
+
+  // MODO 3: CHAPA RÍGIDA (Adaptável: Serra / Router CNC / Corte a Laser)
+  if (data.substratoTipo === "chapa") {
+    const corteCfg = data.corteChapaConfig ?? defaultCorteChapaConfig("padrao_serra");
+    const sp = resolveCorteChapaSpacingMm(corteCfg);
+    const pvcWarn = corteCfg.modoCorte === "laser" && isPvcMaterialName(data.substratoNome);
+
+    return (
+      <div className={cardCls} data-testid="nesting-diagram-chapa">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 px-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={titleCls}>
+              {t("Chapa Rígida")} — {formatCorteChapaModoLabel(corteCfg.modoCorte)}
+            </span>
+            <span className={badgeCls}>
+              {corteCfg.modoCorte === "router_cnc"
+                ? `Ø${formatNumberBR(corteCfg.diametroFresaMm, 0, 1)} + ${formatNumberBR(corteCfg.folgaSegurancaMm, 0, 1)} = ${formatNumberBR(sp.totalMm, 0, 1)} mm`
+                : corteCfg.modoCorte === "laser"
+                  ? `Pot. ${formatNumberBR(corteCfg.potenciaPct, 0, 1)}% • ${formatNumberBR(corteCfg.velocidadeMmS, 0, 1)} mm/s • ${corteCfg.passesLaser}x`
+                  : `${t("Corte")} ${formatNumberBR(sp.totalMm, 0, 1)} mm • ${t("Borda")} ${formatNumberBR(sp.bordaMm, 0, 1)} mm`}
+            </span>
+            {pvcWarn && (
+              <span
+                className="rounded-md px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase"
+                style={{
+                  backgroundColor: pal.dangerFill,
+                  color: pal.dangerText,
+                }}
+              >
+                {t("Alerta PVC no Laser")}
+              </span>
+            )}
+          </div>
+          {onExpand && (
+            <button
+              type="button"
+              onClick={onExpand}
+              title={t("Expandir esquema de corte interativo")}
+              className="rounded-md border border-border bg-surface p-1 text-muted-foreground shadow-2xs transition hover:bg-surface-elevated hover:text-foreground"
+            >
+              <Maximize2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        <ChapaRigidaAdaptativaSvg data={data} pal={pal} />
+      </div>
+    );
+  }
+
+  // MODO 1: PAPEL (FOLHA PLANA) — SOMENTE 2 QUADROS: 1. Folha Mãe / Corte → 2. Folha na Máquina
   return (
     <div
+      data-testid="nesting-diagram-folha"
       className={
         printMode
-          ? "grid grid-cols-1 gap-2 sm:grid-cols-3 print:grid-cols-3"
-          : "grid grid-cols-1 gap-2.5 md:grid-cols-3"
+          ? "grid grid-cols-1 gap-2 sm:grid-cols-2 print:grid-cols-2"
+          : "grid grid-cols-1 gap-2.5 md:grid-cols-2"
       }
     >
       <div className={cardCls}>
@@ -766,7 +1312,7 @@ export function SheetDiagram3Fases({
             1. {t("Folha Mãe / Corte")}
           </span>
           {multiPlano && (
-            <span className="rounded-md bg-info-bg px-1.5 py-0.5 text-[9.5px] font-bold text-info-fg">
+            <span className={badgeCls}>
               {t("Plano")} {(planoIndex ?? 0) + 1}/{totalPlanos}: {formatNumberBR(data.corteWCm, 0, 1)}×{formatNumberBR(data.corteHCm, 0, 1)}cm
             </span>
           )}
@@ -779,15 +1325,6 @@ export function SheetDiagram3Fases({
           <span className={titleCls}>
             2. {t("Folha na Máquina")}
           </span>
-        </div>
-        <Fase2FolhaMaquinaSvg data={data} pal={pal} />
-      </div>
-
-      <div className={cardCls}>
-        <div className="mb-1 flex items-center justify-between gap-1 px-0.5">
-          <span className={titleCls}>
-            3. {t("Formato Final / Peça")}
-          </span>
           {onExpand && (
             <button
               type="button"
@@ -799,7 +1336,7 @@ export function SheetDiagram3Fases({
             </button>
           )}
         </div>
-        <Fase3PecaFinalSvg data={data} pal={pal} />
+        <Fase2FolhaMaquinaSvg data={data} pal={pal} />
       </div>
     </div>
   );

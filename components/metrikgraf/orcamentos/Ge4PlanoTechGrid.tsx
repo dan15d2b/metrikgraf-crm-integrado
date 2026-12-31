@@ -16,7 +16,20 @@ import {
 } from "@/lib/metrikgraf/orcamentos/extrasTecnicos";
 import { parseLocaleNumber } from "@/lib/metrikgraf/orcamentos/numberFormat";
 import type { MachineDensityMode } from "@/lib/metrikgraf/validators/cadastros";
-import type { OrcamentoPlanoDraft } from "@/lib/metrikgraf/validators/orcamentos";
+import type {
+  BobinaNestingConfig,
+  CorteChapaConfig,
+  CorteChapaModo,
+  OrcamentoPlanoDraft,
+} from "@/lib/metrikgraf/validators/orcamentos";
+import {
+  defaultCorteChapaConfig,
+  DIAMETROS_FRESA_MM,
+  FRESA_ROUTER_OPCOES,
+  inferirModoCorteChapa,
+  isPvcMaterialName,
+  resolveCorteChapaSpacingMm,
+} from "@/lib/metrikgraf/orcamentos/corteChapaHelper";
 
 function parsePtNumber(raw: string, integerOnly = false): number | null {
   return parseLocaleNumber(raw, { integerOnly });
@@ -646,10 +659,11 @@ export function Ge4PlanoTechGrid({
         </div>
       )}
 
-      {/* SOBRA PARA ACABAMENTO / BOLSA & ROTAÇÃO NA BOBINA (Comunicação Visual) */}
+      {/* BOLSA / BAINHA (SOMENTE QUANDO MARCADO) & PARÂMETROS DE BOBINA / PLOTTER */}
       {(isBobina || isChapa) && (() => {
         const sobraCfg = plano.sobraAcabamentoConfig ?? {
           enabled: false,
+          tipoSobra: undefined,
           modo: "cima_baixo" as const,
           valorCm: 12,
           ladoUnico: "cima" as const,
@@ -666,106 +680,96 @@ export function Ge4PlanoTechGrid({
             sobraAcabamentoConfig: { ...sobraCfg, ...patch },
           }));
 
-        const activePreset = !sobraCfg.enabled
-          ? "sem_bolsa"
-          : sobraCfg.modo === "cima_baixo"
-            ? "banner_cima_baixo"
-            : sobraCfg.modo === "laterais"
-              ? "banner_laterais"
-              : sobraCfg.modo === "todos_4"
-                ? "lona_4_lados"
-                : "outro";
+        const tipoAtivo: "bolsa" | "bainha" | null = !sobraCfg.enabled
+          ? null
+          : sobraCfg.tipoSobra ?? (sobraCfg.modo === "todos_4" ? "bainha" : "bolsa");
+        const isBolsaChecked = tipoAtivo === "bolsa";
+        const isBainhaChecked = tipoAtivo === "bainha";
+
+        const defaultRoletesCm =
+          Math.round(((planoCalc?.machine?.margem_lateral_mm ?? 10) / 10) * 10) / 10;
+        const bobCfg: BobinaNestingConfig = plano.bobinaNestingConfig ?? {
+          margemRoletesCm: defaultRoletesCm,
+          espacamentoPecasMm: 0,
+        };
+        const updateBobCfg = (patch: Partial<BobinaNestingConfig>) =>
+          onChangePlano((pl) => ({
+            ...pl,
+            bobinaNestingConfig: { ...bobCfg, ...patch },
+          }));
 
         return (
           <div className="space-y-2 rounded-lg border border-border bg-surface-elevated px-3 py-2.5 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-foreground">
-                  Bolsa / Bainha / Sobra:
-                </span>
-                <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-border-strong bg-surface p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => updateSobra({ enabled: false })}
-                    className={`rounded-md px-2 py-1 font-semibold transition ${
-                      activePreset === "sem_bolsa"
-                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
-                        : "text-foreground hover:bg-surface-elevated"
-                    }`}
-                  >
-                    Sem bolsa
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSobra({
-                        enabled: true,
-                        modo: "cima_baixo",
-                        valorCm: 12,
-                        cimaCm: 12,
-                        baixoCm: 12,
-                        esquerdaCm: 0,
-                        direitaCm: 0,
-                      })
-                    }
-                    title="Bolsa de banner no topo e na base (padrão 12 cm cada lado)"
-                    className={`rounded-md px-2 py-1 font-semibold transition ${
-                      activePreset === "banner_cima_baixo"
-                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
-                        : "text-foreground hover:bg-surface-elevated"
-                    }`}
-                  >
-                    Banner Cima/Baixo (12cm)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSobra({
-                        enabled: true,
-                        modo: "laterais",
-                        valorCm: 12,
-                        cimaCm: 0,
-                        baixoCm: 0,
-                        esquerdaCm: 12,
-                        direitaCm: 12,
-                      })
-                    }
-                    title="Bolsa de banner nas laterais esquerda e direita (padrão 12 cm cada lado)"
-                    className={`rounded-md px-2 py-1 font-semibold transition ${
-                      activePreset === "banner_laterais"
-                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
-                        : "text-foreground hover:bg-surface-elevated"
-                    }`}
-                  >
-                    Banner Laterais (12cm)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSobra({
-                        enabled: true,
-                        modo: "todos_4",
-                        valorCm: 5,
-                        cimaCm: 5,
-                        baixoCm: 5,
-                        esquerdaCm: 5,
-                        direitaCm: 5,
-                      })
-                    }
-                    title="Bolsa / bainha nos 4 lados para Lona com Ilhós (padrão 5 cm cada lado)"
-                    className={`rounded-md px-2 py-1 font-semibold transition ${
-                      activePreset === "lona_4_lados"
-                        ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
-                        : "text-foreground hover:bg-surface-elevated"
-                    }`}
-                  >
-                    Lona c/ Ilhós • 4 lados (5cm)
-                  </button>
-                </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-bold text-foreground">Acabamento de borda:</span>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-sobra-bolsa"
+                    checked={isBolsaChecked}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        updateSobra({
+                          enabled: true,
+                          tipoSobra: "bolsa",
+                          modo:
+                            sobraCfg.enabled && sobraCfg.tipoSobra === "bolsa"
+                              ? sobraCfg.modo
+                              : "cima_baixo",
+                          valorCm:
+                            sobraCfg.enabled && sobraCfg.tipoSobra === "bolsa"
+                              ? sobraCfg.valorCm
+                              : 12,
+                          cimaCm: 12,
+                          baixoCm: 12,
+                          esquerdaCm: 0,
+                          direitaCm: 0,
+                        });
+                      } else {
+                        updateSobra({ enabled: false, tipoSobra: undefined });
+                      }
+                    }}
+                    className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                  />
+                  <span>Bolsa</span>
+                </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-sobra-bainha"
+                    checked={isBainhaChecked}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        updateSobra({
+                          enabled: true,
+                          tipoSobra: "bainha",
+                          modo:
+                            sobraCfg.enabled && sobraCfg.tipoSobra === "bainha"
+                              ? sobraCfg.modo
+                              : "todos_4",
+                          valorCm:
+                            sobraCfg.enabled && sobraCfg.tipoSobra === "bainha"
+                              ? sobraCfg.valorCm
+                              : 5,
+                          cimaCm: 5,
+                          baixoCm: 5,
+                          esquerdaCm: 5,
+                          direitaCm: 5,
+                        });
+                      } else {
+                        updateSobra({ enabled: false, tipoSobra: undefined });
+                      }
+                    }}
+                    className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                  />
+                  <span>Bainha</span>
+                </label>
               </div>
 
               {isBobina && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-muted-foreground">
                     Bobina {planoCalc?.folhaMaeWCm ? `${formatNumberBR(planoCalc.folhaMaeWCm / 100, 2)}m` : ""}
                     {plano.substratoFormatoModo !== "especifico" ? " (Auto)" : ""}:
@@ -798,6 +802,43 @@ export function Ge4PlanoTechGrid({
                       </button>
                     ))}
                   </div>
+
+                  <label
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+                    title="Margem lateral reservada para os roletes do plotter em cada borda (cm)"
+                  >
+                    <span>Roletes:</span>
+                    <div className="flex h-7 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(bobCfg.margemRoletesCm, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 20) updateBobCfg({ margemRoletesCm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">cm</span>
+                    </div>
+                  </label>
+
+                  <label
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+                    title="Espaçamento entre peças na bobina do plotter (mm)"
+                  >
+                    <span>Espaço pçs:</span>
+                    <div className="flex h-7 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(bobCfg.espacamentoPecasMm, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 200)
+                            updateBobCfg({ espacamentoPecasMm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">mm</span>
+                    </div>
+                  </label>
                 </div>
               )}
             </div>
@@ -806,7 +847,9 @@ export function Ge4PlanoTechGrid({
               <div className="flex flex-wrap items-end justify-between gap-2.5 border-t border-border pt-2">
                 <div className="flex flex-wrap items-end gap-2.5">
                   <label className="flex flex-col gap-0.5">
-                    <span className="text-xs font-semibold text-muted-foreground">Posição da bolsa / sobra</span>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Posição da {isBainhaChecked ? "bainha" : "bolsa"}
+                    </span>
                     <select
                       value={sobraCfg.modo}
                       onChange={(e) => {
@@ -818,24 +861,29 @@ export function Ge4PlanoTechGrid({
                           | "todos_4"
                           | "um_lado"
                           | "personalizado";
-                        updateSobra({
-                          modo: nextModo,
-                          ...(nextModo === "todos_4" && sobraCfg.valorCm === 12
-                            ? { valorCm: 5 }
-                            : (nextModo === "cima_baixo" || nextModo === "laterais") && sobraCfg.valorCm === 5
-                              ? { valorCm: 12 }
-                              : {}),
-                        });
+                        updateSobra({ modo: nextModo });
                       }}
                       className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
                     >
-                      <option value="cima_baixo">2 lados — Cima e Baixo (Banner)</option>
-                      <option value="laterais">2 lados — Laterais Esq./Dir. (Banner)</option>
-                      <option value="todos_4">4 lados — Todos os lados (Lona c/ Ilhós)</option>
-                      <option value="menor_2">2 lados menores (automático)</option>
-                      <option value="maior_2">2 lados maiores (automático)</option>
-                      <option value="um_lado">Apenas 1 lado</option>
-                      <option value="personalizado">Personalizado (Cima / Baixo / Esq / Dir)</option>
+                      {isBainhaChecked ? (
+                        <>
+                          <option value="todos_4">4 lados — Todos os lados (Lona c/ Ilhós)</option>
+                          <option value="cima_baixo">2 lados — Cima e Baixo</option>
+                          <option value="laterais">2 lados — Laterais Esq./Dir.</option>
+                          <option value="um_lado">Apenas 1 lado</option>
+                          <option value="personalizado">Personalizado (Cima / Baixo / Esq / Dir)</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="cima_baixo">2 lados — Cima e Baixo (Banner)</option>
+                          <option value="laterais">2 lados — Laterais Esq./Dir. (Banner)</option>
+                          <option value="todos_4">4 lados — Todos os lados</option>
+                          <option value="menor_2">2 lados menores (automático)</option>
+                          <option value="maior_2">2 lados maiores (automático)</option>
+                          <option value="um_lado">Apenas 1 lado</option>
+                          <option value="personalizado">Personalizado (Cima / Baixo / Esq / Dir)</option>
+                        </>
+                      )}
                     </select>
                   </label>
 
@@ -861,11 +909,14 @@ export function Ge4PlanoTechGrid({
 
                   {sobraCfg.modo !== "personalizado" ? (
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-muted-foreground">Medida por lado (cm)</span>
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        Tamanho da {isBainhaChecked ? "bainha" : "bolsa"} (cm)
+                      </span>
                       <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
                         <SafeTechInput
                           value={formatNumberBR(sobraCfg.valorCm, 0, 1)}
                           align="right"
+                          title="Digite a medida por lado em centímetros"
                           onCommit={(raw) => {
                             const n = parsePtNumber(raw);
                             if (n !== null && n >= 0 && n <= 200) updateSobra({ valorCm: n });
@@ -907,13 +958,359 @@ export function Ge4PlanoTechGrid({
                     data-testid="bolsa-sobra-resumo"
                     className="rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs font-semibold text-foreground"
                   >
-                    Final {formatNumberBR(plano.larguraCm, 0, 1)}×{formatNumberBR(plano.alturaCm, 0, 1)} cm → c/ bolsa{" "}
+                    Final {formatNumberBR(plano.larguraCm, 0, 1)}×{formatNumberBR(plano.alturaCm, 0, 1)} cm → c/{" "}
+                    {isBainhaChecked ? "bainha" : "bolsa"}{" "}
                     <strong>
                       {formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×
                       {formatNumberBR(sobraRes.alturaComSobraCm, 0, 1)} cm
                     </strong>{" "}
                     ({sobraRes.resumo})
                   </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* CONFIGURAÇÃO DINÂMICA DE CORTE DE CHAPA RÍGIDA (SERRA / ROUTER CNC / LASER) */}
+      {isChapa && (() => {
+        const inferredModo = inferirModoCorteChapa(planoCalc?.machine);
+        const corteCfg: CorteChapaConfig =
+          plano.corteChapaConfig ?? defaultCorteChapaConfig(inferredModo);
+        const sp = resolveCorteChapaSpacingMm(corteCfg);
+        const showPvcLaserWarn = corteCfg.modoCorte === "laser" && isPvcMaterialName(subName);
+
+        const updateCorte = (patch: Partial<CorteChapaConfig>) =>
+          onChangePlano((pl) => ({
+            ...pl,
+            corteChapaConfig: { ...corteCfg, ...patch },
+          }));
+
+        const selectModoCorte = (nextModo: CorteChapaModo) => {
+          const base = defaultCorteChapaConfig(nextModo);
+          onChangePlano((pl) => ({
+            ...pl,
+            corteChapaConfig: {
+              ...base,
+              ...(pl.corteChapaConfig ?? {}),
+              modoCorte: nextModo,
+              margemBordaMm:
+                pl.corteChapaConfig?.modoCorte === nextModo
+                  ? pl.corteChapaConfig.margemBordaMm
+                  : base.margemBordaMm,
+            },
+          }));
+        };
+
+        return (
+          <div
+            data-testid="corte-chapa-config-bar"
+            className="space-y-2 rounded-lg border border-border bg-surface-elevated px-3 py-2.5 text-[12.5px]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  Máquina de Corte / Nesting da Chapa:
+                </span>
+                <div className="inline-flex flex-wrap rounded-md border border-border-strong bg-surface p-0.5 text-xs">
+                  {(
+                    [
+                      { id: "padrao_serra", label: "Padrão / Serra" },
+                      { id: "router_cnc", label: "Router CNC" },
+                      { id: "laser", label: "Corte a Laser" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`corte-chapa-modo-${opt.id}`}
+                      onClick={() => selectModoCorte(opt.id)}
+                      className={`rounded-md px-2.5 py-0.5 font-semibold transition ${
+                        corteCfg.modoCorte === opt.id
+                          ? "bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                          : "text-foreground hover:bg-surface-elevated"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <span className="rounded-md border border-border-strong bg-surface px-2 py-0.5 font-mono text-[11px] font-bold text-foreground">
+                Espaçamento real: {formatNumberBR(sp.totalMm, 0, 1)} mm • Borda:{" "}
+                {formatNumberBR(sp.bordaMm, 0, 1)} mm
+              </span>
+            </div>
+
+            {corteCfg.modoCorte === "padrao_serra" && (
+              <div className="flex flex-wrap items-end gap-3 border-t border-border pt-2">
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Espaçamento entre cortes (mm)
+                  </span>
+                  <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
+                    <SafeTechInput
+                      value={formatNumberBR(corteCfg.espacamentoPadraoMm, 0, 1)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0 && n <= 50)
+                          updateCorte({ espacamentoPadraoMm: n });
+                      }}
+                    />
+                    <span className="text-[11px] text-muted-foreground">mm</span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Margem borda chapa (mm)
+                  </span>
+                  <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1.5">
+                    <SafeTechInput
+                      value={formatNumberBR(corteCfg.margemBordaMm, 0, 1)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0 && n <= 100) updateCorte({ margemBordaMm: n });
+                      }}
+                    />
+                    <span className="text-[11px] text-muted-foreground">mm</span>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            {corteCfg.modoCorte === "router_cnc" && (
+              <div className="flex flex-wrap items-end gap-2.5 border-t border-border pt-2">
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Fresa</span>
+                  <select
+                    value={corteCfg.tipoFresa}
+                    onChange={(e) => updateCorte({ tipoFresa: e.target.value })}
+                    className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                  >
+                    {FRESA_ROUTER_OPCOES.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Ø Fresa (mm)</span>
+                  <div className="flex items-center gap-1">
+                    <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.diametroFresaMm, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0.5 && n <= 30)
+                            updateCorte({ diametroFresaMm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">mm</span>
+                    </div>
+                    <div className="hidden items-center gap-0.5 sm:inline-flex">
+                      {DIAMETROS_FRESA_MM.slice(0, 5).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => updateCorte({ diametroFresaMm: d })}
+                          className={`h-7 rounded border px-1.5 font-mono text-[11px] font-bold transition ${
+                            corteCfg.diametroFresaMm === d
+                              ? "border-[var(--crm-accent)] bg-[var(--crm-accent)] text-[var(--crm-accent-fg)]"
+                              : "border-border-strong bg-surface text-foreground hover:bg-surface-elevated"
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Folga seg. (mm)</span>
+                  <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={formatNumberBR(corteCfg.folgaSegurancaMm, 0, 1)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0 && n <= 50) updateCorte({ folgaSegurancaMm: n });
+                      }}
+                    />
+                    <span className="text-[10.5px] text-muted-foreground">mm</span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Borda chapa (mm)</span>
+                  <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={formatNumberBR(corteCfg.margemBordaMm, 0, 1)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw);
+                        if (n !== null && n >= 0 && n <= 100) updateCorte({ margemBordaMm: n });
+                      }}
+                    />
+                    <span className="text-[10.5px] text-muted-foreground">mm</span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Passes Z</span>
+                  <div className="flex h-8 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                    <SafeTechInput
+                      value={String(corteCfg.passesZ)}
+                      align="right"
+                      onCommit={(raw) => {
+                        const n = parsePtNumber(raw, true);
+                        if (n !== null && n >= 1 && n <= 20) updateCorte({ passesZ: n });
+                      }}
+                    />
+                  </div>
+                </label>
+
+                <span className="mb-1 rounded-md bg-info-bg px-2 py-1 font-mono text-[11px] font-bold text-info-fg">
+                  Ø{formatNumberBR(corteCfg.diametroFresaMm, 0, 1)} +{" "}
+                  {formatNumberBR(corteCfg.folgaSegurancaMm, 0, 1)} ={" "}
+                  {formatNumberBR(sp.totalMm, 0, 1)} mm
+                </span>
+              </div>
+            )}
+
+            {corteCfg.modoCorte === "laser" && (
+              <div className="space-y-2 border-t border-border pt-2">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Operação</span>
+                    <select
+                      value={corteCfg.operacaoLaser}
+                      onChange={(e) =>
+                        updateCorte({
+                          operacaoLaser: e.target.value as "corte" | "gravacao" | "corte_gravacao",
+                        })
+                      }
+                      className="h-8 rounded-md border border-border-strong bg-surface px-2 text-xs font-semibold text-foreground outline-hidden focus:border-primary"
+                    >
+                      <option value="corte">Corte</option>
+                      <option value="gravacao">Gravação</option>
+                      <option value="corte_gravacao">Corte + Gravação</option>
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Potência (%)</span>
+                    <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.potenciaPct, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 1 && n <= 100) updateCorte({ potenciaPct: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">%</span>
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      Velocidade (mm/s)
+                    </span>
+                    <div className="flex h-8 w-24 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.velocidadeMmS, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 1 && n <= 1000) updateCorte({ velocidadeMmS: n });
+                        }}
+                      />
+                      <span className="text-[10px] text-muted-foreground">mm/s</span>
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Passes</span>
+                    <div className="flex h-8 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={String(corteCfg.passesLaser)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw, true);
+                          if (n !== null && n >= 1 && n <= 20) updateCorte({ passesLaser: n });
+                        }}
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Kerf (mm)</span>
+                    <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.kerfMm, 1, 2)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 5) updateCorte({ kerfMm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">mm</span>
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Folga (mm)</span>
+                    <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.folgaLaserMm, 1, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 30) updateCorte({ folgaLaserMm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">mm</span>
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Borda (mm)</span>
+                    <div className="flex h-8 w-20 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(corteCfg.margemBordaMm, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 100) updateCorte({ margemBordaMm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">mm</span>
+                    </div>
+                  </label>
+                </div>
+
+                {showPvcLaserWarn && (
+                  <div
+                    role="alert"
+                    className="rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+                    style={{
+                      borderColor: "var(--crm-coral)",
+                      backgroundColor: "var(--crm-coral-soft)",
+                      color: "var(--crm-coral-fg)",
+                    }}
+                  >
+                    Atenção: substrato com PVC não deve ser cortado a Laser CO2 (libera gás cloro
+                    tóxico/corrosivo). Recomendado alternar para Router CNC ou Corte Padrão.
+                  </div>
                 )}
               </div>
             )}
