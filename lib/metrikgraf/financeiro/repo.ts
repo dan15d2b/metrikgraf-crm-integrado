@@ -7,15 +7,32 @@ import {
   isUuid,
   RepoError,
 } from "@/lib/metrikgraf/cadastros/repo";
-import { classifyVencimentoStatus } from "@/lib/metrikgraf/financeiro/boletoParser";
+import {
+  addMonthsClampIso,
+  calcularMiniDre,
+  calcularResumoFinanceiro,
+  calcularSaldosPorConta,
+  round2,
+  type FinanceiroContaSaldoInput,
+  type FinanceiroResumoCalculado,
+  type MiniDreLinhaCategoria,
+  type MiniDreResumo,
+} from "@/lib/metrikgraf/financeiro/calculos";
 import type {
   DocumentoFiscalCobrancaRecord,
   FinanceiroLancamentoRecord,
 } from "@/lib/metrikgraf/validators/erpSuite";
 
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+export {
+  addMonthsClampIso,
+  calcularMiniDre,
+  calcularResumoFinanceiro,
+  calcularSaldosPorConta,
+  type FinanceiroContaSaldoInput,
+  type FinanceiroResumoCalculado,
+  type MiniDreLinhaCategoria,
+  type MiniDreResumo,
+};
 
 function throwPgError(error: { code?: string; message?: string }, context: string): never {
   if (error.code === "23505") {
@@ -159,29 +176,26 @@ export async function listarFinanceiroOrg(
   lancamentos: FinanceiroLancamentoRecord[];
   documentos: DocumentoFiscalCobrancaRecord[];
   alertaVencimentoDias: number;
-  resumo: {
-    receberAberto: number;
-    pagarAberto: number;
-    receberPago: number;
-    pagarPago: number;
-    saldoRealizado: number;
-    saldoProjetado: number;
-    alertasCount: number;
-  };
+  saldoInicialContas: number;
+  saldosPorConta: Record<string, number>;
+  resumo: FinanceiroResumoCalculado;
 }> {
-  const [lancRes, docRes, cfgRes, osRes] = await Promise.all([
+  const [lancRes, docRes, cfgRes, osRes, contasRes] = await Promise.all([
     supabase
       .from("mg_financeiro_lancamentos")
       .select(FINANCEIRO_LIST_COLUMNS)
       .eq("organization_id", orgId)
-      .order("data_vencimento", { ascending: true })
-      .limit(500),
+      // status DESC garante 'pendente' primeiro (nunca cortado por histórico antigo),
+      // seguido dos 'pago' mais recentes e por fim 'cancelado'.
+      .order("status", { ascending: false })
+      .order("data_vencimento", { ascending: false })
+      .limit(2000),
     supabase
       .from("mg_documentos_fiscais")
       .select("*")
       .eq("organization_id", orgId)
       .order("created_at", { ascending: false })
-      .limit(200),
+      .limit(300),
     supabase
       .from("mg_config_financeira")
       .select("alerta_vencimento_dias")
@@ -192,13 +206,20 @@ export async function listarFinanceiroOrg(
       .select("id, codigo_exibicao")
       .eq("organization_id", orgId)
       .eq("ativo", true)
-      .limit(500),
+      .limit(2000),
+    supabase
+      .from("mg_financeiro_contas")
+      .select("id, saldo_inicial")
+      .eq("organization_id", orgId)
+      .eq("ativo", true)
+      .limit(200),
   ]);
 
   if (lancRes.error) throwPgError(lancRes.error, "listar lançamentos financeiros");
   if (docRes.error) throwPgError(docRes.error, "listar documentos fiscais");
   if (cfgRes.error) throwPgError(cfgRes.error, "consultar configuração financeira");
   if (osRes.error) throwPgError(osRes.error, "mapear códigos de O.S. no financeiro");
+  if (contasRes.error) throwPgError(contasRes.error, "consultar contas bancárias do financeiro");
 
   const osCodeMap = new Map<string, string>();
   for (const osRow of (osRes.data ?? []) as Array<Record<string, unknown>>) {
@@ -223,45 +244,23 @@ export async function listarFinanceiroOrg(
     mapDocumentoFiscalRow,
   );
 
-  let receberAberto = 0;
-  let pagarAberto = 0;
-  let receberPago = 0;
-  let pagarPago = 0;
-  let alertasCount = 0;
+  const contasAtivas: FinanceiroContaSaldoInput[] = (
+    (contasRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((c) => ({
+    id: String(c.id),
+    saldo_inicial: Number(c.saldo_inicial ?? 0),
+  }));
 
-  for (const l of lancamentos) {
-    if (l.status === "cancelado") continue;
-    if (l.tipo === "receber") {
-      if (l.status === "pago") receberPago += l.valor_liquido;
-      else receberAberto += l.valor_bruto;
-    } else {
-      if (l.status === "pago") pagarPago += l.valor_bruto;
-      else {
-        pagarAberto += l.valor_bruto;
-        const cls = classifyVencimentoStatus(l.data_vencimento, l.status, alertaVencimentoDias);
-        if (cls.nivel === "vencido" || cls.nivel === "vence_hoje" || cls.nivel === "proximo") {
-          alertasCount++;
-        }
-      }
-    }
-  }
-
-  const saldoRealizado = round2(receberPago - pagarPago);
-  const saldoProjetado = round2(saldoRealizado + receberAberto - pagarAberto);
+  const { saldosPorConta, saldoInicialTotal } = calcularSaldosPorConta(contasAtivas, lancamentos);
+  const resumo = calcularResumoFinanceiro(lancamentos, alertaVencimentoDias, saldoInicialTotal);
 
   return {
     lancamentos,
     documentos,
     alertaVencimentoDias,
-    resumo: {
-      receberAberto: round2(receberAberto),
-      pagarAberto: round2(pagarAberto),
-      receberPago: round2(receberPago),
-      pagarPago: round2(pagarPago),
-      saldoRealizado,
-      saldoProjetado,
-      alertasCount,
-    },
+    saldoInicialContas: saldoInicialTotal,
+    saldosPorConta,
+    resumo,
   };
 }
 
@@ -293,7 +292,12 @@ const CreateLancamentoSchema = z.object({
   observacoes: z.string().trim().max(600).nullable().optional().default(null),
   conta_id: z.string().uuid().nullable().optional().default(null),
   plano_conta_id: z.string().uuid().nullable().optional().default(null),
+  parcelas: z.number().int().min(1).max(24).optional().default(1),
 });
+
+export type CreatedFinanceiroLancamentoResult = FinanceiroLancamentoRecord & {
+  parcelas_criadas?: FinanceiroLancamentoRecord[];
+};
 
 export async function criarLancamentoFinanceiroOrg(
   supabase: SupabaseClient,
@@ -301,7 +305,7 @@ export async function criarLancamentoFinanceiroOrg(
   userId: string,
   rawInput: unknown,
   opts?: { requestId?: string },
-): Promise<FinanceiroLancamentoRecord> {
+): Promise<CreatedFinanceiroLancamentoResult> {
   const parsed = CreateLancamentoSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new RepoError(
@@ -318,16 +322,92 @@ export async function criarLancamentoFinanceiroOrg(
     assertOrgRecordExists(supabase, "mg_fornecedores", d.fornecedor_id, orgId, "Fornecedor"),
     assertOrgRecordExists(supabase, "contacts", d.contact_id, orgId, "Contato"),
     assertOrgRecordExists(supabase, "companies", d.company_id, orgId, "Empresa"),
+    assertOrgRecordExists(supabase, "mg_financeiro_contas", d.conta_id, orgId, "Conta Bancária"),
+    assertOrgRecordExists(
+      supabase,
+      "mg_financeiro_plano_contas",
+      d.plano_conta_id,
+      orgId,
+      "Plano de Contas",
+    ),
   ]);
 
   const nowIso = new Date().toISOString();
   const todayIso = nowIso.slice(0, 10);
-  const valorBruto = round2(d.valor_bruto);
-  const valorLiquido = round2(valorBruto * (1 - d.taxa_pct / 100));
+  const dataEmissao = d.data_emissao ? d.data_emissao.slice(0, 10) : todayIso;
+  const dataVencBase = d.data_vencimento ? d.data_vencimento.slice(0, 10) : todayIso;
+  const totalBruto = round2(d.valor_bruto);
+  const numParcelas = Math.max(1, Math.min(24, d.parcelas ?? 1));
 
-  const { data: inserted, error } = await supabase
-    .from("mg_financeiro_lancamentos")
-    .insert({
+  if (numParcelas === 1) {
+    const valorLiquido = round2(totalBruto * (1 - d.taxa_pct / 100));
+    const { data: inserted, error } = await supabase
+      .from("mg_financeiro_lancamentos")
+      .insert({
+        organization_id: orgId,
+        tipo: d.tipo,
+        origem: d.origem,
+        os_id: d.os_id ?? null,
+        compra_id: d.compra_id ?? null,
+        fornecedor_id: d.fornecedor_id ?? null,
+        contact_id: d.contact_id ?? null,
+        company_id: d.company_id ?? null,
+        entidade_nome: d.entidade_nome ?? null,
+        entidade_cnpj: d.entidade_cnpj ?? null,
+        descricao: d.descricao,
+        categoria: d.categoria,
+        forma_pagamento: d.forma_pagamento,
+        valor_bruto: totalBruto,
+        taxa_pct: d.taxa_pct,
+        valor_liquido: valorLiquido,
+        data_emissao: dataEmissao,
+        data_vencimento: dataVencBase,
+        pago_em: d.status === "pago" ? nowIso : null,
+        status: d.status,
+        linha_digitavel: d.linha_digitavel ?? null,
+        codigo_barras: d.codigo_barras ?? null,
+        banco_nome: d.banco_nome ?? null,
+        pdf_nome_arquivo: d.pdf_nome_arquivo ?? null,
+        pdf_base64: d.pdf_base64 ?? null,
+        observacoes: d.observacoes ?? null,
+        conta_id: d.conta_id ?? null,
+        plano_conta_id: d.plano_conta_id ?? null,
+      })
+      .select("*")
+      .single();
+
+    if (error || !inserted) throwPgError(error ?? {}, "gravar lançamento financeiro");
+    const record = mapFinanceiroLancamentoRow(inserted as Record<string, unknown>);
+
+    await audit({
+      action: "mg.financeiro_lancamento_created",
+      actorUserId: userId,
+      organizationId: orgId,
+      resourceType: "mg_financeiro_lancamentos",
+      resourceId: record.id,
+      requestId: opts?.requestId ?? randomUUID(),
+      metadata: {
+        tipo: record.tipo,
+        origem: record.origem,
+        valor_bruto: record.valor_bruto,
+        taxa_pct: record.taxa_pct,
+        status: record.status,
+      },
+    });
+
+    return record;
+  }
+
+  // Parcelamento mensal (2x..24x): ajusta diferença de centavos na última parcela
+  const baseParcela = round2(totalBruto / numParcelas);
+  const rowsToInsert = Array.from({ length: numParcelas }, (_, idx) => {
+    const isLast = idx === numParcelas - 1;
+    const parcelaBruto = isLast
+      ? round2(totalBruto - baseParcela * (numParcelas - 1))
+      : baseParcela;
+    const parcelaLiquido = round2(parcelaBruto * (1 - d.taxa_pct / 100));
+    const parcelaStatus = idx === 0 && d.status === "pago" ? "pago" : "pendente";
+    return {
       organization_id: orgId,
       tipo: d.tipo,
       origem: d.origem,
@@ -338,47 +418,61 @@ export async function criarLancamentoFinanceiroOrg(
       company_id: d.company_id ?? null,
       entidade_nome: d.entidade_nome ?? null,
       entidade_cnpj: d.entidade_cnpj ?? null,
-      descricao: d.descricao,
+      descricao: `${d.descricao} (${idx + 1}/${numParcelas})`,
       categoria: d.categoria,
       forma_pagamento: d.forma_pagamento,
-      valor_bruto: valorBruto,
+      valor_bruto: parcelaBruto,
       taxa_pct: d.taxa_pct,
-      valor_liquido: valorLiquido,
-      data_emissao: d.data_emissao ? d.data_emissao.slice(0, 10) : todayIso,
-      data_vencimento: d.data_vencimento ? d.data_vencimento.slice(0, 10) : todayIso,
-      pago_em: d.status === "pago" ? nowIso : null,
-      status: d.status,
-      linha_digitavel: d.linha_digitavel ?? null,
-      codigo_barras: d.codigo_barras ?? null,
+      valor_liquido: parcelaLiquido,
+      data_emissao: dataEmissao,
+      data_vencimento: addMonthsClampIso(dataVencBase, idx),
+      pago_em: parcelaStatus === "pago" ? nowIso : null,
+      status: parcelaStatus,
+      linha_digitavel: idx === 0 ? (d.linha_digitavel ?? null) : null,
+      codigo_barras: idx === 0 ? (d.codigo_barras ?? null) : null,
       banco_nome: d.banco_nome ?? null,
-      pdf_nome_arquivo: d.pdf_nome_arquivo ?? null,
-      pdf_base64: d.pdf_base64 ?? null,
+      pdf_nome_arquivo: idx === 0 ? (d.pdf_nome_arquivo ?? null) : null,
+      pdf_base64: idx === 0 ? (d.pdf_base64 ?? null) : null,
       observacoes: d.observacoes ?? null,
       conta_id: d.conta_id ?? null,
       plano_conta_id: d.plano_conta_id ?? null,
-    })
-    .select("*")
-    .single();
+    };
+  });
 
-  if (error || !inserted) throwPgError(error ?? {}, "gravar lançamento financeiro");
-  const record = mapFinanceiroLancamentoRow(inserted as Record<string, unknown>);
+  const { data: insertedRows, error } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .insert(rowsToInsert)
+    .select("*");
+
+  if (error || !Array.isArray(insertedRows) || insertedRows.length === 0) {
+    throwPgError(error ?? {}, "gravar lançamentos parcelados no financeiro");
+  }
+
+  const createdList = (insertedRows as Array<Record<string, unknown>>).map(
+    mapFinanceiroLancamentoRow,
+  );
+  const firstRecord = createdList[0]!;
 
   await audit({
     action: "mg.financeiro_lancamento_created",
     actorUserId: userId,
     organizationId: orgId,
     resourceType: "mg_financeiro_lancamentos",
-    resourceId: record.id,
+    resourceId: firstRecord.id,
     requestId: opts?.requestId ?? randomUUID(),
     metadata: {
-      tipo: record.tipo,
-      origem: record.origem,
-      valor_bruto: record.valor_bruto,
-      status: record.status,
+      tipo: firstRecord.tipo,
+      origem: firstRecord.origem,
+      valor_bruto: totalBruto,
+      parcelas: numParcelas,
+      taxa_pct: d.taxa_pct,
     },
   });
 
-  return record;
+  return {
+    ...firstRecord,
+    parcelas_criadas: createdList,
+  };
 }
 
 const UpdateLancamentoSchema = z.object({
@@ -416,8 +510,37 @@ export async function atualizarLancamentoFinanceiroOrg(
     );
   }
   const d = parsed.data;
+
+  const { data: existing, error: selErr } = await supabase
+    .from("mg_financeiro_lancamentos")
+    .select(
+      "id, valor_bruto, taxa_pct, valor_liquido, os_id, os_pagamento_id, forma_pagamento, data_vencimento, observacoes",
+    )
+    .eq("organization_id", orgId)
+    .eq("id", lancamentoId)
+    .maybeSingle();
+
+  if (selErr) throwPgError(selErr, "consultar lançamento financeiro para edição");
+  if (!existing) throw new RepoError("not_found", "Lançamento financeiro não encontrado.", 404);
+
+  await Promise.all([
+    d.conta_id
+      ? assertOrgRecordExists(supabase, "mg_financeiro_contas", d.conta_id, orgId, "Conta Bancária")
+      : Promise.resolve(),
+    d.plano_conta_id
+      ? assertOrgRecordExists(
+          supabase,
+          "mg_financeiro_plano_contas",
+          d.plano_conta_id,
+          orgId,
+          "Plano de Contas",
+        )
+      : Promise.resolve(),
+  ]);
+
+  const nowIso = new Date().toISOString();
   const patch: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
   if (d.tipo !== undefined) patch.tipo = d.tipo;
   if (d.entidade_nome !== undefined) patch.entidade_nome = d.entidade_nome;
@@ -431,12 +554,14 @@ export async function atualizarLancamentoFinanceiroOrg(
   if (d.observacoes !== undefined) patch.observacoes = d.observacoes;
   if (d.conta_id !== undefined) patch.conta_id = d.conta_id;
   if (d.plano_conta_id !== undefined) patch.plano_conta_id = d.plano_conta_id;
-  if (d.valor_bruto !== undefined) {
-    const bruto = round2(d.valor_bruto);
-    const taxa = d.taxa_pct ?? 0;
-    patch.valor_bruto = bruto;
-    patch.taxa_pct = taxa;
-    patch.valor_liquido = round2(bruto * (1 - taxa / 100));
+
+  const existingRow = existing as Record<string, unknown>;
+  if (d.valor_bruto !== undefined || d.taxa_pct !== undefined) {
+    const nextBruto = round2(d.valor_bruto ?? Number(existingRow.valor_bruto ?? 0));
+    const nextTaxa = d.taxa_pct ?? Number(existingRow.taxa_pct ?? 0);
+    patch.valor_bruto = nextBruto;
+    patch.taxa_pct = nextTaxa;
+    patch.valor_liquido = round2(nextBruto * (1 - nextTaxa / 100));
   }
 
   const { data: updated, error } = await supabase
@@ -451,6 +576,29 @@ export async function atualizarLancamentoFinanceiroOrg(
   if (!updated) throw new RepoError("not_found", "Lançamento financeiro não encontrado.", 404);
 
   const record = mapFinanceiroLancamentoRow(updated as Record<string, unknown>);
+
+  // Sincronização bidirecional: se vinculado a um pagamento de O.S., atualiza mg_os_pagamentos
+  const osPagamentoId = existingRow.os_pagamento_id ? String(existingRow.os_pagamento_id) : null;
+  if (osPagamentoId) {
+    const osPagPatch: Record<string, unknown> = {
+      updated_at: nowIso,
+      valor_bruto: record.valor_bruto,
+      taxa_pct: record.taxa_pct,
+      valor_liquido: record.valor_liquido,
+      forma_pagamento: record.forma_pagamento,
+      data_vencimento: record.data_vencimento,
+    };
+    if (d.observacoes !== undefined) {
+      osPagPatch.observacao = d.observacoes;
+    }
+    const { error: osPagErr } = await supabase
+      .from("mg_os_pagamentos")
+      .update(osPagPatch)
+      .eq("organization_id", orgId)
+      .eq("id", osPagamentoId);
+    if (osPagErr) throwPgError(osPagErr, "sincronizar edição no pagamento da O.S.");
+  }
+
   await audit({
     action: "mg.financeiro_lancamento_updated",
     actorUserId: userId,
@@ -458,7 +606,13 @@ export async function atualizarLancamentoFinanceiroOrg(
     resourceType: "mg_financeiro_lancamentos",
     resourceId: record.id,
     requestId: opts?.requestId ?? randomUUID(),
-    metadata: { valor_bruto: record.valor_bruto, tipo: record.tipo },
+    metadata: {
+      valor_bruto: record.valor_bruto,
+      taxa_pct: record.taxa_pct,
+      valor_liquido: record.valor_liquido,
+      tipo: record.tipo,
+      os_pagamento_id: osPagamentoId,
+    },
   });
   return record;
 }
@@ -469,20 +623,24 @@ export async function excluirLancamentoFinanceiroOrg(
   userId: string,
   lancamentoId: string,
   opts?: { requestId?: string },
-): Promise<{ deleted: true; id: string }> {
+): Promise<{ deleted: true; id: string; osPagamentoRemovido?: boolean }> {
   if (!isUuid(lancamentoId)) {
     throw new RepoError("validation_failed", "ID de lançamento financeiro inválido.", 422);
   }
 
   const { data: existing, error: selErr } = await supabase
     .from("mg_financeiro_lancamentos")
-    .select("id, descricao, valor_bruto")
+    .select("id, descricao, valor_bruto, os_id, os_pagamento_id")
     .eq("organization_id", orgId)
     .eq("id", lancamentoId)
     .maybeSingle();
 
   if (selErr) throwPgError(selErr, "consultar lançamento para exclusão");
   if (!existing) throw new RepoError("not_found", "Lançamento financeiro não encontrado.", 404);
+
+  const existingRow = existing as Record<string, unknown>;
+  const osPagamentoId = existingRow.os_pagamento_id ? String(existingRow.os_pagamento_id) : null;
+  const osId = existingRow.os_id ? String(existingRow.os_id) : null;
 
   const { error: delErr } = await supabase
     .from("mg_financeiro_lancamentos")
@@ -492,6 +650,24 @@ export async function excluirLancamentoFinanceiroOrg(
 
   if (delErr) throwPgError(delErr, "excluir lançamento financeiro");
 
+  // Sincronização bidirecional: remove também o pagamento vinculado na O.S. para não deixar O.S. "Quitada" indevidamente
+  if (osPagamentoId) {
+    const { error: delOsPagErr } = await supabase
+      .from("mg_os_pagamentos")
+      .delete()
+      .eq("organization_id", orgId)
+      .eq("id", osPagamentoId);
+    if (delOsPagErr) throwPgError(delOsPagErr, "remover pagamento vinculado na O.S.");
+
+    if (osId) {
+      await supabase
+        .from("mg_ordens_servico")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("organization_id", orgId)
+        .eq("id", osId);
+    }
+  }
+
   await audit({
     action: "mg.financeiro_lancamento_deleted",
     actorUserId: userId,
@@ -500,12 +676,13 @@ export async function excluirLancamentoFinanceiroOrg(
     resourceId: lancamentoId,
     requestId: opts?.requestId ?? randomUUID(),
     metadata: {
-      descricao: (existing as { descricao?: string }).descricao ?? "",
-      valor_bruto: Number((existing as { valor_bruto?: number }).valor_bruto ?? 0),
+      descricao: String(existingRow.descricao ?? ""),
+      valor_bruto: Number(existingRow.valor_bruto ?? 0),
+      os_pagamento_id: osPagamentoId,
     },
   });
 
-  return { deleted: true, id: lancamentoId };
+  return { deleted: true, id: lancamentoId, osPagamentoRemovido: Boolean(osPagamentoId) };
 }
 
 export async function darBaixaLancamentoOrg(

@@ -50,6 +50,10 @@ describe("listarFinanceiroOrg", () => {
       data: [{ id: "22222222-2222-4222-8222-222222222222", codigo_exibicao: "OS-2026-0694" }],
       error: null,
     });
+    const contasMock = makeQueryMock({
+      data: [{ id: "44444444-4444-4444-8444-444444444444", saldo_inicial: 1000 }],
+      error: null,
+    });
 
     const supabase = {
       from: vi.fn((table: string) => {
@@ -57,6 +61,7 @@ describe("listarFinanceiroOrg", () => {
         if (table === "mg_documentos_fiscais") return docMock;
         if (table === "mg_config_financeira") return cfgMock;
         if (table === "mg_ordens_servico") return osMock;
+        if (table === "mg_financeiro_contas") return contasMock;
         throw new Error(`Tabela inesperada: ${table}`);
       }),
     } as unknown as SupabaseClient;
@@ -68,6 +73,8 @@ describe("listarFinanceiroOrg", () => {
     expect(result.lancamentos).toHaveLength(1);
     expect(result.lancamentos[0]?.os_codigo).toBe("OS-2026-0694");
     expect(result.resumo.receberPago).toBe(220);
+    expect(result.resumo.saldoInicialContas).toBe(1000);
+    expect(result.resumo.saldoRealizado).toBe(1220);
     expect(result.alertaVencimentoDias).toBe(5);
   });
 });

@@ -6,7 +6,6 @@ import {
   calcularMetricasFinanceiras,
   type LeadFinanceiro,
 } from "@/lib/financeiro/metricas";
-import { traduzir } from "@/lib/i18n/dicionario";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { createClient } from "@/lib/supabase/server";
 import { FinanceiroClient } from "./_client";
@@ -47,7 +46,6 @@ export default async function FinanceiroPage() {
     redirect("/403");
   }
 
-  const t = (texto: string) => traduzir(texto, user.idioma);
   const supabase = await createClient();
 
   const [stagesRes, leadsRes, orgRes] = await Promise.all([
@@ -148,15 +146,6 @@ export default async function FinanceiroPage() {
 
   return (
     <div className="flex min-h-0 flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Financeiro")}</h1>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            "Contas a pagar e receber, fluxo de caixa, boletos PDF, documentos fiscais e vendas.",
-          )}
-        </p>
-      </header>
-
       <FinanceiroClient
         metricasIniciais={metricas}
         leads={leadsFinanceiros}

@@ -44,7 +44,16 @@ export interface CategoriaMaterial {
   quantidade: number;
 }
 
+export type PeriodoFiltroVendas =
+  | "mes_atual"
+  | "ultimos_3_meses"
+  | "ultimos_6_meses"
+  | "ano_atual";
+
 export interface MetricasFinanceirasResumo {
+  periodoSelecionado: PeriodoFiltroVendas;
+  rotuloPeriodo: string;
+
   faturamentoMesAtualCents: number;
   faturamentoMesAnteriorCents: number;
   variacaoMoMPercent: number;
@@ -79,6 +88,9 @@ const NOMES_MESES = [
 export function classificarMaterial(texto: string): string {
   const t = texto.toLowerCase();
 
+  if (t.includes("fachada") || t.includes("acm") || t.includes("letreiro") || t.includes("metalon")) {
+    return "Fachadas & ACM";
+  }
   if (t.includes("lona") || t.includes("banner") || t.includes("faixa") || t.includes("backdrop") || t.includes("placa")) {
     return "Lonas & Banners";
   }
@@ -106,26 +118,124 @@ function extrairDataIso(dataStr?: string | null): string | null {
   return dataStr.split("T")[0] ?? null;
 }
 
+function formatAnoMes(ano: number, mesIndex0: number): string {
+  return `${ano}-${String(mesIndex0 + 1).padStart(2, "0")}`;
+}
+
+function buildJanelaMeses(
+  anoAtual: number,
+  mesAtualNum: number,
+  periodo: PeriodoFiltroVendas,
+): {
+  mesesPeriodo: Set<string>;
+  mesesPeriodoAnterior: Set<string>;
+  mesesGrafico: MesComparativo[];
+  rotuloPeriodo: string;
+} {
+  const mesesPeriodo = new Set<string>();
+  const mesesPeriodoAnterior = new Set<string>();
+  const mesesGrafico: MesComparativo[] = [];
+
+  const pushGraficoMes = (ano: number, mes0: number) => {
+    const chave = formatAnoMes(ano, mes0);
+    mesesGrafico.push({
+      chave,
+      rotulo: `${NOMES_MESES[mes0]}/${String(ano).slice(2)}`,
+      anoMes: chave,
+      faturadoCents: 0,
+      producaoCents: 0,
+      metaCents: 0,
+    });
+  };
+
+  if (periodo === "ultimos_3_meses") {
+    for (let i = 2; i >= 0; i--) {
+      const d = new Date(anoAtual, mesAtualNum - i, 1);
+      mesesPeriodo.add(formatAnoMes(d.getFullYear(), d.getMonth()));
+      pushGraficoMes(d.getFullYear(), d.getMonth());
+    }
+    for (let i = 5; i >= 3; i--) {
+      const d = new Date(anoAtual, mesAtualNum - i, 1);
+      mesesPeriodoAnterior.add(formatAnoMes(d.getFullYear(), d.getMonth()));
+    }
+    return {
+      mesesPeriodo,
+      mesesPeriodoAnterior,
+      mesesGrafico,
+      rotuloPeriodo: "Últimos 3 Meses",
+    };
+  }
+
+  if (periodo === "ultimos_6_meses") {
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(anoAtual, mesAtualNum - i, 1);
+      mesesPeriodo.add(formatAnoMes(d.getFullYear(), d.getMonth()));
+      pushGraficoMes(d.getFullYear(), d.getMonth());
+    }
+    for (let i = 11; i >= 6; i--) {
+      const d = new Date(anoAtual, mesAtualNum - i, 1);
+      mesesPeriodoAnterior.add(formatAnoMes(d.getFullYear(), d.getMonth()));
+    }
+    return {
+      mesesPeriodo,
+      mesesPeriodoAnterior,
+      mesesGrafico,
+      rotuloPeriodo: "Últimos 6 Meses",
+    };
+  }
+
+  if (periodo === "ano_atual") {
+    for (let m = 0; m <= mesAtualNum; m++) {
+      mesesPeriodo.add(formatAnoMes(anoAtual, m));
+      mesesPeriodoAnterior.add(formatAnoMes(anoAtual - 1, m));
+      pushGraficoMes(anoAtual, m);
+    }
+    return {
+      mesesPeriodo,
+      mesesPeriodoAnterior,
+      mesesGrafico,
+      rotuloPeriodo: `Ano ${anoAtual}`,
+    };
+  }
+
+  // mes_atual (padrão)
+  mesesPeriodo.add(formatAnoMes(anoAtual, mesAtualNum));
+  const dataMesAnt = new Date(anoAtual, mesAtualNum - 1, 1);
+  mesesPeriodoAnterior.add(formatAnoMes(dataMesAnt.getFullYear(), dataMesAnt.getMonth()));
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(anoAtual, mesAtualNum - i, 1);
+    pushGraficoMes(d.getFullYear(), d.getMonth());
+  }
+  return {
+    mesesPeriodo,
+    mesesPeriodoAnterior,
+    mesesGrafico,
+    rotuloPeriodo: "Mês Atual",
+  };
+}
+
 /**
  * Calcula todas as métricas consolidadas da dashboard financeira
  */
 export function calcularMetricasFinanceiras(
   leads: LeadFinanceiro[],
-  dataReferencia: Date = new Date()
+  dataReferencia: Date = new Date(),
+  periodo: PeriodoFiltroVendas = "mes_atual",
 ): MetricasFinanceirasResumo {
   const anoAtual = dataReferencia.getFullYear();
   const mesAtualNum = dataReferencia.getMonth(); // 0 a 11
   const diaAtual = dataReferencia.getDate();
   const totalDiasNoMes = new Date(anoAtual, mesAtualNum + 1, 0).getDate();
 
-  const mesAtualStr = `${anoAtual}-${String(mesAtualNum + 1).padStart(2, "0")}`;
-  
-  const dataMesAnt = new Date(anoAtual, mesAtualNum - 1, 1);
-  const anoMesAnt = dataMesAnt.getFullYear();
-  const mesAntNum = dataMesAnt.getMonth();
-  const mesAnteriorStr = `${anoMesAnt}-${String(mesAntNum + 1).padStart(2, "0")}`;
+  const mesAtualStr = formatAnoMes(anoAtual, mesAtualNum);
+  const { mesesPeriodo, mesesPeriodoAnterior, mesesGrafico, rotuloPeriodo } = buildJanelaMeses(
+    anoAtual,
+    mesAtualNum,
+    periodo,
+  );
 
   let faturamentoMesAtualCents = 0;
+  let faturamentoSomenteMesAtualCents = 0;
   let pedidosFechadosMesAtualCount = 0;
   let faturamentoMesAnteriorCents = 0;
 
@@ -144,24 +254,8 @@ export function calcularMetricasFinanceiras(
     acumuladoPorDia.set(d, 0);
   }
 
-  // Prepara estrutura para os últimos 6 meses
-  const ultimos6Meses: MesComparativo[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(anoAtual, mesAtualNum - i, 1);
-    const a = d.getFullYear();
-    const m = d.getMonth();
-    const chave = `${a}-${String(m + 1).padStart(2, "0")}`;
-    const rotulo = `${NOMES_MESES[m]}/${String(a).slice(2)}`;
-    ultimos6Meses.push({
-      chave,
-      rotulo,
-      anoMes: chave,
-      faturadoCents: 0,
-      producaoCents: 0,
-      metaCents: 0,
-    });
-  }
-  const mesesMap = new Map(ultimos6Meses.map((m) => [m.anoMes, m]));
+  const mesesMap = new Map(mesesGrafico.map((m) => [m.anoMes, m]));
+  const leadsNoPeriodo: LeadFinanceiro[] = [];
 
   for (const lead of leads) {
     const val = lead.value_cents ?? 0;
@@ -169,9 +263,10 @@ export function calcularMetricasFinanceiras(
 
     const dataEfetiva = extrairDataIso(lead.stage_changed_at || lead.updated_at || lead.created_at);
     const anoMes = dataEfetiva ? dataEfetiva.slice(0, 7) : null;
+    const dentroDoPeriodo = Boolean(anoMes && mesesPeriodo.has(anoMes));
 
     const ehGanho = lead.is_won || lead.status === "won" || lead.stage_slug === "concluido";
-    const ehProducao = lead.is_producao || 
+    const ehProducao = lead.is_producao ||
       (lead.stage_name && /produção|retirada|instalação/i.test(lead.stage_name)) ||
       (lead.stage_slug && /producao|retirada|instalacao/i.test(lead.stage_slug));
     const ehProposta = lead.is_proposta ||
@@ -181,16 +276,26 @@ export function calcularMetricasFinanceiras(
     // 1. Faturamento Concluído (Won)
     if (ehGanho) {
       if (anoMes === mesAtualStr) {
-        faturamentoMesAtualCents += val;
-        pedidosFechadosMesAtualCount += 1;
-
+        faturamentoSomenteMesAtualCents += val;
         if (dataEfetiva) {
           const dia = parseInt(dataEfetiva.slice(8, 10), 10);
           if (dia >= 1 && dia <= totalDiasNoMes) {
             acumuladoPorDia.set(dia, (acumuladoPorDia.get(dia) ?? 0) + val);
           }
         }
-      } else if (anoMes === mesAnteriorStr) {
+      }
+
+      if (dentroDoPeriodo) {
+        faturamentoMesAtualCents += val;
+        pedidosFechadosMesAtualCount += 1;
+        leadsNoPeriodo.push(lead);
+
+        const cat = classificarMaterial(lead.title);
+        const catAtual = categoriasMap.get(cat) ?? { totalCents: 0, count: 0 };
+        catAtual.totalCents += val;
+        catAtual.count += 1;
+        categoriasMap.set(cat, catAtual);
+      } else if (anoMes && mesesPeriodoAnterior.has(anoMes)) {
         faturamentoMesAnteriorCents += val;
       }
 
@@ -198,13 +303,6 @@ export function calcularMetricasFinanceiras(
         const item = mesesMap.get(anoMes)!;
         item.faturadoCents += val;
       }
-
-      // Categoria de material
-      const cat = classificarMaterial(lead.title);
-      const catAtual = categoriasMap.get(cat) ?? { totalCents: 0, count: 0 };
-      catAtual.totalCents += val;
-      catAtual.count += 1;
-      categoriasMap.set(cat, catAtual);
     }
     // 2. Em Produção (Receita garantida a faturar)
     else if (ehProducao && lead.status !== "lost") {
@@ -219,20 +317,26 @@ export function calcularMetricasFinanceiras(
         item.producaoCents += val;
       }
 
-      const cat = classificarMaterial(lead.title);
-      const catAtual = categoriasMap.get(cat) ?? { totalCents: 0, count: 0 };
-      catAtual.totalCents += val;
-      catAtual.count += 1;
-      categoriasMap.set(cat, catAtual);
+      if (dentroDoPeriodo || periodo === "mes_atual") {
+        leadsNoPeriodo.push(lead);
+        const cat = classificarMaterial(lead.title);
+        const catAtual = categoriasMap.get(cat) ?? { totalCents: 0, count: 0 };
+        catAtual.totalCents += val;
+        catAtual.count += 1;
+        categoriasMap.set(cat, catAtual);
+      }
     }
     // 3. Propostas Abertas
     else if (ehProposta && lead.status === "open") {
       propostasAbertasCents += val;
       propostasAbertasCount += 1;
+      if (dentroDoPeriodo || periodo === "mes_atual") {
+        leadsNoPeriodo.push(lead);
+      }
     }
   }
 
-  // Variação MoM (Month over Month)
+  // Variação comparada ao período anterior equivalente
   let variacaoMoMPercent = 0;
   if (faturamentoMesAnteriorCents > 0) {
     variacaoMoMPercent = Math.round(
@@ -242,33 +346,30 @@ export function calcularMetricasFinanceiras(
     variacaoMoMPercent = 100;
   }
 
-  // Ticket Médio
+  // Ticket Médio do período
   const ticketMedioCents = pedidosFechadosMesAtualCount > 0
     ? Math.round(faturamentoMesAtualCents / pedidosFechadosMesAtualCount)
     : (emProducaoCount > 0 ? Math.round(emProducaoCents / emProducaoCount) : 0);
 
-  // Projeções para o próximo mês
-  // Run rate atual: faturamento diário médio no mês atual
+  // Projeções para o próximo mês (sempre baseadas no ritmo do mês corrente + produção ativa)
   const diasCorridos = Math.max(1, diaAtual);
-  const mediaDiariaAtual = (faturamentoMesAtualCents + emProducaoCents) / diasCorridos;
+  const baseMensalAtualCents = faturamentoSomenteMesAtualCents + emProducaoCents;
+  const mediaDiariaAtual = baseMensalAtualCents / diasCorridos;
   const runRateMesCheio = mediaDiariaAtual * totalDiasNoMes;
 
-  // Cenário Conservador: 80% do run rate atual (base fixa recorrente)
   const projecaoConservadoraCents = Math.round(runRateMesCheio * 0.8);
-  // Cenário Realista: 100% do run rate atual + 35% das propostas em aberto
   const projecaoProximoMesCents = Math.round(runRateMesCheio + (propostasAbertasCents * 0.35));
-  // Cenário Otimista: 120% do run rate + 65% das propostas em aberto
   const projecaoOtimistaCents = Math.round((runRateMesCheio * 1.2) + (propostasAbertasCents * 0.65));
 
-  // Metas estimadas para o comparativo mensal (média móvel simples)
-  for (const m of ultimos6Meses) {
+  // Metas estimadas para o comparativo mensal
+  for (const m of mesesGrafico) {
     m.metaCents = Math.round((m.faturadoCents + m.producaoCents) * 1.15) || 500000;
   }
 
-  // Monta curva de ritmo diário acumulado
+  // Monta curva de ritmo diário acumulado do mês atual
   const ritmoDiario: DiaRitmo[] = [];
   let somaAcumulada = 0;
-  const metaDiariaPasso = (faturamentoMesAtualCents + emProducaoCents) / totalDiasNoMes;
+  const metaDiariaPasso = baseMensalAtualCents / totalDiasNoMes;
 
   for (let d = 1; d <= totalDiasNoMes; d++) {
     const valorDia = acumuladoPorDia.get(d) ?? 0;
@@ -283,7 +384,7 @@ export function calcularMetricasFinanceiras(
     });
   }
 
-  // Categorias de Material
+  // Categorias de Material (dentro do período selecionado)
   const totalGeralCategorias = Array.from(categoriasMap.values()).reduce((acc, c) => acc + c.totalCents, 0) || 1;
   const categoriasMaterial: CategoriaMaterial[] = Array.from(categoriasMap.entries())
     .map(([nome, dados]) => ({
@@ -294,13 +395,15 @@ export function calcularMetricasFinanceiras(
     }))
     .sort((a, b) => b.totalCents - a.totalCents);
 
-  // Maiores Pedidos (ordenados por valor decrescente)
-  const maioresPedidos = [...leads]
+  // Maiores Pedidos do período selecionado
+  const maioresPedidos = [...leadsNoPeriodo]
     .filter((l) => (l.value_cents ?? 0) > 0)
     .sort((a, b) => (b.value_cents ?? 0) - (a.value_cents ?? 0))
     .slice(0, 10);
 
   return {
+    periodoSelecionado: periodo,
+    rotuloPeriodo,
     faturamentoMesAtualCents,
     faturamentoMesAnteriorCents,
     variacaoMoMPercent,
@@ -313,7 +416,7 @@ export function calcularMetricasFinanceiras(
     projecaoProximoMesCents,
     projecaoConservadoraCents,
     projecaoOtimistaCents,
-    comparativoMensal: ultimos6Meses,
+    comparativoMensal: mesesGrafico,
     ritmoDiario,
     categoriasMaterial,
     maioresPedidos,
