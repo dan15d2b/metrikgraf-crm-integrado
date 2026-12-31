@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ const ImobPayloadSchema = z.object({
   nome: z.string().trim().min(2, "Nome do bem é obrigatório").max(180),
   categoria: z.string().trim().max(80).default("equipamento"),
   centro_custo_id: z.string().uuid().nullable().optional().default(null),
+  maquina_id: z.string().uuid().nullable().optional().default(null),
   valor_reposicao: z.number().finite().min(0).default(0),
   vida_util_meses: z.number().int().min(1).max(600).default(60),
   valor_residual: z.number().finite().min(0).default(0),
@@ -43,7 +45,17 @@ export async function GET(): Promise<Response> {
     .eq("organization_id", authz.org.orgId)
     .eq("ativo", true)
     .order("valor_reposicao", { ascending: false });
-  if (error) return fail("rkw_imobilizado_load_error", error.message, 500, { requestId });
+  if (error) {
+    const missing = error.code === "42P01" || error.code === "PGRST205" || /does not exist/i.test(error.message ?? "");
+    return fail(
+      missing ? "rkw_imobilizado_table_missing" : "rkw_imobilizado_load_error",
+      missing
+        ? "Tabela de imobilizado do RKW ainda não foi criada no banco. Atualize o servidor para aplicar o schema mais recente."
+        : error.message,
+      missing ? 503 : 500,
+      { requestId },
+    );
+  }
   return ok({ bens: data ?? [] }, { requestId });
 }
 
@@ -70,6 +82,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       .eq("organization_id", orgId)
       .eq("id", parsed.data.id);
     if (error) return fail("rkw_imob_delete_error", error.message, 500, { requestId });
+    void audit({
+      action: "mg.rkw_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_rkw_imobilizado",
+      resourceId: parsed.data.id,
+      requestId,
+      metadata: { tipo: "imobilizado", operacao: "delete" },
+    });
     return ok({ deleted: true }, { requestId });
   }
 
@@ -81,6 +102,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     nome: p.nome,
     categoria: p.categoria,
     centro_custo_id: p.centro_custo_id,
+    maquina_id: p.maquina_id,
     valor_reposicao: p.valor_reposicao,
     vida_util_meses: p.vida_util_meses,
     valor_residual: p.valor_residual,
@@ -99,6 +121,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       .select("*")
       .single();
     if (error) return fail("rkw_imob_update_error", error.message, 500, { requestId });
+    void audit({
+      action: "mg.rkw_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_rkw_imobilizado",
+      resourceId: parsed.data.id,
+      requestId,
+      metadata: { tipo: "imobilizado", operacao: "update", nome: p.nome },
+    });
     return ok({ bem: data }, { requestId });
   }
 
@@ -108,5 +139,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     .select("*")
     .single();
   if (error) return fail("rkw_imob_insert_error", error.message, 500, { requestId });
+  void audit({
+    action: "mg.rkw_updated",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "mg_rkw_imobilizado",
+    resourceId: String(data?.id ?? ""),
+    requestId,
+    metadata: { tipo: "imobilizado", operacao: "create", nome: p.nome },
+  });
   return ok({ bem: data }, { status: 201, requestId });
 }

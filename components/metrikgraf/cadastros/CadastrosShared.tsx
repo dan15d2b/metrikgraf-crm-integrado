@@ -7,7 +7,7 @@ import { useT } from "@/hooks/i18n/useT";
 import type { PresetCatalogItem } from "./types";
 
 export const INPUT_BASE =
-  "h-10 w-full rounded-lg border px-3 text-xs outline-hidden transition focus-within:ring-1 focus:ring-1";
+  "h-10 w-full rounded-lg border px-3 text-xs shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] outline-hidden transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-[var(--crm-accent)] focus-within:ring-2 focus-within:ring-[var(--crm-accent)]/20 focus:border-[var(--crm-accent)] focus:ring-2 focus:ring-[var(--crm-accent)]/20";
 
 export function SectionCard({
   children,
@@ -18,10 +18,10 @@ export function SectionCard({
 }) {
   return (
     <div
-      className={`space-y-4 rounded-xl border p-4 ${className}`}
+      className={`space-y-4 rounded-xl border p-4 shadow-xs ${className}`}
       style={{
         backgroundColor: "var(--crm-surface)",
-        borderColor: "var(--crm-border)",
+        borderColor: "var(--crm-border-strong)",
       }}
     >
       {children}
@@ -86,7 +86,7 @@ export function TextField({
         placeholder={placeholder}
         className={INPUT_BASE}
         style={{
-          backgroundColor: "var(--crm-surface-muted)",
+          backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-border-strong)",
           color: "var(--crm-text)",
         }}
@@ -136,7 +136,7 @@ export function NumericField({
         suffix={suffix}
         className={`${INPUT_BASE} tabular-nums`}
         style={{
-          backgroundColor: "var(--crm-surface-muted)",
+          backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-border-strong)",
           color: "var(--crm-text)",
         }}
@@ -244,7 +244,7 @@ export function SelectField({
         onChange={(e) => onChange(e.target.value)}
         className={INPUT_BASE}
         style={{
-          backgroundColor: "var(--crm-surface-muted)",
+          backgroundColor: "var(--crm-surface)",
           borderColor: "var(--crm-border-strong)",
           color: "var(--crm-text)",
         }}

@@ -1,19 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
   Search,
   Plus,
   Edit2,
   Trash2,
-  CheckCircle2,
-  Sparkles,
-  Layers,
-  Printer,
-  Scissors,
-  ExternalLink,
-  ChevronRight,
+  Copy,
+  Power,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NumericInput } from "@/components/metrikgraf/ui/NumericInput";
@@ -110,15 +105,62 @@ export function TabTiposOrcamento({
   items,
   machines,
   substrates,
-  finishes,
+  finishes: _finishes,
   onRefresh,
 }: TabTiposOrcamentoProps) {
   const t = useT();
+  const nextTempSeqRef = useRef(1);
 
   const [searchQ, setSearchQ] = useState("");
   const [selectedCat, setSelectedCat] = useState("todas");
+  const [showInactive, setShowInactive] = useState(false);
   const [editingItem, setEditingItem] = useState<TipoOrcamentoItem | null>(null);
+  const [modalTab, setModalTab] = useState<"basico" | "planos" | "comercial">("basico");
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const normalizeDisplayName = (name: string) => name.replace(/\bImpressã\b/gi, "Impressão");
+
+  const openEditor = (item: TipoOrcamentoItem) => {
+    setModalTab("basico");
+    setEditingItem({ ...item, nome: normalizeDisplayName(item.nome) });
+  };
+
+  const handleDuplicateCard = (item: TipoOrcamentoItem) => {
+    setModalTab("basico");
+    const seq = nextTempSeqRef.current++;
+    setEditingItem({
+      ...item,
+      id: `novo-cp-${seq}`,
+      codigo: item.codigo ? `${item.codigo}_CP` : "",
+      nome: `${normalizeDisplayName(item.nome)} (Cópia)`,
+      ativo: true,
+    });
+    toast.info(t("Cópia aberta para revisão — clique em Salvar Modelo para criar."));
+  };
+
+  const handleToggleAtivoCard = async (item: TipoOrcamentoItem) => {
+    setTogglingId(item.id);
+    try {
+      await apiClient.put(`/api/v1/products/${item.id}`, {
+        id: item.id,
+        codigo: item.codigo,
+        nome: normalizeDisplayName(item.nome),
+        descricao: item.descricao ?? null,
+        categoria: item.categoria,
+        ativo: !item.ativo,
+        config_tecnica_grafica: item.config_tecnica_grafica,
+      });
+      toast.success(
+        item.ativo ? t("Tipo de orçamento inativado.") : t("Tipo de orçamento reativado!"),
+      );
+      onRefresh();
+    } catch {
+      toast.error(t("Não foi possível alterar o status do modelo."));
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const substrateProfileGroups = useMemo(
     () =>
@@ -149,16 +191,18 @@ export function TabTiposOrcamento({
 
   const filteredItems = useMemo(() => {
     return items.filter((it) => {
+      if (!showInactive && !it.ativo) return false;
       if (selectedCat !== "todas" && it.categoria !== selectedCat) return false;
       if (!searchQ.trim()) return true;
       const q = searchQ.toLowerCase();
       return (
+        normalizeDisplayName(it.nome).toLowerCase().includes(q) ||
         it.nome.toLowerCase().includes(q) ||
         (it.descricao ?? "").toLowerCase().includes(q) ||
         (it.codigo ?? "").toLowerCase().includes(q)
       );
     });
-  }, [items, selectedCat, searchQ]);
+  }, [items, selectedCat, searchQ, showInactive]);
 
   useEffect(() => {
     if (!editingItem) return;
@@ -217,7 +261,7 @@ export function TabTiposOrcamento({
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <div
             className="flex h-10 w-full max-w-sm items-center gap-2 rounded-xl border px-3"
-            style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+            style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
           >
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input
@@ -233,7 +277,7 @@ export function TabTiposOrcamento({
             value={selectedCat}
             onChange={(e) => setSelectedCat(e.target.value)}
             className="h-10 rounded-xl border px-3 text-xs font-bold outline-hidden"
-            style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+            style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
           >
             {CATEGORIAS_PRODUTO.map((c) => (
               <option key={c.id} value={c.id}>
@@ -241,12 +285,22 @@ export function TabTiposOrcamento({
               </option>
             ))}
           </select>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium" style={{ color: "var(--crm-text-muted)" }}>
+            <input
+              type="checkbox"
+              checked={showInactive}
+              onChange={(e) => setShowInactive(e.target.checked)}
+              className="h-4 w-4 accent-[var(--crm-accent)]"
+            />
+            {t("Exibir inativos")}
+          </label>
         </div>
 
         <button
           type="button"
           onClick={() =>
-            setEditingItem({
+            openEditor({
               id: `novo-${Date.now()}`,
               codigo: "",
               nome: "",
@@ -272,7 +326,7 @@ export function TabTiposOrcamento({
               },
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition hover:opacity-90 active:scale-[0.97]"
           style={{ backgroundColor: "var(--crm-accent)", color: "var(--crm-accent-fg)" }}
         >
           <Plus className="h-4 w-4" />
@@ -287,12 +341,17 @@ export function TabTiposOrcamento({
           const plano = cfg?.planos_padrao_json?.[0];
           const w = cfg?.largura_padrao_cm ?? (plano ? plano.largura_mm / 10 : 21);
           const h = cfg?.altura_padrao_cm ?? (plano ? plano.altura_mm / 10 : 29.7);
+          const displayName = normalizeDisplayName(item.nome);
 
           return (
             <div
               key={item.id}
               className="flex flex-col justify-between rounded-2xl border p-4 shadow-xs transition hover:border-[var(--crm-accent)]"
-              style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+              style={{
+                backgroundColor: "var(--crm-surface)",
+                borderColor: "var(--crm-border-strong)",
+                opacity: item.ativo ? 1 : 0.65,
+              }}
             >
               <div>
                 <div className="mb-2 flex items-start justify-between gap-2">
@@ -305,7 +364,7 @@ export function TabTiposOrcamento({
                     </div>
                     <div>
                       <h4 className="font-bold text-sm leading-tight" style={{ color: "var(--crm-text)" }}>
-                        {item.nome}
+                        {displayName}
                       </h4>
                       <span className="text-[10.5px] font-mono text-muted-foreground">
                         {item.codigo || "PROD-GEN"}
@@ -364,20 +423,41 @@ export function TabTiposOrcamento({
               </div>
 
               {/* Rodapé do Card */}
-              <div className="flex items-center justify-between border-t pt-3" style={{ borderColor: "var(--crm-border)" }}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3" style={{ borderColor: "var(--crm-border)" }}>
                 <span className="text-xs font-bold" style={{ color: "var(--crm-text)" }}>
                   {item.preco_cents ? formatBRL(item.preco_cents / 100) : t("Cálculo Dinâmico")}
                 </span>
 
-                <button
-                  type="button"
-                  onClick={() => setEditingItem(item)}
-                  className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition hover:bg-[var(--crm-surface-muted)]"
-                  style={{ borderColor: "var(--crm-border)", color: "var(--crm-accent)" }}
-                >
-                  <Edit2 className="h-3.5 w-3.5" />
-                  {t("Editar Modelo")}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicateCard(item)}
+                    title={t("Duplicar este modelo")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border text-muted-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] active:scale-[0.95]"
+                    style={{ borderColor: "var(--crm-border)" }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingId === item.id}
+                    onClick={() => void handleToggleAtivoCard(item)}
+                    title={item.ativo ? t("Inativar modelo") : t("Reativar modelo")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border text-muted-foreground transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] active:scale-[0.95] disabled:opacity-50"
+                    style={{ borderColor: "var(--crm-border)" }}
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditor(item)}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition hover:bg-[var(--crm-surface-muted)] active:scale-[0.97]"
+                    style={{ borderColor: "var(--crm-border-strong)", color: "var(--crm-accent)" }}
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                    {t("Editar")}
+                  </button>
+                </div>
               </div>
             </div>
           );
@@ -426,7 +506,37 @@ export function TabTiposOrcamento({
               </button>
             </div>
 
+            {/* Barra de 3 abas limpas no Modal */}
+            <div className="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5" style={{ borderColor: "var(--crm-border)", backgroundColor: "var(--crm-surface-muted)" }}>
+              {(
+                [
+                  { id: "basico", label: t("1. Básico & Regras") },
+                  {
+                    id: "planos",
+                    label: `${t("2. Planos & Materiais")} (${editingItem.config_tecnica_grafica?.planos_padrao_json?.length ?? 0})`,
+                  },
+                  { id: "comercial", label: t("3. Comercial, Fiscal & Tabela") },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setModalTab(tab.id)}
+                  className="h-8 rounded-lg px-3 text-xs font-semibold transition active:scale-[0.98]"
+                  style={{
+                    backgroundColor: modalTab === tab.id ? "var(--crm-accent)" : "var(--crm-surface)",
+                    color: modalTab === tab.id ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
+                    border: `1px solid ${modalTab === tab.id ? "var(--crm-accent)" : "var(--crm-border-strong)"}`,
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
             <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
+              {modalTab === "basico" && (
+              <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                 <div className="sm:col-span-8">
                   <label className="mb-1 block text-xs font-semibold">{t("Nome do Modelo / Produto")} *</label>
@@ -437,7 +547,7 @@ export function TabTiposOrcamento({
                     onChange={(e) => setEditingItem({ ...editingItem, nome: e.target.value })}
                     placeholder="Ex: Banner Promocional com Bastão e Cordão"
                     className="h-10 w-full rounded-xl border px-3 text-xs font-bold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
 
@@ -449,7 +559,7 @@ export function TabTiposOrcamento({
                     onChange={(e) => setEditingItem({ ...editingItem, codigo: e.target.value })}
                     placeholder="PROD-CV-01"
                     className="h-10 w-full rounded-xl border px-3 text-xs font-mono outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
               </div>
@@ -462,7 +572,7 @@ export function TabTiposOrcamento({
                   onChange={(e) => setEditingItem({ ...editingItem, descricao: e.target.value })}
                   placeholder="Descreva detalhes como materiais, acabamentos inclusos e orientações..."
                   className="w-full rounded-xl border p-3 text-xs outline-hidden"
-                  style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                  style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                 />
               </div>
 
@@ -561,11 +671,15 @@ export function TabTiposOrcamento({
                       })
                     }
                     className="h-10 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
               </div>
+              </>
+              )}
 
+              {modalTab === "comercial" && (
+              <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">{t("Margem Padrão (%)")}</label>
@@ -575,7 +689,7 @@ export function TabTiposOrcamento({
                     value={editingItem.config_tecnica_grafica?.margem_padrao_pct ?? 30}
                     onValueChange={(val) => updateCfg({ margem_padrao_pct: val })}
                     className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
                 <div>
@@ -586,7 +700,7 @@ export function TabTiposOrcamento({
                     value={editingItem.config_tecnica_grafica?.valor_minimo_item ?? 0}
                     onValueChange={(val) => updateCfg({ valor_minimo_item: val })}
                     className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
                 <div>
@@ -595,7 +709,7 @@ export function TabTiposOrcamento({
                     value={editingItem.config_tecnica_grafica?.unidade_padrao ?? "Un"}
                     onChange={(e) => updateCfg({ unidade_padrao: e.target.value })}
                     className="h-9 w-full rounded-xl border px-2.5 text-xs font-bold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   >
                     <option value="Un">Un</option>
                     <option value="Mil">Mil</option>
@@ -612,12 +726,12 @@ export function TabTiposOrcamento({
                     value={editingItem.config_tecnica_grafica?.sangria_padrao_mm ?? 3}
                     onValueChange={(val) => updateCfg({ sangria_padrao_mm: val })}
                     className="h-9 w-full rounded-xl border px-3 text-xs font-bold tabular-nums outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                 </div>
               </div>
 
-              {/* PARÂMETROS TÉCNICOS E FISCAIS DO TIPO (ORC-TIPO) */}
+              {/* PARÂMETROS TÉCNICOS E FISCAIS DO TIPO */}
               <div
                 className="rounded-xl border p-3.5 space-y-3"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
@@ -824,15 +938,18 @@ export function TabTiposOrcamento({
                   />
                 </div>
               </div>
+              </>
+              )}
 
-              {/* PLANOS PADRÃO COM MATERIAL + GRAM./ESP. + IMPRES + DENS */}
+              {/* PLANOS PADRÃO COM MATERIAL + GRAM./ESP. + MÁQUINA + DENSIDADE */}
+              {modalTab === "planos" && (
               <div
                 className="rounded-xl border p-3.5 space-y-2.5"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
               >
                 <div className="flex items-center justify-between">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    {t("Planos Padrão (Material + Gram./Esp. + IMPRES + DENS)")}
+                    {t("Planos Padrão (Material, Gramatura, Máquina & Densidade)")}
                   </div>
                   <button
                     type="button"
@@ -1124,8 +1241,10 @@ export function TabTiposOrcamento({
                   );
                 })}
               </div>
+              )}
 
-              {/* TABELA DE PREÇOS POR QUANTIDADE (QTTAB / PRTAB) */}
+              {/* TABELA DE PREÇOS POR QUANTIDADE */}
+              {modalTab === "comercial" && (
               <div
                 className="rounded-xl border p-3.5 space-y-2.5"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
@@ -1214,6 +1333,7 @@ export function TabTiposOrcamento({
                   </div>
                 )}
               </div>
+              )}
 
               <div className="flex items-center gap-3 border-t pt-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">

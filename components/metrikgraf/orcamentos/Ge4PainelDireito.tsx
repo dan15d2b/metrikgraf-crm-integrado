@@ -379,7 +379,7 @@ export function Ge4PainelDireito({
     }`;
 
   return (
-    <div className="flex h-full flex-col gap-2">
+    <div className="flex h-full flex-col gap-2.5 rounded-xl border border-border-strong bg-surface p-3 shadow-xs">
       {/* Barra de Abas do Painel Direito */}
       <div className="flex flex-wrap items-end justify-between gap-1 border-b border-border-strong">
         <div className="flex flex-wrap items-end gap-1">

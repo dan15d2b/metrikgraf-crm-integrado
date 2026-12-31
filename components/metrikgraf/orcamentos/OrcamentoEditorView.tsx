@@ -1435,13 +1435,16 @@ export function OrcamentoEditorView({
         motorCalculo: t.motor_calculo,
       }),
     );
-    const base = tiposOrcamento.map((t) => ({
-      value: t.id,
-      label: t.nome,
-      subtitle: t.categoria || undefined,
-      rightText: t.codigo || undefined,
-      searchText: `${t.nome} ${t.codigo ?? ""} ${t.ge4_sigla ?? ""} ${t.categoria ?? ""}`,
-    }));
+    const base = tiposOrcamento.map((t) => {
+      const normalizedNome = t.nome.replace(/\bImpressã\b/gi, "Impressão");
+      return {
+        value: t.id,
+        label: normalizedNome,
+        subtitle: t.categoria || undefined,
+        rightText: t.codigo || undefined,
+        searchText: `${normalizedNome} ${t.nome} ${t.codigo ?? ""} ${t.ge4_sigla ?? ""} ${t.categoria ?? ""}`,
+      };
+    });
     if (!hasTercInDb) {
       base.unshift({
         value: TIPO_TERCEIRIZACAO_FALLBACK_ID,
@@ -1689,171 +1692,171 @@ export function OrcamentoEditorView({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void handleOpenConversaCliente()}
-            title="Abrir conversa deste cliente na aba do Inbox"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-text)",
-            }}
-          >
-            <MessageSquare className="h-3.5 w-3.5" />
-            Conversa
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              flushActiveSafeInputs();
-              onOpenPdf();
-            }}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)]"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-text)",
-            }}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            PDF
-          </button>
-          {onSendWhatsApp && (
+          {/* Nível 3 — Utilitários discretos */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              disabled={sendingWhatsApp}
-              onClick={() => {
-                flushActiveSafeInputs();
-                focusFirstErrorIfAny();
-                onSendWhatsApp();
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              onClick={() => void handleOpenConversaCliente()}
+              title="Abrir conversa deste cliente na aba do Inbox"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-xs font-medium text-muted-foreground transition-[background-color,color,border-color,transform] duration-150 hover:border-border hover:bg-surface-elevated hover:text-foreground active:scale-[0.97]"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
-              {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
+              <MessageSquare className="h-3.5 w-3.5" />
+              Conversa
             </button>
-          )}
-          {onCopyPublicLink && (
+            {onCopyPublicLink && (
+              <button
+                type="button"
+                data-testid="btn-copiar-link-publico"
+                disabled={copyingLink || saving}
+                onClick={() => {
+                  flushActiveSafeInputs();
+                  focusFirstErrorIfAny();
+                  onCopyPublicLink();
+                }}
+                title="Copiar link público para o cliente ver e aprovar o orçamento no celular"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-xs font-medium text-muted-foreground transition-[background-color,color,border-color,transform] duration-150 hover:border-border hover:bg-surface-elevated hover:text-foreground active:scale-[0.97] disabled:opacity-50"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {copyingLink ? "Copiando..." : "Link"}
+              </button>
+            )}
             <button
               type="button"
-              data-testid="btn-copiar-link-publico"
-              disabled={copyingLink || saving}
+              disabled={saving}
               onClick={() => {
                 flushActiveSafeInputs();
                 focusFirstErrorIfAny();
-                onCopyPublicLink();
+                onSave(true);
               }}
-              title="Copiar link público para o cliente ver e aprovar o orçamento no celular"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-xs font-medium text-muted-foreground transition-[background-color,color,border-color,transform] duration-150 hover:border-border hover:bg-surface-elevated hover:text-foreground active:scale-[0.97] disabled:opacity-50"
+              title="Salvar como nova revisão"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Rev.
+            </button>
+          </div>
+
+          <span className="hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+          {/* Nível 2 — Envio & Documentos */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                flushActiveSafeInputs();
+                onOpenPdf();
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-[border-color,color,transform] duration-150 hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] active:scale-[0.97]"
               style={{
                 borderColor: "var(--crm-border-strong)",
                 backgroundColor: "var(--crm-surface)",
                 color: "var(--crm-text)",
               }}
             >
-              <Link2 className="h-3.5 w-3.5" />
-              {copyingLink ? "Copiando..." : "Copiar Link"}
+              <Eye className="h-3.5 w-3.5" />
+              PDF
             </button>
-          )}
-          <button
-            type="button"
-            data-testid="gerar-proposta-btn"
-            disabled={generatingProposal}
-            onClick={() => {
-              flushActiveSafeInputs();
-              focusFirstErrorIfAny();
-              onGenerateProposal();
-            }}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-text)",
-            }}
-          >
-            <FileCheck2 className="h-3.5 w-3.5" />
-            {generatingProposal ? "Gerando..." : "Proposta"}
-          </button>
-          {onGenerateOs && (
             <button
               type="button"
-              disabled={generatingOs || saving}
+              data-testid="gerar-proposta-btn"
+              disabled={generatingProposal}
               onClick={() => {
                 flushActiveSafeInputs();
                 focusFirstErrorIfAny();
-                onGenerateOs();
+                onGenerateProposal();
               }}
-              title={
-                draft.status === "convertido_os"
-                  ? "Abrir Ordem de Serviço na Produção"
-                  : "Salvar e gerar Ordem de Serviço (O.S.) na Produção"
-              }
-              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-[border-color,color,transform] duration-150 hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] active:scale-[0.97] disabled:opacity-50"
               style={{
-                borderColor: "var(--crm-accent)",
-                backgroundColor: "var(--crm-accent-soft)",
-                color: "var(--crm-accent)",
+                borderColor: "var(--crm-border-strong)",
+                backgroundColor: "var(--crm-surface)",
+                color: "var(--crm-text)",
               }}
             >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              {generatingOs
-                ? "Gerando O.S...."
-                : draft.status === "convertido_os"
-                  ? "Abrir O.S."
-                  : "Gerar O.S."}
+              <FileCheck2 className="h-3.5 w-3.5" />
+              {generatingProposal ? "Gerando..." : "Proposta"}
             </button>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              flushActiveSafeInputs();
-              focusFirstErrorIfAny();
-              onSave(true);
-            }}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:border-[var(--crm-accent)] hover:text-[var(--crm-accent)] disabled:opacity-50"
-            style={{
-              borderColor: "var(--crm-border-strong)",
-              backgroundColor: "var(--crm-surface)",
-              color: "var(--crm-text)",
-            }}
-            title="Salvar como nova revisão"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Rev.
-          </button>
-          {hasUnsavedChanges && (
-            <span
-              data-testid="unsaved-changes-badge"
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-warning/40 bg-warning-bg px-2.5 text-[11px] font-semibold text-warning-fg whitespace-nowrap"
-              title="Há alterações pendentes que ainda não foram salvas"
+            {onSendWhatsApp && (
+              <button
+                type="button"
+                disabled={sendingWhatsApp}
+                onClick={() => {
+                  flushActiveSafeInputs();
+                  focusFirstErrorIfAny();
+                  onSendWhatsApp();
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-600/40 bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition-[background-color,transform] duration-150 hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {sendingWhatsApp ? "Enviando..." : "WhatsApp"}
+              </button>
+            )}
+          </div>
+
+          <span className="hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+          {/* Nível 1 — Ações principais (Gerar O.S. + Salvar) */}
+          <div className="flex items-center gap-1.5">
+            {onGenerateOs && (
+              <button
+                type="button"
+                disabled={generatingOs || saving}
+                onClick={() => {
+                  flushActiveSafeInputs();
+                  focusFirstErrorIfAny();
+                  onGenerateOs();
+                }}
+                title={
+                  draft.status === "convertido_os"
+                    ? "Abrir Ordem de Serviço na Produção"
+                    : "Salvar e gerar Ordem de Serviço (O.S.) na Produção"
+                }
+                className="inline-flex h-8 items-center gap-1 rounded-lg border px-3 text-xs font-bold transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] disabled:opacity-50"
+                style={{
+                  borderColor: "var(--crm-accent)",
+                  backgroundColor: "var(--crm-accent-soft)",
+                  color: "var(--crm-accent)",
+                }}
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                {generatingOs
+                  ? "Gerando O.S...."
+                  : draft.status === "convertido_os"
+                    ? "Abrir O.S."
+                    : "Gerar O.S."}
+              </button>
+            )}
+            {hasUnsavedChanges && (
+              <span
+                data-testid="unsaved-changes-badge"
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-warning/40 bg-warning-bg px-2.5 text-[11px] font-semibold text-warning-fg whitespace-nowrap"
+                title="Há alterações pendentes que ainda não foram salvas"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-warning-fg" />
+                Não salvo
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                flushActiveSafeInputs();
+                focusFirstErrorIfAny();
+                onSave(false);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold shadow-xs transition-[filter,transform] duration-150 hover:brightness-95 active:scale-[0.97] disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--crm-accent)",
+                color: "var(--crm-accent-fg)",
+              }}
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-warning-fg" />
-              Não salvo
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              flushActiveSafeInputs();
-              focusFirstErrorIfAny();
-              onSave(false);
-            }}
-            className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold shadow-2xs transition hover:brightness-95 disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--crm-accent)",
-              color: "var(--crm-accent-fg)",
-            }}
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? "Salvando..." : "Salvar"}
-          </button>
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Salvando..." : "Salvar"}
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2.5 p-3">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-3.5 p-3.5 pb-28 sm:p-4 sm:pb-28">
         {draft.decisaoCliente && (
           <div
             data-testid="banner-decisao-cliente-editor"
@@ -1899,7 +1902,15 @@ export function OrcamentoEditorView({
           </div>
         )}
         {/* CABEÇALHO DE DADOS DO CLIENTE */}
-        <section className="rounded-lg border border-border-strong bg-surface p-3 shadow-2xs">
+        <section className="rounded-xl border border-border-strong bg-surface p-3.5 shadow-xs">
+          <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border pb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Dados do Cliente &amp; Orçamento
+            </span>
+            <span className="text-[11px] text-text-subtle">
+              Campos em branco são editáveis • Campos em cinza são automáticos
+            </span>
+          </div>
           {/* Linha 1: Cliente | Contato | Fone | Celular/Whats | e-Mail */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1fr_1fr_1.5fr]">
             <div className="relative flex flex-col gap-1">
@@ -2160,12 +2171,12 @@ export function OrcamentoEditorView({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">Empresa</label>
+              <label className="text-xs font-medium text-muted-foreground">Empresa</label>
               <div
-                className="flex h-8 items-center truncate rounded-md border border-border bg-surface-elevated px-2 text-[13px] font-medium text-foreground"
+                className="flex h-8 cursor-default select-none items-center truncate rounded-md border border-border bg-surface-elevated/85 px-2 text-[12.5px] font-medium text-muted-foreground"
                 title={empresaLabel}
               >
-                0 {empresaLabel}
+                {empresaLabel}
               </div>
             </div>
 
@@ -2179,24 +2190,24 @@ export function OrcamentoEditorView({
                     orcamentoPara: e.target.value as "Cliente" | "Agencia" | "Revenda",
                   })
                 }
-                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13px] font-medium text-foreground outline-hidden focus:border-primary"
+                className="h-8 rounded-md border border-border-strong bg-surface px-2 text-[13px] font-medium text-foreground outline-hidden focus:border-[var(--crm-accent)] focus:ring-2 focus:ring-[var(--crm-accent)]/20"
               >
-                <option value="Cliente">C Cliente</option>
-                <option value="Agencia">A Agência</option>
-                <option value="Revenda">R Revenda</option>
+                <option value="Cliente">Cliente Final</option>
+                <option value="Agencia">Agência</option>
+                <option value="Revenda">Revenda</option>
               </select>
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">Inclusão</label>
-              <div className="flex h-8 items-center rounded-md border border-border bg-surface-elevated px-2 font-mono text-[12.5px] font-medium text-foreground">
+              <label className="text-xs font-medium text-muted-foreground">Inclusão</label>
+              <div className="flex h-8 cursor-default select-none items-center rounded-md border border-border bg-surface-elevated/85 px-2 font-mono text-[12px] font-medium text-muted-foreground">
                 {formatDateBrShort(draft.criadoEm)}
               </div>
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-foreground">Últ. movimento</label>
-              <div className="flex h-8 items-center rounded-md border border-border bg-surface-elevated px-2 font-mono text-[12.5px] font-medium text-foreground">
+              <label className="text-xs font-medium text-muted-foreground">Últ. movimento</label>
+              <div className="flex h-8 cursor-default select-none items-center rounded-md border border-border bg-surface-elevated/85 px-2 font-mono text-[12px] font-medium text-muted-foreground">
                 {formatDateBrShort(draft.atualizadoEm)}
               </div>
             </div>
@@ -2204,9 +2215,12 @@ export function OrcamentoEditorView({
         </section>
 
         {/* ABAS DE ITENS (Geral, 01, 02, +) + BARRA DO ITEM (Quantidade | Tipo de orçamento | Título | Nº Orç) */}
-        <section className="rounded-md border border-border-strong bg-surface-elevated p-1.5 shadow-2xs">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-border-strong pb-1">
-            <div className="flex flex-wrap items-center gap-1">
+        <section className="rounded-xl border border-border-strong bg-surface p-3.5 shadow-xs">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Detalhes do Item
+              </span>
               <button
                 type="button"
                 data-testid="tab-visao-geral-itens"
@@ -2365,7 +2379,7 @@ export function OrcamentoEditorView({
                   align="right"
                   inputMode="numeric"
                   liveCommitEmpty
-                  className={`h-9 min-w-0 flex-1 rounded-lg border bg-surface px-2.5 font-mono text-sm font-bold text-foreground outline-hidden placeholder:text-text-subtle focus:border-primary ${
+                  className={`h-9 min-w-0 flex-1 rounded-lg border-2 bg-surface px-2.5 font-mono text-[15px] font-extrabold text-foreground shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] outline-hidden placeholder:text-text-subtle focus:border-[var(--crm-accent)] focus:ring-2 focus:ring-[var(--crm-accent)]/20 ${
                     activeItemErrors?.quantidade
                       ? "border-error ring-1 ring-error/40"
                       : "border-border-strong"
@@ -2401,18 +2415,20 @@ export function OrcamentoEditorView({
 
             {/* Tipo de orçamento (Busca instantânea — nunca aparece na proposta do cliente) */}
             <div className="flex flex-col gap-1">
-              <label className="flex items-center justify-between text-xs font-semibold text-foreground">
-                <span>Tipo de serviço (interno)</span>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-foreground">
+                  Tipo de serviço (interno)
+                </label>
                 {activeItem.ehTerceirizado ? (
-                  <span className="rounded-md bg-warning-bg px-1.5 py-0.5 text-[10.5px] font-bold text-warning-fg">
+                  <span className="inline-flex items-center rounded-md bg-warning-bg px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-warning-fg">
                     Medida + Custo
                   </span>
                 ) : activeTipo?.codigo ? (
-                  <span className="font-mono text-[11px] font-bold text-info-fg">
+                  <span className="inline-flex items-center rounded-md bg-info-bg px-1.5 py-0.5 font-mono text-[10.5px] font-bold leading-none text-info-fg">
                     {activeTipo.codigo}
                   </span>
                 ) : null}
-              </label>
+              </div>
               <SearchableSelect
                 value={activeItem.tipoOrcamentoId ?? ""}
                 onChange={handleSelectTipoOrcamento}
@@ -2597,7 +2613,16 @@ export function OrcamentoEditorView({
           {/* COLUNA ESQUERDA */}
           <div className="flex min-w-0 flex-col gap-2">
             {/* A) GRADE DE PLANOS */}
-            <div className="overflow-x-auto rounded-md border border-border-strong bg-surface shadow-2xs">
+            <div className="overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xs">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-elevated/60 px-3 py-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Planos, Medidas &amp; Substratos
+                </span>
+                <span className="text-[10.5px] text-text-subtle">
+                  Clique em qualquer célula branca para editar
+                </span>
+              </div>
+              <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] border-collapse text-[13px]">
                 <thead>
                   <tr className="border-b border-border-strong bg-surface-elevated text-xs font-semibold text-foreground">
@@ -2713,12 +2738,16 @@ export function OrcamentoEditorView({
                       <tr
                         key={pl.id}
                         onClick={() => setActivePlanoIdx(pIdx)}
-                        className={isSel ? "bg-info-bg" : "bg-surface hover:bg-surface-elevated"}
+                        className={
+                          isSel
+                            ? "border-l-[3px] border-l-[var(--crm-accent)] bg-surface"
+                            : "bg-surface hover:bg-surface-elevated/40"
+                        }
                       >
-                        <td className="border-r border-border px-1 py-1 text-center font-mono text-xs font-semibold text-foreground">
+                        <td className="border-r border-border bg-surface-elevated/80 px-1 py-1 text-center font-mono text-xs font-bold text-muted-foreground select-none">
                           {String(pIdx + 1).padStart(2, "0")}
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td className="border-r border-border bg-surface p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30">
                           <input
                             type="text"
                             value={pl.nome}
@@ -2729,12 +2758,12 @@ export function OrcamentoEditorView({
                                 { preserveManualOverride: true },
                               )
                             }
-                            className="h-8 w-full bg-transparent px-2 text-[13px] font-medium text-foreground outline-hidden focus:bg-warning-bg"
+                            className="h-9 w-full bg-transparent px-2 text-[13px] font-medium text-foreground outline-hidden focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                           />
                         </td>
                         <td
-                          className={`border-r border-border p-0 ${
-                            plErr?.dimensoes ? "bg-error-bg/60 ring-1 ring-inset ring-error" : ""
+                          className={`border-r border-border p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30 ${
+                            plErr?.dimensoes ? "bg-error-bg/60 ring-1 ring-inset ring-error" : "bg-surface"
                           }`}
                         >
                           <SafeTextInput
@@ -2745,28 +2774,28 @@ export function OrcamentoEditorView({
                               plErr?.dimensoes ??
                               "Largura × Altura em cm (ex.: 9x5 ou 21x29,7)"
                             }
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden placeholder:text-text-subtle focus:bg-warning-bg"
+                            className="h-9 w-full bg-transparent px-1 font-mono text-[13.5px] font-extrabold text-foreground outline-hidden placeholder:font-normal placeholder:text-text-subtle focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                             onCommit={(raw) => handleChangePlanoDim(pIdx, raw)}
                           />
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td className="border-r border-border bg-surface p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30">
                           <SafeTextInput
                             value={montStr}
                             align="center"
                             placeholder={String(pCalc?.pecasPorFolha ?? "")}
                             title="Montagem (ex.: 9TR, 18 ou vazio para automático)"
-                            className="h-8 w-full bg-transparent px-1 font-mono text-[13px] font-semibold text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg"
+                            className="h-9 w-full bg-transparent px-1 font-mono text-[13px] font-semibold text-foreground outline-hidden placeholder:text-text-subtle focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                             onCommit={(raw) => handleChangePlanoMont(pIdx, raw)}
                           />
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td className="border-r border-border bg-surface p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30">
                           {activeTipo?.exige_vias || activeMotor === "blocos" ? (
                             <SafeTextInput
                               value={String(pl.numVias ?? 1)}
                               align="center"
                               inputMode="numeric"
                               title="Número de vias do bloco (sincronizado com o painel de Blocos abaixo)"
-                              className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
+                              className="h-9 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                               onCommit={(raw) => {
                                 const n = parseLocaleNumber(raw, { integerOnly: true });
                                 if (n !== null && n >= 1 && n <= 20) {
@@ -2782,7 +2811,7 @@ export function OrcamentoEditorView({
                               value={String(pl.paginasOuVias || 1)}
                               align="center"
                               inputMode="numeric"
-                              className="h-8 w-full bg-transparent px-1 font-mono text-[13px] outline-hidden focus:bg-warning-bg"
+                              className="h-9 w-full bg-transparent px-1 font-mono text-[13px] font-semibold outline-hidden focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                               onCommit={(raw) => {
                                 const n = parseLocaleNumber(raw, { integerOnly: true });
                                 if (n !== null && n >= 1 && n <= 2000) {
@@ -2796,21 +2825,21 @@ export function OrcamentoEditorView({
                             />
                           )}
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td className="border-r border-border bg-surface p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30">
                           <SafeTextInput
                             value={pl.cores ? formatCoresLabel(pl.cores) : ""}
                             placeholder="Ex: 4x0"
                             align="center"
                             title="Digite a cor (ex.: 4x0, 4x4, 1x0, 1x1 ou Sem impressão)"
-                            className="h-8 w-full bg-transparent px-1.5 font-mono text-[13px] font-semibold text-foreground outline-hidden placeholder:font-normal placeholder:text-text-subtle focus:bg-warning-bg"
+                            className="h-9 w-full bg-transparent px-1.5 font-mono text-[13.5px] font-extrabold text-foreground outline-hidden placeholder:font-normal placeholder:text-text-subtle focus:bg-warning-bg/70 focus:ring-2 focus:ring-inset focus:ring-[var(--crm-accent)]/40"
                             onCommit={(raw) =>
                               updatePlano(pIdx, (p) => ({ ...p, cores: normalizeCoresInput(raw) }))
                             }
                           />
                         </td>
                         <td
-                          className={`border-r border-border p-0 ${
-                            plErr?.substrato ? "bg-error-bg/60 ring-1 ring-inset ring-error" : ""
+                          className={`border-r border-border p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30 ${
+                            plErr?.substrato ? "bg-error-bg/60 ring-1 ring-inset ring-error" : "bg-surface"
                           }`}
                         >
                           <SearchableSelect
@@ -2832,11 +2861,11 @@ export function OrcamentoEditorView({
                                   targetPlanoIdx: pIdx,
                                 }),
                             }}
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-medium text-foreground outline-hidden hover:bg-warning-bg/70 focus-within:bg-warning-bg"
+                            triggerClassName="flex h-9 w-full items-center justify-between gap-1 bg-transparent px-2 text-left text-[13px] font-semibold text-foreground outline-hidden hover:bg-[var(--crm-accent-soft)]/30 focus-within:bg-warning-bg/70 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--crm-accent)]/40"
                             triggerStyle={{}}
                           />
                         </td>
-                        <td className="border-r border-border p-0">
+                        <td className="border-r border-border bg-surface p-0 transition-colors hover:bg-[var(--crm-accent-soft)]/30">
                           <SearchableSelect
                             value={selVarKey}
                             onChange={(val) => handleChangePlanoVariation(pIdx, val)}
@@ -2854,11 +2883,11 @@ export function OrcamentoEditorView({
                             inlineSearch
                             minMenuWidth={300}
                             ariaLabel="Gramatura / Espessura / Medida"
-                            triggerClassName="flex h-8 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] text-foreground outline-hidden hover:bg-warning-bg/70 focus-within:bg-warning-bg disabled:opacity-50"
+                            triggerClassName="flex h-9 w-full items-center justify-between gap-1 bg-transparent px-2 text-left font-mono text-[12.5px] font-semibold text-foreground outline-hidden hover:bg-[var(--crm-accent-soft)]/30 focus-within:bg-warning-bg/70 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--crm-accent)]/40 disabled:bg-surface-elevated/60 disabled:opacity-55"
                             triggerStyle={{}}
                           />
                         </td>
-                        <td className="px-1 text-center">
+                        <td className="bg-surface-elevated/40 px-1 text-center">
                           {activeItem.planos.length > 1 && (
                             <button
                               type="button"
@@ -2866,7 +2895,7 @@ export function OrcamentoEditorView({
                                 e.stopPropagation();
                                 handleRemovePlano(pIdx);
                               }}
-                              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-error-bg text-error-fg transition hover:bg-error-bg hover:text-error-fg"
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-error-bg text-error-fg transition hover:brightness-95 active:scale-[0.95]"
                               title="Remover plano"
                               aria-label="Remover plano"
                             >
@@ -2879,32 +2908,40 @@ export function OrcamentoEditorView({
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
 
-            {/* Strip de seleção rápida do Plano ativo (01, 02...) */}
-            <div className="flex items-center justify-between px-0.5">
-              <div className="flex items-center gap-1">
-                {activeItem.planos.map((pl, idx) => (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => setActivePlanoIdx(idx)}
-                    className={`no-press rounded-t border border-b-0 px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums transition-[background-color,color] duration-[140ms] ease-[var(--ease-out)] ${
-                      idx === safePlanoIdx
-                        ? "border-border-strong bg-surface text-foreground"
-                        : "border-border-strong bg-surface-elevated text-muted-foreground hover:bg-surface-elevated"
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, "0")}
-                  </button>
-                ))}
+            {/* Strip de seleção rápida do Plano ativo — só aparece quando há 2+ planos ou alerta técnico */}
+            {(activeItem.planos.length > 1 ||
+              (activePlanoCalc?.alertasTecnicos && activePlanoCalc.alertasTecnicos.length > 0)) && (
+              <div className="flex items-center justify-between px-0.5">
+                {activeItem.planos.length > 1 ? (
+                  <div className="flex items-center gap-1">
+                    {activeItem.planos.map((pl, idx) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => setActivePlanoIdx(idx)}
+                        className={`no-press rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums transition-[background-color,color] duration-[140ms] ease-[var(--ease-out)] ${
+                          idx === safePlanoIdx
+                            ? "border-[var(--crm-accent)] bg-[var(--crm-accent-soft)] text-[var(--crm-accent)]"
+                            : "border-border-strong bg-surface-elevated text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {String(idx + 1).padStart(2, "0")} • {pl.nome}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span />
+                )}
+                {activePlanoCalc?.alertasTecnicos && activePlanoCalc.alertasTecnicos.length > 0 && (
+                  <span className="truncate text-[11px] font-medium text-warning-fg">
+                    ⚠ {activePlanoCalc.alertasTecnicos[0]}
+                  </span>
+                )}
               </div>
-              {activePlanoCalc?.alertasTecnicos && activePlanoCalc.alertasTecnicos.length > 0 && (
-                <span className="truncate text-[10px] font-medium text-warning-fg">
-                  ⚠ {activePlanoCalc.alertasTecnicos[0]}
-                </span>
-              )}
-            </div>
+            )}
 
             {/* B) FICHA TÉCNICA COMPLETA DO PLANO */}
             <Ge4PlanoTechGrid
@@ -2993,7 +3030,7 @@ export function OrcamentoEditorView({
         <section
           ref={condicoesSectionRef}
           aria-label="Condições comerciais e financeiras"
-          className="rounded-xl border border-border bg-surface p-3.5 shadow-2xs"
+          className="scroll-mb-28 rounded-xl border border-border-strong bg-surface p-3.5 shadow-xs"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
             <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
@@ -3614,9 +3651,9 @@ export function OrcamentoEditorView({
                     }
                     className="h-8 rounded-lg border border-border-strong bg-surface px-2 text-xs font-semibold outline-hidden focus:border-primary"
                   >
-                    <option value="real">Real</option>
-                    <option value="ms1">MS1</option>
-                    <option value="ms2">MS2</option>
+                    <option value="real">Custo Real</option>
+                    <option value="ms1">Cenário Segurança</option>
+                    <option value="ms2">Cenário Volume</option>
                   </select>
                 </label>
                 <div className="flex flex-col gap-1 text-xs">
@@ -3679,10 +3716,10 @@ export function OrcamentoEditorView({
                       value={formatNumberBR(activeItemValorVenda, 2)}
                       align="right"
                       title="Preço de venda do item (editável — recalculado ao digitar)"
-                      className={`h-8 w-32 rounded-lg border px-2 text-base font-extrabold tabular-nums outline-hidden focus:border-primary focus:bg-warning-bg ${
+                      className={`h-9 w-36 rounded-lg border-2 px-2.5 text-base font-extrabold tabular-nums shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] outline-hidden focus:border-[var(--crm-accent)] focus:ring-2 focus:ring-[var(--crm-accent)]/25 ${
                         activeItemHasManualOverride
                           ? "border-amber-500 bg-warning-bg text-warning-fg"
-                          : "border-border-strong bg-surface-elevated text-foreground"
+                          : "border-[var(--crm-accent)]/60 bg-surface text-foreground"
                       }`}
                       onCommit={commitPrecoVenda}
                     />
@@ -3728,7 +3765,7 @@ export function OrcamentoEditorView({
                     value={formatNumberBR(precoUnitarioAtual, 3, 3)}
                     align="right"
                     title="Preço unitário do item (editável — recalculado ao digitar)"
-                    className="h-8 w-24 rounded-lg border border-border-strong bg-surface-elevated px-2 text-sm font-bold tabular-nums text-foreground outline-hidden focus:border-primary focus:bg-warning-bg"
+                    className="h-9 w-28 rounded-lg border border-border-strong bg-surface px-2.5 text-sm font-bold tabular-nums text-foreground outline-hidden focus:border-[var(--crm-accent)] focus:ring-2 focus:ring-[var(--crm-accent)]/20"
                     onCommit={commitPrecoUnitario}
                   />
                 </div>

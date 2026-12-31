@@ -735,12 +735,14 @@ export function applyCalculatedCostToMachine(
       ]),
     ];
 
-    const depHora = calcularDepreciacaoHora(
-      input.valorEquipamentoBrl,
-      input.valorResidualBrl,
-      input.vidaUtilMeses,
-      machine.horas_mes_referencia || 160,
-    );
+    const depHora = input.incluirDepreciacaoNoClique
+      ? 0
+      : calcularDepreciacaoHora(
+          input.valorEquipamentoBrl,
+          input.valorResidualBrl,
+          input.vidaUtilMeses,
+          machine.horas_mes_referencia || 160,
+        );
 
     return {
       ...machine,
@@ -793,12 +795,14 @@ export function applyCalculatedCostToMachine(
     unidadeVelocidade: machine.unidade_velocidade || "m2/h",
   });
 
-  const depHora = calcularDepreciacaoHora(
-    input.valorEquipamentoBrl,
-    input.valorResidualBrl,
-    input.vidaUtilMeses,
-    machine.horas_mes_referencia || 160,
-  );
+  const depHora = input.incluirDepreciacaoNoM2
+    ? 0
+    : calcularDepreciacaoHora(
+        input.valorEquipamentoBrl,
+        input.valorResidualBrl,
+        input.vidaUtilMeses,
+        machine.horas_mes_referencia || 160,
+      );
 
   return {
     ...machine,

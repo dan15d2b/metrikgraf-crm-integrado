@@ -480,9 +480,17 @@ export function Ge4PlanoTechGrid({
   const folhasPorBloco = Math.max(1, plano.folhasPorBloco ?? 50);
 
   return (
-    <div className="space-y-3 rounded-xl border border-border-strong bg-surface p-3 shadow-2xs">
+    <div className="scroll-mb-28 space-y-3 rounded-xl border border-border-strong bg-surface p-3.5 shadow-xs">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          Máquina, Impressão &amp; Ficha Técnica
+        </span>
+        <span className="text-[10.5px] text-text-subtle">
+          Valores automáticos podem ser ajustados clicando sobre eles
+        </span>
+      </div>
       {/* BARRA SUPERIOR DO PLANO: Máquina + Qualidade + Verso/Cores */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface-elevated p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface-elevated/70 p-3 md:grid-cols-[minmax(240px,1.5fr)_minmax(160px,1fr)_auto]">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs font-semibold text-foreground">

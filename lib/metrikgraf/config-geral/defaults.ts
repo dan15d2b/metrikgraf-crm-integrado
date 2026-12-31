@@ -59,6 +59,11 @@ export interface OsEstoqueFinConfig {
   plano_contas_despesa_padrao: string;
   juros_atraso_mes_pct: number;
   multa_atraso_pct: number;
+  rkw_incluir_folha_funcionarios?: boolean;
+  rkw_incluir_imobilizado?: boolean;
+  rkw_cenario_ativo?: "real" | "ms1" | "ms2";
+  rkw_ms1_pct?: number;
+  rkw_ms2_pct?: number;
 }
 
 export interface ConfigGeralGe4 {
@@ -127,6 +132,11 @@ export const OsEstoqueFinConfigSchema = z.object({
   plano_contas_despesa_padrao: z.string().trim().max(160).default("Compra de Matéria-Prima"),
   juros_atraso_mes_pct: z.number().finite().min(0).max(30).default(2),
   multa_atraso_pct: z.number().finite().min(0).max(30).default(2),
+  rkw_incluir_folha_funcionarios: z.boolean().default(true),
+  rkw_incluir_imobilizado: z.boolean().default(true),
+  rkw_cenario_ativo: z.enum(["real", "ms1", "ms2"]).default("real"),
+  rkw_ms1_pct: z.number().finite().min(-80).max(300).default(15),
+  rkw_ms2_pct: z.number().finite().min(-80).max(300).default(-10),
 });
 
 export const ConfigGeralGe4PatchSchema = z.object({
@@ -236,6 +246,11 @@ export const DEFAULT_OS_ESTOQUE_FIN_CONFIG: OsEstoqueFinConfig = {
   plano_contas_despesa_padrao: "Compra de Matéria-Prima",
   juros_atraso_mes_pct: 2,
   multa_atraso_pct: 2,
+  rkw_incluir_folha_funcionarios: true,
+  rkw_incluir_imobilizado: true,
+  rkw_cenario_ativo: "real",
+  rkw_ms1_pct: 15,
+  rkw_ms2_pct: -10,
 };
 
 export const DEFAULT_CONFIG_GERAL_GE4: ConfigGeralGe4 = {

@@ -6,17 +6,22 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
+  Building2,
   Calculator,
+  CheckCircle2,
   Database,
   Download,
   History,
+  Info,
   Layers,
   Percent,
   Plus,
   RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   Sliders,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -42,17 +47,23 @@ import {
   type CondicaoPagamentoConfig,
 } from "@/lib/metrikgraf/orcamentos/defaults";
 import {
+  calcularTotaisOrigemRkw,
   computeRkwState,
+  DEFAULT_RKW_INTEGRACAO,
+  detectarAlertasDuplicidadeRkw,
+  rotuloCenarioRkw,
+  type RkwAlertaDuplicidade,
   type RkwCentroRecord,
+  type RkwConfigIntegracao,
   type RkwDespesaRecord,
+  type RkwFuncionarioRecord,
+  type RkwImobilizadoRecord,
   type RkwMaquinaRecord,
   type RkwVersaoRecord,
 } from "@/lib/metrikgraf/rkw/defaults";
 import {
   calcularCenariosCentro,
-  DEFAULT_RKW_CENARIOS,
   type RkwCenarioId,
-  type RkwCenariosConfig,
 } from "@/lib/metrikgraf/rkw/simulador";
 import {
   CentroCustoRkwSchema,
@@ -74,10 +85,16 @@ interface ConfigFinanceiraState {
   condicoes_pagamento_json: CondicaoPagamentoConfig[];
 }
 
+type RkwViewTabId = "mapa" | "funcionarios" | "imobilizado" | "financeiro" | "simulador";
+
 interface RkwServerData {
   centros: RkwCentroRecord[];
   despesas: RkwDespesaRecord[];
   maquinas: RkwMaquinaRecord[];
+  funcionarios?: RkwFuncionarioRecord[];
+  imobilizado?: RkwImobilizadoRecord[];
+  rkwIntegracao?: RkwConfigIntegracao;
+  tabelasAuxiliaresAusentes?: boolean;
   versoes: RkwVersaoRecord[];
   pendenteReprocessamento: boolean;
   configFinanceira?: ConfigFinanceiraState;
@@ -100,8 +117,13 @@ export function RkwWorkspaceView() {
   const [centros, setCentros] = useState<RkwCentroRecord[]>([]);
   const [despesas, setDespesas] = useState<RkwDespesaRecord[]>([]);
   const [maquinas, setMaquinas] = useState<RkwMaquinaRecord[]>([]);
+  const [funcionarios, setFuncionarios] = useState<RkwFuncionarioRecord[]>([]);
+  const [imobilizado, setImobilizado] = useState<RkwImobilizadoRecord[]>([]);
   const [versoes, setVersoes] = useState<RkwVersaoRecord[]>([]);
   const [pendente, setPendente] = useState(false);
+  const [tabelasAuxAusentes, setTabelasAuxAusentes] = useState(false);
+  const [activeViewTab, setActiveViewTab] = useState<RkwViewTabId>("mapa");
+  const [savingIntegracao, setSavingIntegracao] = useState(false);
   const [configFin, setConfigFin] = useState<ConfigFinanceiraState>({
     margem_lucro_padrao_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_lucro_padrao_pct,
     margem_minima_alerta_pct: DEFAULT_CONFIG_FINANCEIRA_COMPLETA.margem_minima_alerta_pct,
@@ -125,7 +147,7 @@ export function RkwWorkspaceView() {
   const [maquinaModal, setMaquinaModal] = useState<RkwMaquinaRecord | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [formulasOpen, setFormulasOpen] = useState(false);
-  const [rkwCenarios, setRkwCenarios] = useState<RkwCenariosConfig>(DEFAULT_RKW_CENARIOS);
+  const [rkwIntegracao, setRkwIntegracao] = useState<RkwConfigIntegracao>(DEFAULT_RKW_INTEGRACAO);
   const [applyingSim, setApplyingSim] = useState(false);
 
   const applyServerData = useCallback((data: RkwServerData) => {
@@ -133,8 +155,17 @@ export function RkwWorkspaceView() {
     setCentros(data.centros);
     setDespesas(data.despesas);
     setMaquinas(data.maquinas);
+    setFuncionarios(data.funcionarios ?? []);
+    setImobilizado(data.imobilizado ?? []);
+    setTabelasAuxAusentes(Boolean(data.tabelasAuxiliaresAusentes));
     setVersoes(data.versoes);
     setPendente(data.pendenteReprocessamento);
+    if (data.rkwIntegracao) {
+      setRkwIntegracao({
+        ...DEFAULT_RKW_INTEGRACAO,
+        ...data.rkwIntegracao,
+      });
+    }
     if (data.configFinanceira) {
       setConfigFin({
         margem_lucro_padrao_pct: data.configFinanceira.margem_lucro_padrao_pct,
@@ -194,14 +225,42 @@ export function RkwWorkspaceView() {
     return linked.length > 0 ? linked : maquinas.slice(0, 4);
   }, [maquinas]);
 
+  const computeOpts = useMemo(
+    () => ({
+      funcionarios,
+      imobilizado,
+      integracao: rkwIntegracao,
+    }),
+    [funcionarios, imobilizado, rkwIntegracao],
+  );
+
   const resultado = useMemo(
-    () => computeRkwState(centros, despesas, maquinas),
-    [centros, despesas, maquinas]
+    () => computeRkwState(centros, despesas, maquinas, computeOpts),
+    [centros, despesas, maquinas, computeOpts],
   );
 
   const resultadoParque = useMemo(
-    () => computeRkwState(centros, despesas, maquinasParaCalculo),
-    [centros, despesas, maquinasParaCalculo]
+    () => computeRkwState(centros, despesas, maquinasParaCalculo, computeOpts),
+    [centros, despesas, maquinasParaCalculo, computeOpts],
+  );
+
+  const totaisOrigem = useMemo(
+    () => calcularTotaisOrigemRkw(centros, despesas, maquinas, computeOpts),
+    [centros, despesas, maquinas, computeOpts],
+  );
+
+  const alertasDuplicidade: RkwAlertaDuplicidade[] = useMemo(
+    () =>
+      detectarAlertasDuplicidadeRkw({
+        centros,
+        despesas,
+        maquinas,
+        funcionarios,
+        imobilizado,
+        integracao: rkwIntegracao,
+        custoHoraHomemPadrao: configFin.custo_hora_homem_padrao,
+      }),
+    [centros, despesas, maquinas, funcionarios, imobilizado, rkwIntegracao, configFin.custo_hora_homem_padrao],
   );
 
   const centroById = useMemo(() => new Map(centros.map((c) => [c.id, c])), [centros]);
@@ -430,6 +489,53 @@ export function RkwWorkspaceView() {
     }
   };
 
+  const handleSaveIntegracaoRkw = async (
+    patch: Partial<RkwConfigIntegracao>,
+    mensagemSucesso?: string,
+  ) => {
+    const next: RkwConfigIntegracao = { ...rkwIntegracao, ...patch };
+    setRkwIntegracao(next);
+    setSavingIntegracao(true);
+    try {
+      const { data } = await apiClient.post<{
+        data: { rkwIntegracao: RkwConfigIntegracao; state?: RkwServerData };
+      }>("/api/v1/mg/rkw", {
+        action: "save_rkw_integracao",
+        payload: next,
+      });
+      if (data?.state) {
+        applyServerData(data.state);
+      } else if (data?.rkwIntegracao) {
+        setRkwIntegracao(data.rkwIntegracao);
+      }
+      if (mensagemSucesso) {
+        toast.success(mensagemSucesso);
+      }
+    } catch (err) {
+      toast.error(extractMgApiError(err, "Erro ao salvar configuração do RKW."));
+    } finally {
+      setSavingIntegracao(false);
+    }
+  };
+
+  const handleZerarHoraHomem = async () => {
+    const nextFin = { ...configFin, custo_hora_homem_padrao: 0 };
+    setConfigFin(nextFin);
+    setSavingFin(true);
+    try {
+      const { data } = await apiClient.post<{ data: ConfigFinanceiraState }>("/api/v1/mg/rkw", {
+        action: "save_config_financeira",
+        payload: nextFin,
+      });
+      if (data) setConfigFin(data);
+      toast.success("Hora-Homem zerada (R$ 0,00). Agora a mão de obra entra somente pelo RKW sem duplicidade.");
+    } catch (err) {
+      toast.error(extractMgApiError(err, "Erro ao zerar Hora-Homem."));
+    } finally {
+      setSavingFin(false);
+    }
+  };
+
   const handleApplySimulacaoCentros = async (centrosAlterados: RkwCentroRecord[]) => {
     if (centrosAlterados.length === 0) return;
     setApplyingSim(true);
@@ -578,8 +684,18 @@ export function RkwWorkspaceView() {
           <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.totalDespesasMensais} format="currency" />
           </div>
-          <p className="mt-1.5 text-xs" style={{ color: "var(--crm-text-subtle)" }}>
-            {t("Folha, Aluguel, Energia, Manutenção")} ({despesas.filter((d) => d.ativo).length} {t("lançamentos")})
+          <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--crm-text-subtle)" }}>
+            Manuais: <strong style={{ color: "var(--crm-text)" }}>{formatBRL(totaisOrigem.despesasManuaisMensal)}</strong>
+            {totaisOrigem.folhaFuncionariosMensal > 0 && (
+              <>
+                {" "}· Folha: <strong style={{ color: "var(--crm-text)" }}>{formatBRL(totaisOrigem.folhaFuncionariosMensal)}</strong>
+              </>
+            )}
+            {totaisOrigem.depreciacaoImobilizadoMensal > 0 && (
+              <>
+                {" "}· Imob.: <strong style={{ color: "var(--crm-text)" }}>{formatBRL(totaisOrigem.depreciacaoImobilizadoMensal)}</strong>
+              </>
+            )}
           </p>
         </SpotlightCard>
 
@@ -614,7 +730,7 @@ export function RkwWorkspaceView() {
           <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums">
             <CountUp value={resultadoParque.custoHoraMedioParque} format="currency" suffix=" / h" />
           </div>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
               style={{
@@ -624,10 +740,155 @@ export function RkwWorkspaceView() {
             >
               {pendente ? t("Aguardando Reprocessamento") : t("Alimentando Orçamentos")}
             </span>
+            <span
+              className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              style={{ backgroundColor: "var(--crm-surface-muted)", color: "var(--crm-text-muted)" }}
+            >
+              {rotuloCenarioRkw(rkwIntegracao)}
+            </span>
           </div>
         </SpotlightCard>
       </section>
 
+      {/* Barra de Navegação por Abas + Chaves de Integração Automática */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 shadow-xs"
+        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+      >
+        <PillNav<RkwViewTabId>
+          size="sm"
+          ariaLabel="Seções do Mapa RKW"
+          value={activeViewTab}
+          onChange={setActiveViewTab}
+          items={[
+            { id: "mapa", label: `Mapa & Custos-Hora (${centros.length})` },
+            { id: "funcionarios", label: `Funcionários & Folha (${funcionarios.length})` },
+            { id: "imobilizado", label: `Imobilizado & Depreciação (${imobilizado.length})` },
+            { id: "financeiro", label: "Formação de Preço & Taxas" },
+            { id: "simulador", label: "Simulador de Turnos" },
+          ]}
+        />
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium" style={{ color: "var(--crm-text)" }}>
+            <input
+              type="checkbox"
+              disabled={savingIntegracao}
+              checked={rkwIntegracao.incluir_folha_funcionarios}
+              onChange={(e) =>
+                void handleSaveIntegracaoRkw(
+                  { incluir_folha_funcionarios: e.target.checked },
+                  e.target.checked
+                    ? "Folha dos funcionários ativada no RKW. Clique em Reprocessar para atualizar as máquinas."
+                    : "Folha automática dos funcionários desligada no RKW.",
+                )
+              }
+              className="h-4 w-4 accent-[var(--crm-accent)]"
+            />
+            <Users className="h-3.5 w-3.5 text-[var(--crm-accent)]" />
+            <span>Somar Funcionários</span>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium" style={{ color: "var(--crm-text)" }}>
+            <input
+              type="checkbox"
+              disabled={savingIntegracao}
+              checked={rkwIntegracao.incluir_imobilizado}
+              onChange={(e) =>
+                void handleSaveIntegracaoRkw(
+                  { incluir_imobilizado: e.target.checked },
+                  e.target.checked
+                    ? "Depreciação do Imobilizado ativada no RKW. Clique em Reprocessar para atualizar."
+                    : "Depreciação automática do Imobilizado desligada no RKW.",
+                )
+              }
+              className="h-4 w-4 accent-[var(--crm-accent)]"
+            />
+            <Building2 className="h-3.5 w-3.5 text-[var(--crm-accent)]" />
+            <span>Somar Imobilizado</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Alerta se tabelas auxiliares ainda não foram criadas no servidor */}
+      {tabelasAuxAusentes && (
+        <div
+          className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
+          style={{
+            backgroundColor: "var(--crm-amber-soft)",
+            borderColor: "var(--crm-amber-fg)",
+            color: "var(--crm-amber-fg)",
+          }}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <strong>Tabelas de Funcionários / Imobilizado pendentes no servidor:</strong> assim que a próxima atualização do sistema aplicar o `baseline.sql`, o cadastro de funcionários e imobilizado ficará ativo automaticamente.
+          </div>
+        </div>
+      )}
+
+      {/* Auditoria ao vivo Anti-Duplicidade */}
+      {alertasDuplicidade.length > 0 && (
+        <div className="space-y-2">
+          {alertasDuplicidade.map((alerta) => {
+            const isCrit = alerta.severidade === "critico";
+            const isWarn = alerta.severidade === "atencao";
+            return (
+              <div
+                key={alerta.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+                style={{
+                  backgroundColor: isCrit
+                    ? "var(--crm-coral-soft)"
+                    : isWarn
+                      ? "var(--crm-amber-soft)"
+                      : "var(--crm-accent-soft)",
+                  borderColor: isCrit
+                    ? "var(--crm-coral-fg)"
+                    : isWarn
+                      ? "var(--crm-amber-fg)"
+                      : "var(--crm-accent)",
+                  color: isCrit
+                    ? "var(--crm-coral-fg)"
+                    : isWarn
+                      ? "var(--crm-amber-fg)"
+                      : "var(--crm-accent)",
+                }}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  {isCrit ? (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  ) : isWarn ? (
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                  ) : (
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-bold">{alerta.titulo}</div>
+                    <div className="mt-0.5 opacity-90">{alerta.descricao}</div>
+                  </div>
+                </div>
+                {alerta.acaoSugerida === "zerar_hora_homem" && (
+                  <button
+                    type="button"
+                    disabled={savingFin}
+                    onClick={() => void handleZerarHoraHomem()}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition hover:opacity-90 active:scale-[0.98]"
+                    style={{
+                      backgroundColor: "var(--crm-surface)",
+                      borderColor: "currentColor",
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Zerar Hora-Homem (R$ 0,00)
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeViewTab === "mapa" && (
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-7">
           <section
@@ -683,56 +944,68 @@ export function RkwWorkspaceView() {
             >
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--crm-text-muted)" }}>
-                  Cenários RKW:
+                  Cenário para Publicação:
                 </span>
                 <label className="inline-flex items-center gap-1.5 font-semibold">
-                  <span>MS1</span>
+                  <span>Segurança</span>
                   <input
                     type="number"
                     step="1"
-                    value={rkwCenarios.ms1_pct}
+                    value={rkwIntegracao.ms1_pct}
                     onChange={(e) => {
                       const v = parseFloat(e.target.value);
-                      setRkwCenarios((p) => ({ ...p, ms1_pct: Number.isFinite(v) ? v : 0 }));
+                      setRkwIntegracao((p) => ({ ...p, ms1_pct: Number.isFinite(v) ? v : 0 }));
                     }}
+                    onBlur={() => void handleSaveIntegracaoRkw({ ms1_pct: rkwIntegracao.ms1_pct })}
                     className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                   <span>%</span>
                 </label>
                 <label className="inline-flex items-center gap-1.5 font-semibold">
-                  <span>MS2</span>
+                  <span>Volume</span>
                   <input
                     type="number"
                     step="1"
-                    value={rkwCenarios.ms2_pct}
+                    value={rkwIntegracao.ms2_pct}
                     onChange={(e) => {
                       const v = parseFloat(e.target.value);
-                      setRkwCenarios((p) => ({ ...p, ms2_pct: Number.isFinite(v) ? v : 0 }));
+                      setRkwIntegracao((p) => ({ ...p, ms2_pct: Number.isFinite(v) ? v : 0 }));
                     }}
+                    onBlur={() => void handleSaveIntegracaoRkw({ ms2_pct: rkwIntegracao.ms2_pct })}
                     className="h-8 w-16 rounded-lg border px-2 text-right font-mono text-xs font-bold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border-strong)" }}
                   />
                   <span>%</span>
                 </label>
               </div>
-              <div className="flex items-center gap-1.5">
-                {(["real", "ms1", "ms2"] as RkwCenarioId[]).map((cid) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([
+                  { id: "real", label: "Custo Real" },
+                  { id: "ms1", label: `Segurança (${rkwIntegracao.ms1_pct >= 0 ? "+" : ""}${rkwIntegracao.ms1_pct}%)` },
+                  { id: "ms2", label: `Volume (${rkwIntegracao.ms2_pct >= 0 ? "+" : ""}${rkwIntegracao.ms2_pct}%)` },
+                ] as Array<{ id: RkwCenarioId; label: string }>).map((item) => (
                   <button
-                    key={cid}
+                    key={item.id}
                     type="button"
-                    onClick={() => setRkwCenarios((p) => ({ ...p, cenario_ativo: cid }))}
-                    className="h-7 rounded-lg border px-2.5 font-mono text-[11px] font-semibold uppercase"
+                    disabled={savingIntegracao}
+                    onClick={() =>
+                      void handleSaveIntegracaoRkw(
+                        { cenario_ativo: item.id },
+                        `Cenário "${item.label}" salvo. Clique em Reprocessar para aplicar nos orçamentos.`,
+                      )
+                    }
+                    className="h-7 rounded-lg border px-2.5 text-[11px] font-semibold transition active:scale-[0.97]"
                     style={{
                       backgroundColor:
-                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent)" : "var(--crm-surface)",
+                        rkwIntegracao.cenario_ativo === item.id ? "var(--crm-accent)" : "var(--crm-surface)",
                       borderColor:
-                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent)" : "var(--crm-border)",
+                        rkwIntegracao.cenario_ativo === item.id ? "var(--crm-accent)" : "var(--crm-border-strong)",
                       color:
-                        rkwCenarios.cenario_ativo === cid ? "var(--crm-accent-fg)" : "var(--crm-text)",
+                        rkwIntegracao.cenario_ativo === item.id ? "var(--crm-accent-fg)" : "var(--crm-text)",
                     }}
                   >
-                    {cid}
+                    {item.label}
                   </button>
                 ))}
               </div>
@@ -754,9 +1027,13 @@ export function RkwWorkspaceView() {
                     <th className="px-3 py-3 text-right">{t("Horas/Mês")}</th>
                     <th className="px-3 py-3 text-right">{t("Direto (R$)")}</th>
                     <th className="px-3 py-3 text-right">{t("Rateio (R$)")}</th>
-                    <th className="px-3 py-3 text-right">{t("R$/h Real")}</th>
-                    <th className="px-3 py-3 text-right">MS1 ({rkwCenarios.ms1_pct >= 0 ? "+" : ""}{rkwCenarios.ms1_pct}%)</th>
-                    <th className="px-4 py-3 text-right">MS2 ({rkwCenarios.ms2_pct >= 0 ? "+" : ""}{rkwCenarios.ms2_pct}%)</th>
+                    <th className="px-3 py-3 text-right">{t("Custo Real")}</th>
+                    <th className="px-3 py-3 text-right">
+                      Segurança ({rkwIntegracao.ms1_pct >= 0 ? "+" : ""}{rkwIntegracao.ms1_pct}%)
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      Volume ({rkwIntegracao.ms2_pct >= 0 ? "+" : ""}{rkwIntegracao.ms2_pct}%)
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -770,7 +1047,11 @@ export function RkwWorkspaceView() {
                     resultado.centros.map((c) => {
                       const raw = centroById.get(c.id);
                       const isAux = c.tipoCentro === "auxiliar_rateio";
-                      const cen = calcularCenariosCentro(c.custoHoraBaseSetor, rkwCenarios);
+                      const cen = calcularCenariosCentro(c.custoHoraBaseSetorReal, {
+                        ms1_pct: rkwIntegracao.ms1_pct,
+                        ms2_pct: rkwIntegracao.ms2_pct,
+                        cenario_ativo: rkwIntegracao.cenario_ativo,
+                      });
                       return (
                         <tr
                           key={c.id}
@@ -807,21 +1088,21 @@ export function RkwWorkspaceView() {
                           </td>
                           <td
                             className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "real" ? "font-extrabold" : "text-muted-foreground"
+                              rkwIntegracao.cenario_ativo === "real" ? "font-extrabold" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? formatBRL(0) : formatBRL(cen.real)}
                           </td>
                           <td
                             className={`whitespace-nowrap px-3 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "ms1" ? "font-extrabold text-info-fg" : "text-muted-foreground"
+                              rkwIntegracao.cenario_ativo === "ms1" ? "font-extrabold text-info-fg" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? "—" : formatBRL(cen.ms1)}
                           </td>
                           <td
                             className={`whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums ${
-                              rkwCenarios.cenario_ativo === "ms2" ? "font-extrabold text-success-fg" : "text-muted-foreground"
+                              rkwIntegracao.cenario_ativo === "ms2" ? "font-extrabold text-success-fg" : "text-muted-foreground"
                             }`}
                           >
                             {isAux ? "—" : formatBRL(cen.ms2)}
@@ -970,7 +1251,18 @@ export function RkwWorkspaceView() {
                             {formatBRL(m.custoHoraSetorBase)}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
-                            {formatBRL(m.depreciacaoHora)}
+                            {m.depreciacaoSuprimidaPorInsumo ? (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
+                                style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
+                                title="Depreciação já embutida no preço do clique/m² pela Calculadora (zerada aqui para evitar dupla cobrança)"
+                              >
+                                <ShieldCheck className="h-3 w-3" />
+                                No clique/m²
+                              </span>
+                            ) : (
+                              formatBRL(m.depreciacaoHora)
+                            )}
                           </td>
                           <td
                             className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold tabular-nums"
@@ -1144,8 +1436,36 @@ export function RkwWorkspaceView() {
           </div>
         </section>
       </div>
+      )}
+
+      {activeViewTab === "funcionarios" && (
+        <RkwFuncionariosImobilizadoPanel
+          centros={centros}
+          maquinas={maquinas}
+          lockedTab="funcionarios"
+          integracaoAtiva={{
+            folha: rkwIntegracao.incluir_folha_funcionarios,
+            imobilizado: rkwIntegracao.incluir_imobilizado,
+          }}
+          onChanged={() => void loadFromServer()}
+        />
+      )}
+
+      {activeViewTab === "imobilizado" && (
+        <RkwFuncionariosImobilizadoPanel
+          centros={centros}
+          maquinas={maquinas}
+          lockedTab="imobilizado"
+          integracaoAtiva={{
+            folha: rkwIntegracao.incluir_folha_funcionarios,
+            imobilizado: rkwIntegracao.incluir_imobilizado,
+          }}
+          onChanged={() => void loadFromServer()}
+        />
+      )}
 
       {/* Formação de Preço & Margem Financeira Padrão */}
+      {activeViewTab === "financeiro" && (
       <section
         className="rounded-xl border p-4 shadow-xs sm:p-5"
         style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
@@ -1418,16 +1738,17 @@ export function RkwWorkspaceView() {
           </div>
         </div>
       </section>
+      )}
 
-      <RkwSimuladorPanel
-        centros={centros}
-        despesas={despesas}
-        maquinas={maquinas}
-        applying={applyingSim}
-        onApplyCentros={handleApplySimulacaoCentros}
-      />
-
-      <RkwFuncionariosImobilizadoPanel centros={centros} />
+      {activeViewTab === "simulador" && (
+        <RkwSimuladorPanel
+          centros={centros}
+          despesas={despesas}
+          maquinas={maquinas}
+          applying={applyingSim}
+          onApplyCentros={handleApplySimulacaoCentros}
+        />
+      )}
 
       {centroModal && (
         <CentroCustoModal

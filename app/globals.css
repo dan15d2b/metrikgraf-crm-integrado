@@ -37,7 +37,7 @@
 
 :root {
   /* Surfaces (light — executive slate & crisp white, Tremor / WhatsApp structure) */
-  --color-bg: #f1f4f8;
+  --color-bg: #eef2f6;
   --color-surface: #ffffff;
   --color-surface-elevated: #e8edf4;
   --color-overlay: rgba(15, 23, 42, 0.45);
@@ -48,8 +48,8 @@
   --color-text-subtle: #64748b;
 
   /* Borders (light) */
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --color-border: #dbe3ee;
+  --color-border-strong: #b6c4d6;
 
   /* ---- Identidade de canal (#4094) -------------------------------------
    * A cor da faixa/ícone que marca DE ONDE veio a mensagem (aviso da esquina
@@ -304,15 +304,15 @@
    (lib/branding/css.ts), que só ganha consumidor com a tela de marca.
    ───────────────────────────────────────────────────────────────────────── */
 [data-theme="light"] {
-  --color-bg: #f1f4f8;
+  --color-bg: #eef2f6;
   --color-surface: #ffffff;
   --color-surface-elevated: #e8edf4;
   --color-overlay: rgba(15, 23, 42, 0.45);
   --color-text: #0f172a;
   --color-text-muted: #475569;
   --color-text-subtle: #64748b;
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --color-border: #dbe3ee;
+  --color-border-strong: #b6c4d6;
 
   /* ---- Identidade de canal (#4094) -------------------------------------
    * A cor da faixa/ícone que marca DE ONDE veio a mensagem (aviso da esquina
@@ -426,8 +426,8 @@
   --color-text-subtle: #64748b;
 
   /* Borders (dark) */
-  --color-border: #233044;
-  --color-border-strong: #334155;
+  --color-border: #253347;
+  --color-border-strong: #3d4f66;
 
   /* ---- Identidade de canal (#4094) -------------------------------------
    * A cor da faixa/ícone que marca DE ONDE veio a mensagem (aviso da esquina

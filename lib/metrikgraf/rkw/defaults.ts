@@ -1,5 +1,6 @@
 import {
   calcularMapaRkw,
+  round,
   type CentroCustoRkwInput,
   type CriterioRateioRkw,
   type DespesaMensalRkwInput,
@@ -49,6 +50,79 @@ export interface RkwMaquinaRecord {
   custo_hora_rkw_manual: number | null;
   custo_hora_rkw_efetivo: number;
   custos_diretos_especificos_hora: number;
+  /** True quando a Calculadora de Custo já inclui depreciação no clique/m². */
+  depreciacao_embutida_no_insumo?: boolean;
+}
+
+export interface RkwFuncionarioRecord {
+  id: string;
+  codigo: string;
+  nome: string;
+  cargo: string;
+  salario_bruto: number;
+  encargos_clt_pct: number;
+  vt_dia: number;
+  vr_dia: number;
+  dias_uteis_mes: number;
+  beneficios_extras_mensal: number;
+  cc1_id: string | null;
+  cc1_pct: number;
+  cc2_id: string | null;
+  cc2_pct: number;
+  cc3_id: string | null;
+  cc3_pct: number;
+  observacoes: string;
+  ativo?: boolean;
+}
+
+export interface RkwImobilizadoRecord {
+  id: string;
+  codigo: string;
+  nome: string;
+  categoria: string;
+  centro_custo_id: string | null;
+  maquina_id: string | null;
+  valor_reposicao: number;
+  vida_util_meses: number;
+  valor_residual: number;
+  depreciacao_mensal: number;
+  observacoes: string;
+  ativo?: boolean;
+}
+
+export type RkwCenarioPublicacaoId = "real" | "ms1" | "ms2";
+
+export interface RkwConfigIntegracao {
+  incluir_folha_funcionarios: boolean;
+  incluir_imobilizado: boolean;
+  cenario_ativo: RkwCenarioPublicacaoId;
+  ms1_pct: number;
+  ms2_pct: number;
+}
+
+export const DEFAULT_RKW_INTEGRACAO: RkwConfigIntegracao = {
+  incluir_folha_funcionarios: true,
+  incluir_imobilizado: true,
+  cenario_ativo: "real",
+  ms1_pct: 15,
+  ms2_pct: -10,
+};
+
+export interface RkwAlertaDuplicidade {
+  id: string;
+  tipo: "depreciacao_dupla" | "folha_x_hora_homem" | "folha_x_despesa_manual" | "imobilizado_x_maquina";
+  severidade: "critico" | "atencao" | "info";
+  titulo: string;
+  descricao: string;
+  acaoSugerida?: "zerar_hora_homem" | "reprocessar" | null;
+}
+
+export interface RkwTotaisOrigem {
+  despesasManuaisMensal: number;
+  folhaFuncionariosMensal: number;
+  depreciacaoImobilizadoMensal: number;
+  imobilizadoIgnoradoPorMaquinaQtd: number;
+  totalMensalIntegrado: number;
 }
 
 export interface RkwVersaoRecord {
@@ -62,11 +136,308 @@ export interface RkwVersaoRecord {
   snapshot_json?: Record<string, unknown>;
 }
 
+export function calcularCustoMensalFuncionario(f: Pick<
+  RkwFuncionarioRecord,
+  "salario_bruto" | "encargos_clt_pct" | "vt_dia" | "vr_dia" | "dias_uteis_mes" | "beneficios_extras_mensal"
+>) {
+  const sal = Math.max(0, Number(f.salario_bruto) || 0);
+  const enc = round(sal * (Math.max(0, Number(f.encargos_clt_pct) || 0) / 100), 2);
+  const dias = Math.max(1, Number(f.dias_uteis_mes) || 22);
+  const vt = round(Math.max(0, Number(f.vt_dia) || 0) * dias, 2);
+  const vr = round(Math.max(0, Number(f.vr_dia) || 0) * dias, 2);
+  const ext = Math.max(0, Number(f.beneficios_extras_mensal) || 0);
+  return {
+    sal,
+    enc,
+    vt,
+    vr,
+    ext,
+    total: round(sal + enc + vt + vr + ext, 2),
+  };
+}
+
+export function calcularDepreciacaoMensalBem(b: Pick<
+  RkwImobilizadoRecord,
+  "valor_reposicao" | "valor_residual" | "vida_util_meses" | "depreciacao_mensal"
+>): number {
+  const rep = Math.max(0, Number(b.valor_reposicao) || 0);
+  const res = Math.max(0, Number(b.valor_residual) || 0);
+  const vida = Math.max(1, Number(b.vida_util_meses) || 60);
+  const calc = rep > res ? round((rep - res) / vida, 2) : 0;
+  if (calc > 0) return calc;
+  return Math.max(0, Number(b.depreciacao_mensal) || 0);
+}
+
+export function obterMultiplicadorCenarioRkw(integracao?: Partial<RkwConfigIntegracao>): number {
+  const ativo = integracao?.cenario_ativo ?? "real";
+  if (ativo === "ms1") {
+    const pct = Number(integracao?.ms1_pct ?? DEFAULT_RKW_INTEGRACAO.ms1_pct);
+    return Math.max(0.1, 1 + (Number.isFinite(pct) ? pct : 0) / 100);
+  }
+  if (ativo === "ms2") {
+    const pct = Number(integracao?.ms2_pct ?? DEFAULT_RKW_INTEGRACAO.ms2_pct);
+    return Math.max(0.1, 1 + (Number.isFinite(pct) ? pct : 0) / 100);
+  }
+  return 1;
+}
+
+export function rotuloCenarioRkw(integracao?: Partial<RkwConfigIntegracao>): string {
+  const ativo = integracao?.cenario_ativo ?? "real";
+  if (ativo === "ms1") {
+    const pct = Number(integracao?.ms1_pct ?? DEFAULT_RKW_INTEGRACAO.ms1_pct);
+    return `Cenário Segurança (${pct >= 0 ? "+" : ""}${pct}%)`;
+  }
+  if (ativo === "ms2") {
+    const pct = Number(integracao?.ms2_pct ?? DEFAULT_RKW_INTEGRACAO.ms2_pct);
+    return `Cenário Volume (${pct >= 0 ? "+" : ""}${pct}%)`;
+  }
+  return "Custo Real (0%)";
+}
+
+export function buildDespesasSinteticasFuncionarios(
+  funcionarios: RkwFuncionarioRecord[],
+  centros: RkwCentroRecord[],
+): DespesaMensalRkwInput[] {
+  const activeCentros = new Map(centros.filter((c) => c.ativo).map((c) => [c.id, c]));
+  const result: DespesaMensalRkwInput[] = [];
+
+  for (const f of funcionarios) {
+    if (f.ativo === false) continue;
+    const { total } = calcularCustoMensalFuncionario(f);
+    if (total <= 0) continue;
+
+    const rawAllocs: Array<{ ccId: string; pct: number }> = [];
+    const pairs: Array<[string | null | undefined, number | undefined]> = [
+      [f.cc1_id, f.cc1_pct],
+      [f.cc2_id, f.cc2_pct],
+      [f.cc3_id, f.cc3_pct],
+    ];
+    for (const [ccId, pctRaw] of pairs) {
+      const pct = Math.max(0, Number(pctRaw) || 0);
+      if (ccId && activeCentros.has(ccId) && pct > 0) {
+        rawAllocs.push({ ccId, pct });
+      }
+    }
+
+    if (rawAllocs.length === 0) {
+      result.push({
+        id: `func-${f.id}-global`,
+        centroCustoId: null,
+        categoria: "Folha (Funcionários)",
+        descricao: `${f.nome}${f.cargo ? ` (${f.cargo})` : ""}`,
+        valorMensal: total,
+        criterioRateio: "peso_produtivo",
+        ratearEntreProdutivos: true,
+      });
+      continue;
+    }
+
+    const sumPct = rawAllocs.reduce((acc, a) => acc + a.pct, 0);
+    const divisor = sumPct > 100 ? sumPct : 100;
+    let alocado = 0;
+
+    rawAllocs.forEach((a, idx) => {
+      const cc = activeCentros.get(a.ccId)!;
+      const isLastAndFull = idx === rawAllocs.length - 1 && sumPct >= 100;
+      const parcela = isLastAndFull
+        ? round(Math.max(0, total - alocado), 2)
+        : round(total * (a.pct / divisor), 2);
+      alocado = round(alocado + parcela, 2);
+      if (parcela <= 0) return;
+      const isAux = cc.tipo_centro === "auxiliar_rateio";
+      result.push({
+        id: `func-${f.id}-cc-${idx + 1}`,
+        centroCustoId: cc.id,
+        categoria: "Folha (Funcionários)",
+        descricao: `${f.nome} (${round((a.pct / divisor) * 100, 1)}% em ${cc.codigo})`,
+        valorMensal: parcela,
+        criterioRateio: isAux ? "peso_produtivo" : "direto_cc",
+        ratearEntreProdutivos: isAux,
+      });
+    });
+
+    const sobra = round(total - alocado, 2);
+    if (sobra > 0.01) {
+      result.push({
+        id: `func-${f.id}-sobra`,
+        centroCustoId: null,
+        categoria: "Folha (Funcionários)",
+        descricao: `${f.nome} (saldo não alocado)`,
+        valorMensal: sobra,
+        criterioRateio: "peso_produtivo",
+        ratearEntreProdutivos: true,
+      });
+    }
+  }
+
+  return result;
+}
+
+export function buildDespesasSinteticasImobilizado(
+  bens: RkwImobilizadoRecord[],
+  centros: RkwCentroRecord[],
+  maquinas: RkwMaquinaRecord[],
+): { despesas: DespesaMensalRkwInput[]; ignoradosPorMaquina: RkwImobilizadoRecord[] } {
+  const activeCentros = new Map(centros.filter((c) => c.ativo).map((c) => [c.id, c]));
+  const maqById = new Map(maquinas.map((m) => [m.id, m]));
+  const despesas: DespesaMensalRkwInput[] = [];
+  const ignoradosPorMaquina: RkwImobilizadoRecord[] = [];
+
+  for (const b of bens) {
+    if (b.ativo === false) continue;
+    const depMensal = calcularDepreciacaoMensalBem(b);
+    if (depMensal <= 0) continue;
+
+    // Se o bem estiver vinculado a uma máquina que já calcula depreciação (no RKW ou no clique/m²),
+    // pula no rateio geral para impedir cobrança duplicada.
+    if (b.maquina_id) {
+      const m = maqById.get(b.maquina_id);
+      if (m && (m.depreciacao_hora > 0 || m.valor_equipamento > m.valor_residual || m.depreciacao_embutida_no_insumo)) {
+        ignoradosPorMaquina.push(b);
+        continue;
+      }
+    }
+
+    const cc = b.centro_custo_id ? activeCentros.get(b.centro_custo_id) : undefined;
+    const isAux = !cc || cc.tipo_centro === "auxiliar_rateio";
+    despesas.push({
+      id: `imob-${b.id}`,
+      centroCustoId: cc ? cc.id : null,
+      categoria: "Depreciação (Imobilizado)",
+      descricao: b.nome,
+      valorMensal: depMensal,
+      criterioRateio: isAux ? "peso_produtivo" : "direto_cc",
+      ratearEntreProdutivos: isAux,
+    });
+  }
+
+  return { despesas, ignoradosPorMaquina };
+}
+
+export interface ComputeRkwOptions {
+  funcionarios?: RkwFuncionarioRecord[];
+  imobilizado?: RkwImobilizadoRecord[];
+  integracao?: Partial<RkwConfigIntegracao>;
+}
+
+export function calcularTotaisOrigemRkw(
+  centros: RkwCentroRecord[],
+  despesas: RkwDespesaRecord[],
+  maquinas: RkwMaquinaRecord[],
+  opts?: ComputeRkwOptions,
+): RkwTotaisOrigem {
+  const integracao = { ...DEFAULT_RKW_INTEGRACAO, ...(opts?.integracao ?? {}) };
+  const despesasManuaisMensal = round(
+    despesas.filter((d) => d.ativo).reduce((acc, d) => acc + Math.max(0, d.valor_mensal), 0),
+    2,
+  );
+  const funcItems = integracao.incluir_folha_funcionarios
+    ? buildDespesasSinteticasFuncionarios(opts?.funcionarios ?? [], centros)
+    : [];
+  const imobRes = integracao.incluir_imobilizado
+    ? buildDespesasSinteticasImobilizado(opts?.imobilizado ?? [], centros, maquinas)
+    : { despesas: [], ignoradosPorMaquina: [] };
+
+  const folhaFuncionariosMensal = round(funcItems.reduce((acc, d) => acc + d.valorMensal, 0), 2);
+  const depreciacaoImobilizadoMensal = round(imobRes.despesas.reduce((acc, d) => acc + d.valorMensal, 0), 2);
+
+  return {
+    despesasManuaisMensal,
+    folhaFuncionariosMensal,
+    depreciacaoImobilizadoMensal,
+    imobilizadoIgnoradoPorMaquinaQtd: imobRes.ignoradosPorMaquina.length,
+    totalMensalIntegrado: round(
+      despesasManuaisMensal + folhaFuncionariosMensal + depreciacaoImobilizadoMensal,
+      2,
+    ),
+  };
+}
+
+export function detectarAlertasDuplicidadeRkw(params: {
+  centros: RkwCentroRecord[];
+  despesas: RkwDespesaRecord[];
+  maquinas: RkwMaquinaRecord[];
+  funcionarios: RkwFuncionarioRecord[];
+  imobilizado: RkwImobilizadoRecord[];
+  integracao?: Partial<RkwConfigIntegracao>;
+  custoHoraHomemPadrao: number;
+}): RkwAlertaDuplicidade[] {
+  const integracao = { ...DEFAULT_RKW_INTEGRACAO, ...(params.integracao ?? {}) };
+  const alertas: RkwAlertaDuplicidade[] = [];
+
+  const ativosFunc = params.funcionarios.filter((f) => f.ativo !== false && calcularCustoMensalFuncionario(f).total > 0);
+  const despesasFolhaManual = params.despesas.filter(
+    (d) =>
+      d.ativo &&
+      d.valor_mensal > 0 &&
+      /sal[aá]rio|folha|operador|m[aã]o de obra|encargos/i.test(`${d.categoria} ${d.descricao}`),
+  );
+  const temFolhaNoRkw =
+    (integracao.incluir_folha_funcionarios && ativosFunc.length > 0) || despesasFolhaManual.length > 0;
+
+  if (temFolhaNoRkw && params.custoHoraHomemPadrao > 0) {
+    alertas.push({
+      id: "folha-x-hora-homem",
+      tipo: "folha_x_hora_homem",
+      severidade: "critico",
+      titulo: "Atenção: Mão de obra pode estar sendo cobrada duas vezes",
+      descricao: `Você tem folha de pagamento ativa no RKW e também o campo "Hora-Homem Padrão" em R$ ${params.custoHoraHomemPadrao.toFixed(2).replace(".", ",")}/h. Para cobrar a equipe apenas pelo RKW sem duplicar, zere a Hora-Homem.`,
+      acaoSugerida: "zerar_hora_homem",
+    });
+  }
+
+  if (integracao.incluir_folha_funcionarios && ativosFunc.length > 0 && despesasFolhaManual.length > 0) {
+    const nomes = despesasFolhaManual.slice(0, 2).map((d) => `"${d.descricao}"`).join(", ");
+    alertas.push({
+      id: "folha-x-despesa-manual",
+      tipo: "folha_x_despesa_manual",
+      severidade: "atencao",
+      titulo: "Confira se a folha não está lançada em dois lugares",
+      descricao: `${ativosFunc.length} funcionário(s) já estão entrando automaticamente no RKW e há também despesa manual de folha (${nomes}). Remova a despesa manual se ela representar os mesmos salários.`,
+      acaoSugerida: null,
+    });
+  }
+
+  const maqsDepNoInsumo = params.maquinas.filter((m) => m.depreciacao_embutida_no_insumo);
+  if (maqsDepNoInsumo.length > 0) {
+    alertas.push({
+      id: "depreciacao-protegida",
+      tipo: "depreciacao_dupla",
+      severidade: "info",
+      titulo: `Proteção automática de depreciação ativa (${maqsDepNoInsumo.length} máquina${maqsDepNoInsumo.length > 1 ? "s" : ""})`,
+      descricao: `${maqsDepNoInsumo.map((m) => m.nome).slice(0, 3).join(", ")} já inclui depreciação no preço do clique/m² pela Calculadora — o RKW zerou a depreciação/hora automaticamente para não cobrar dobrado.`,
+      acaoSugerida: null,
+    });
+  }
+
+  if (integracao.incluir_imobilizado && params.imobilizado.length > 0) {
+    const { ignoradosPorMaquina } = buildDespesasSinteticasImobilizado(
+      params.imobilizado,
+      params.centros,
+      params.maquinas,
+    );
+    if (ignoradosPorMaquina.length > 0) {
+      alertas.push({
+        id: "imob-x-maquina",
+        tipo: "imobilizado_x_maquina",
+        severidade: "info",
+        titulo: `${ignoradosPorMaquina.length} bem(ns) do Imobilizado já depreciam direto na máquina`,
+        descricao: `Para evitar cobrança duplicada, a depreciação de ${ignoradosPorMaquina.map((b) => b.nome).slice(0, 3).join(", ")} não foi somada novamente no rateio geral do setor.`,
+        acaoSugerida: null,
+      });
+    }
+  }
+
+  return alertas;
+}
+
 export function computeRkwState(
   centros: RkwCentroRecord[],
   despesas: RkwDespesaRecord[],
-  maquinas: RkwMaquinaRecord[]
+  maquinas: RkwMaquinaRecord[],
+  opts?: ComputeRkwOptions,
 ): ResultadoMapaRkw {
+  const integracao = { ...DEFAULT_RKW_INTEGRACAO, ...(opts?.integracao ?? {}) };
   const ativosCentros = centros.filter((c) => c.ativo);
   const ativasDespesas = despesas.filter((d) => d.ativo);
 
@@ -93,6 +464,15 @@ export function computeRkwState(
     ratearEntreProdutivos: d.ratear_entre_produtivos,
   }));
 
+  if (integracao.incluir_folha_funcionarios && opts?.funcionarios?.length) {
+    despesaInputs.push(...buildDespesasSinteticasFuncionarios(opts.funcionarios, ativosCentros));
+  }
+
+  if (integracao.incluir_imobilizado && opts?.imobilizado?.length) {
+    const imobRes = buildDespesasSinteticasImobilizado(opts.imobilizado, ativosCentros, maquinas);
+    despesaInputs.push(...imobRes.despesas);
+  }
+
   const maquinaInputs: MaquinaRkwInput[] = maquinas.map((m) => ({
     id: m.id,
     nome: m.nome,
@@ -103,9 +483,11 @@ export function computeRkwState(
     horasMesReferencia: m.horas_mes_referencia,
     custosDiretosEspecificosHora: m.custos_diretos_especificos_hora,
     custoHoraManualOverride: m.custo_hora_rkw_manual,
+    depreciacaoEmbutidaNoInsumo: Boolean(m.depreciacao_embutida_no_insumo),
   }));
 
-  return calcularMapaRkw(centroInputs, despesaInputs, maquinaInputs);
+  const cenarioMultiplicador = obterMultiplicadorCenarioRkw(integracao);
+  return calcularMapaRkw(centroInputs, despesaInputs, maquinaInputs, { cenarioMultiplicador });
 }
 
 export const DEFAULT_RKW_CENTROS_SEED: Array<

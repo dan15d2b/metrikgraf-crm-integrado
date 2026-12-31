@@ -2816,7 +2816,13 @@ function calcularAcabamentoAutomatico(
   const custoMaterial = round((unidade === "hora" ? 0 : mult) * insumoUnit, 2);
   const custoMaquina = round(horas * rkwMaqHora, 2);
   const custoMaoDeObra = exigeOperador ? round(horas * Math.max(0, params.custoHoraHomemPadrao), 2) : 0;
-  const valor = round(custoMaterial + custoMaquina + custoMaoDeObra, 2);
+  const valorCalculado = round(custoMaterial + custoMaquina + custoMaoDeObra, 2);
+  const valorMinimoParam = Math.max(
+    0,
+    Number(pJson.valor_minimo ?? 0) || 0,
+  );
+  const aplicouMinimo = valorMinimoParam > 0 && valorCalculado < valorMinimoParam;
+  const valor = aplicouMinimo ? round(valorMinimoParam, 2) : valorCalculado;
 
   const partesDetalhe = [
     unidade === "hora"
@@ -2827,6 +2833,7 @@ function calcularAcabamentoAutomatico(
     exigeOperador && custoMaoDeObra > 0 ? `Hora-Homem: R$ ${custoMaoDeObra.toFixed(2)}` : null,
     custoMaquina > 0 ? `Máq.: R$ ${custoMaquina.toFixed(2)}` : null,
     custoMaterial > 0 ? `Mat.: R$ ${custoMaterial.toFixed(2)}` : null,
+    aplicouMinimo ? `Mínimo aplicado: R$ ${valorMinimoParam.toFixed(2)}` : null,
   ].filter(Boolean);
 
   const avisoFallback =

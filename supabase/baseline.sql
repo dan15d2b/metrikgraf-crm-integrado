@@ -78431,3 +78431,107 @@ alter table public.mg_acabamentos
   add column if not exists exige_operador boolean not null default true;
 
 notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- 9268: Garantir tabelas RKW auxiliares (Funcionarios e Imobilizado) + RLS
+-- ---------------------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'mg_rkw_centros_custo'
+  ) then
+    create table if not exists public.mg_rkw_funcionarios (
+      id uuid primary key default gen_random_uuid(),
+      organization_id uuid not null,
+      codigo text not null default '',
+      nome text not null,
+      cargo text not null default '',
+      salario_bruto numeric(12,2) not null default 0,
+      encargos_clt_pct numeric(6,2) not null default 32.20,
+      vt_dia numeric(10,2) not null default 11.00,
+      vr_dia numeric(10,2) not null default 26.00,
+      dias_uteis_mes integer not null default 22,
+      beneficios_extras_mensal numeric(12,2) not null default 0,
+      cc1_id uuid references public.mg_rkw_centros_custo(id) on delete set null,
+      cc1_pct numeric(5,2) not null default 100,
+      cc2_id uuid references public.mg_rkw_centros_custo(id) on delete set null,
+      cc2_pct numeric(5,2) not null default 0,
+      cc3_id uuid references public.mg_rkw_centros_custo(id) on delete set null,
+      cc3_pct numeric(5,2) not null default 0,
+      data_admissao date,
+      observacoes text not null default '',
+      ativo boolean not null default true,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+
+    create index if not exists idx_mg_rkw_funcionarios_org
+      on public.mg_rkw_funcionarios(organization_id, ativo);
+
+    revoke all on table public.mg_rkw_funcionarios from public, anon;
+    grant select, insert, update, delete on table public.mg_rkw_funcionarios to authenticated;
+    grant all on table public.mg_rkw_funcionarios to service_role;
+    alter table public.mg_rkw_funcionarios enable row level security;
+
+    if not exists (
+      select 1 from pg_policies
+      where schemaname = 'public'
+        and tablename = 'mg_rkw_funcionarios'
+        and policyname = 'tenant_isolation_mg_rkw_funcionarios_all'
+    ) then
+      create policy tenant_isolation_mg_rkw_funcionarios_all
+        on public.mg_rkw_funcionarios
+        for all to authenticated
+        using (organization_id in (select public.fn_user_org_ids()))
+        with check (organization_id in (select public.fn_user_org_ids()));
+    end if;
+
+    if exists (
+      select 1 from information_schema.tables
+      where table_schema = 'public' and table_name = 'mg_maquinas'
+    ) then
+      create table if not exists public.mg_rkw_imobilizado (
+        id uuid primary key default gen_random_uuid(),
+        organization_id uuid not null,
+        codigo text not null default '',
+        nome text not null,
+        categoria text not null default 'equipamento',
+        centro_custo_id uuid references public.mg_rkw_centros_custo(id) on delete set null,
+        maquina_id uuid references public.mg_maquinas(id) on delete set null,
+        valor_reposicao numeric(14,2) not null default 0,
+        vida_util_meses integer not null default 60,
+        valor_residual numeric(14,2) not null default 0,
+        depreciacao_mensal numeric(12,2) not null default 0,
+        data_aquisicao date,
+        observacoes text not null default '',
+        ativo boolean not null default true,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      );
+
+      create index if not exists idx_mg_rkw_imobilizado_org
+        on public.mg_rkw_imobilizado(organization_id, ativo);
+
+      revoke all on table public.mg_rkw_imobilizado from public, anon;
+      grant select, insert, update, delete on table public.mg_rkw_imobilizado to authenticated;
+      grant all on table public.mg_rkw_imobilizado to service_role;
+      alter table public.mg_rkw_imobilizado enable row level security;
+
+      if not exists (
+        select 1 from pg_policies
+        where schemaname = 'public'
+          and tablename = 'mg_rkw_imobilizado'
+          and policyname = 'tenant_isolation_mg_rkw_imobilizado_all'
+      ) then
+        create policy tenant_isolation_mg_rkw_imobilizado_all
+          on public.mg_rkw_imobilizado
+          for all to authenticated
+          using (organization_id in (select public.fn_user_org_ids()))
+          with check (organization_id in (select public.fn_user_org_ids()));
+      end if;
+    end if;
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';

@@ -4,13 +4,23 @@ import {
   DEFAULT_CONFIG_FINANCEIRA_COMPLETA,
   type ConfigFinanceiraCompleta,
 } from "@/lib/metrikgraf/orcamentos/defaults";
-import { normalizeConfigGeralGe4 } from "@/lib/metrikgraf/config-geral/defaults";
 import {
+  DEFAULT_OS_ESTOQUE_FIN_CONFIG,
+  normalizeConfigGeralGe4,
+} from "@/lib/metrikgraf/config-geral/defaults";
+import {
+  calcularTotaisOrigemRkw,
   computeRkwState,
   DEFAULT_RKW_CENTROS_SEED,
   DEFAULT_RKW_DESPESAS_SEED,
+  DEFAULT_RKW_INTEGRACAO,
+  detectarAlertasDuplicidadeRkw,
+  rotuloCenarioRkw,
   type RkwCentroRecord,
+  type RkwConfigIntegracao,
   type RkwDespesaRecord,
+  type RkwFuncionarioRecord,
+  type RkwImobilizadoRecord,
   type RkwMaquinaRecord,
   type RkwVersaoRecord,
 } from "@/lib/metrikgraf/rkw/defaults";
@@ -64,8 +74,82 @@ export function mapDespesaRow(r: Record<string, unknown>): RkwDespesaRecord {
   };
 }
 
+function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  return /does not exist|could not find the table/i.test(error.message ?? "");
+}
+
+export function mapFuncionarioRow(r: Record<string, unknown>): RkwFuncionarioRecord {
+  return {
+    id: String(r.id),
+    codigo: String(r.codigo ?? ""),
+    nome: String(r.nome ?? ""),
+    cargo: String(r.cargo ?? ""),
+    salario_bruto: Number(r.salario_bruto ?? 0),
+    encargos_clt_pct: Number(r.encargos_clt_pct ?? 32.2),
+    vt_dia: Number(r.vt_dia ?? 0),
+    vr_dia: Number(r.vr_dia ?? 0),
+    dias_uteis_mes: Number(r.dias_uteis_mes ?? 22),
+    beneficios_extras_mensal: Number(r.beneficios_extras_mensal ?? 0),
+    cc1_id: r.cc1_id ? String(r.cc1_id) : null,
+    cc1_pct: Number(r.cc1_pct ?? 100),
+    cc2_id: r.cc2_id ? String(r.cc2_id) : null,
+    cc2_pct: Number(r.cc2_pct ?? 0),
+    cc3_id: r.cc3_id ? String(r.cc3_id) : null,
+    cc3_pct: Number(r.cc3_pct ?? 0),
+    observacoes: String(r.observacoes ?? ""),
+    ativo: r.ativo !== false,
+  };
+}
+
+export function mapImobilizadoRow(r: Record<string, unknown>): RkwImobilizadoRecord {
+  return {
+    id: String(r.id),
+    codigo: String(r.codigo ?? ""),
+    nome: String(r.nome ?? ""),
+    categoria: String(r.categoria ?? "equipamento"),
+    centro_custo_id: r.centro_custo_id ? String(r.centro_custo_id) : null,
+    maquina_id: r.maquina_id ? String(r.maquina_id) : null,
+    valor_reposicao: Number(r.valor_reposicao ?? 0),
+    vida_util_meses: Number(r.vida_util_meses ?? 60),
+    valor_residual: Number(r.valor_residual ?? 0),
+    depreciacao_mensal: Number(r.depreciacao_mensal ?? 0),
+    observacoes: String(r.observacoes ?? ""),
+    ativo: r.ativo !== false,
+  };
+}
+
+function extrairIntegracaoRkw(
+  configFinanceira: ConfigFinanceiraCompleta,
+): RkwConfigIntegracao {
+  const osCfg = configFinanceira.os_estoque_fin_config_json;
+  const cenarioRaw = osCfg?.rkw_cenario_ativo;
+  const cenario_ativo =
+    cenarioRaw === "ms1" || cenarioRaw === "ms2" || cenarioRaw === "real"
+      ? cenarioRaw
+      : DEFAULT_RKW_INTEGRACAO.cenario_ativo;
+  return {
+    incluir_folha_funcionarios:
+      osCfg?.rkw_incluir_folha_funcionarios ?? DEFAULT_RKW_INTEGRACAO.incluir_folha_funcionarios,
+    incluir_imobilizado:
+      osCfg?.rkw_incluir_imobilizado ?? DEFAULT_RKW_INTEGRACAO.incluir_imobilizado,
+    cenario_ativo,
+    ms1_pct: Number.isFinite(Number(osCfg?.rkw_ms1_pct))
+      ? Number(osCfg?.rkw_ms1_pct)
+      : DEFAULT_RKW_INTEGRACAO.ms1_pct,
+    ms2_pct: Number.isFinite(Number(osCfg?.rkw_ms2_pct))
+      ? Number(osCfg?.rkw_ms2_pct)
+      : DEFAULT_RKW_INTEGRACAO.ms2_pct,
+  };
+}
+
 export function mapMaquinaRkwRow(r: Record<string, unknown>): RkwMaquinaRecord {
   const insumo = (r.custo_insumo_json as Record<string, unknown> | null) ?? {};
+  const paramsEsp = (r.parametros_especificos_json as Record<string, unknown> | null) ?? {};
+  const calcJson = (paramsEsp.calculadora_custo_json as Record<string, unknown> | null) ?? {};
+  const depEmbutida =
+    calcJson.incluirDepreciacaoNoClique === true || calcJson.incluirDepreciacaoNoM2 === true;
   const especificos = Number(insumo.custo_direto_especifico_hora ?? 0);
   return {
     id: String(r.id),
@@ -83,6 +167,7 @@ export function mapMaquinaRkwRow(r: Record<string, unknown>): RkwMaquinaRecord {
         : null,
     custo_hora_rkw_efetivo: Number(r.custo_hora_rkw_efetivo ?? 0),
     custos_diretos_especificos_hora: Number.isFinite(especificos) ? especificos : 0,
+    depreciacao_embutida_no_insumo: depEmbutida,
   };
 }
 
@@ -192,6 +277,86 @@ export async function salvarConfigFinanceiraOrg(
   return obterConfigFinanceiraOrg(supabase, organizationId);
 }
 
+async function carregarFuncionariosEImobilizadoSafe(
+  supabase: SupabaseClient,
+  organizationId: string,
+): Promise<{
+  funcionarios: RkwFuncionarioRecord[];
+  imobilizado: RkwImobilizadoRecord[];
+  tabelasAuxiliaresAusentes: boolean;
+}> {
+  const [funcRes, imobRes] = await Promise.all([
+    supabase
+      .from("mg_rkw_funcionarios")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("ativo", true)
+      .order("codigo", { ascending: true })
+      .order("nome", { ascending: true }),
+    supabase
+      .from("mg_rkw_imobilizado")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("ativo", true)
+      .order("valor_reposicao", { ascending: false }),
+  ]);
+
+  let tabelasAuxiliaresAusentes = false;
+  if (funcRes.error) {
+    if (isMissingTableError(funcRes.error)) {
+      tabelasAuxiliaresAusentes = true;
+    } else {
+      throwRkwPgError(funcRes.error, "listar funcionários RKW");
+    }
+  }
+  if (imobRes.error) {
+    if (isMissingTableError(imobRes.error)) {
+      tabelasAuxiliaresAusentes = true;
+    } else {
+      throwRkwPgError(imobRes.error, "listar imobilizado RKW");
+    }
+  }
+
+  return {
+    funcionarios: (funcRes.data ?? []).map((r) => mapFuncionarioRow(r as Record<string, unknown>)),
+    imobilizado: (imobRes.data ?? []).map((r) => mapImobilizadoRow(r as Record<string, unknown>)),
+    tabelasAuxiliaresAusentes,
+  };
+}
+
+export async function salvarIntegracaoRkwOrg(
+  supabase: SupabaseClient,
+  organizationId: string,
+  patch: Partial<RkwConfigIntegracao>,
+): Promise<RkwConfigIntegracao> {
+  const atual = await obterConfigFinanceiraOrg(supabase, organizationId);
+  const osAtual = atual.os_estoque_fin_config_json ?? DEFAULT_OS_ESTOQUE_FIN_CONFIG;
+  const nextOs = {
+    ...DEFAULT_OS_ESTOQUE_FIN_CONFIG,
+    ...osAtual,
+    rkw_incluir_folha_funcionarios:
+      patch.incluir_folha_funcionarios ??
+      osAtual.rkw_incluir_folha_funcionarios ??
+      DEFAULT_RKW_INTEGRACAO.incluir_folha_funcionarios,
+    rkw_incluir_imobilizado:
+      patch.incluir_imobilizado ??
+      osAtual.rkw_incluir_imobilizado ??
+      DEFAULT_RKW_INTEGRACAO.incluir_imobilizado,
+    rkw_cenario_ativo:
+      patch.cenario_ativo ??
+      osAtual.rkw_cenario_ativo ??
+      DEFAULT_RKW_INTEGRACAO.cenario_ativo,
+    rkw_ms1_pct:
+      patch.ms1_pct ?? osAtual.rkw_ms1_pct ?? DEFAULT_RKW_INTEGRACAO.ms1_pct,
+    rkw_ms2_pct:
+      patch.ms2_pct ?? osAtual.rkw_ms2_pct ?? DEFAULT_RKW_INTEGRACAO.ms2_pct,
+  };
+  const saved = await salvarConfigFinanceiraOrg(supabase, organizationId, {
+    os_estoque_fin_config_json: nextOs,
+  });
+  return extrairIntegracaoRkw(saved);
+}
+
 export async function listarEstadoRkwOrg(
   supabase: SupabaseClient,
   organizationId: string,
@@ -216,13 +381,13 @@ export async function listarEstadoRkwOrg(
     despesasQ = despesasQ.eq("ativo", true);
   }
 
-  const [centrosRes, despesasRes, maquinasRes, versoesRes, configFinanceira] = await Promise.all([
+  const [centrosRes, despesasRes, maquinasRes, versoesRes, configFinanceira, auxRes] = await Promise.all([
     centrosQ,
     despesasQ,
     supabase
       .from("mg_maquinas")
       .select(
-        "id, nome, categoria, rkw_centro_custo_id, valor_equipamento, valor_residual, vida_util_meses, horas_mes_referencia, depreciacao_hora, custo_hora_rkw_manual, custo_hora_rkw_efetivo, custo_insumo_json",
+        "id, nome, categoria, rkw_centro_custo_id, valor_equipamento, valor_residual, vida_util_meses, horas_mes_referencia, depreciacao_hora, custo_hora_rkw_manual, custo_hora_rkw_efetivo, custo_insumo_json, parametros_especificos_json",
       )
       .eq("organization_id", organizationId)
       .eq("ativo", true)
@@ -236,6 +401,7 @@ export async function listarEstadoRkwOrg(
       .order("versao_numero", { ascending: false })
       .limit(25),
     obterConfigFinanceiraOrg(supabase, organizationId),
+    carregarFuncionariosEImobilizadoSafe(supabase, organizationId),
   ]);
 
   if (centrosRes.error) throwRkwPgError(centrosRes.error, "listar centros RKW");
@@ -247,7 +413,28 @@ export async function listarEstadoRkwOrg(
   const despesas = (despesasRes.data ?? []).map((r) => mapDespesaRow(r as Record<string, unknown>));
   const maquinas = (maquinasRes.data ?? []).map((r) => mapMaquinaRkwRow(r as Record<string, unknown>));
   const versoes = (versoesRes.data ?? []).map((r) => mapHistoricoVersaoRow(r as Record<string, unknown>));
-  const resultado = computeRkwState(centros, despesas, maquinas);
+  const { funcionarios, imobilizado, tabelasAuxiliaresAusentes } = auxRes;
+  const rkwIntegracao = extrairIntegracaoRkw(configFinanceira);
+
+  const resultado = computeRkwState(centros, despesas, maquinas, {
+    funcionarios,
+    imobilizado,
+    integracao: rkwIntegracao,
+  });
+  const totaisOrigem = calcularTotaisOrigemRkw(centros, despesas, maquinas, {
+    funcionarios,
+    imobilizado,
+    integracao: rkwIntegracao,
+  });
+  const alertasDuplicidade = detectarAlertasDuplicidadeRkw({
+    centros,
+    despesas,
+    maquinas,
+    funcionarios,
+    imobilizado,
+    integracao: rkwIntegracao,
+    custoHoraHomemPadrao: configFinanceira.custo_hora_homem_padrao ?? 0,
+  });
 
   const ultimaVersao = versoes[0];
   const pendenteReprocessamento =
@@ -258,7 +445,10 @@ export async function listarEstadoRkwOrg(
     }) ||
     maquinas.some((m) => {
       const calc = resultado.maquinas.find((rm) => rm.id === m.id);
-      return calc ? Math.abs(calc.custoHoraRkwEfetivo - m.custo_hora_rkw_efetivo) > 0.01 : false;
+      return calc
+        ? Math.abs(calc.custoHoraRkwEfetivo - m.custo_hora_rkw_efetivo) > 0.01 ||
+          Math.abs(calc.depreciacaoHora - m.depreciacao_hora) > 0.01
+        : false;
     }) ||
     (ultimaVersao
       ? Math.abs(ultimaVersao.total_despesas_mensais - resultado.totalDespesasMensais) > 0.01
@@ -268,6 +458,12 @@ export async function listarEstadoRkwOrg(
     centros,
     despesas,
     maquinas,
+    funcionarios,
+    imobilizado,
+    rkwIntegracao,
+    totaisOrigem,
+    alertasDuplicidade,
+    tabelasAuxiliaresAusentes,
     versoes,
     resultado,
     pendenteReprocessamento,
@@ -435,7 +631,9 @@ export async function vincularMaquinaRkwOrg(
   const nextResid = d.valor_residual ?? prev.valor_residual;
   const nextVida = d.vida_util_meses ?? prev.vida_util_meses;
   const nextHoras = d.horas_mes_referencia ?? prev.horas_mes_referencia;
-  const nextDep = calcularDepreciacaoHora(nextEquip, nextResid, nextVida, nextHoras);
+  const nextDep = prev.depreciacao_embutida_no_insumo
+    ? 0
+    : calcularDepreciacaoHora(nextEquip, nextResid, nextVida, nextHoras);
 
   let baseSetor = 0;
   if (nextCentroId) {
@@ -563,7 +761,7 @@ export async function reprocessarRkwOrg(
   organizationId: string,
   opts?: { userId?: string | null; observacao?: string },
 ) {
-  const [centrosRes, despesasRes, maquinasRes, lastVerRes] = await Promise.all([
+  const [centrosRes, despesasRes, maquinasRes, lastVerRes, configFinanceira, auxRes] = await Promise.all([
     supabase
       .from("mg_rkw_centros_custo")
       .select("*")
@@ -578,7 +776,7 @@ export async function reprocessarRkwOrg(
     supabase
       .from("mg_maquinas")
       .select(
-        "id, nome, categoria, rkw_centro_custo_id, valor_equipamento, valor_residual, vida_util_meses, horas_mes_referencia, depreciacao_hora, custo_hora_rkw_manual, custo_hora_rkw_efetivo, custo_insumo_json",
+        "id, nome, categoria, rkw_centro_custo_id, valor_equipamento, valor_residual, vida_util_meses, horas_mes_referencia, depreciacao_hora, custo_hora_rkw_manual, custo_hora_rkw_efetivo, custo_insumo_json, parametros_especificos_json",
       )
       .eq("organization_id", organizationId)
       .eq("ativo", true),
@@ -589,6 +787,8 @@ export async function reprocessarRkwOrg(
       .order("versao_numero", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    obterConfigFinanceiraOrg(supabase, organizationId),
+    carregarFuncionariosEImobilizadoSafe(supabase, organizationId),
   ]);
 
   if (centrosRes.error) throwRkwPgError(centrosRes.error, "carregar centros para reprocessar");
@@ -599,8 +799,13 @@ export async function reprocessarRkwOrg(
   const centros = (centrosRes.data ?? []).map((r) => mapCentroCustoRow(r as Record<string, unknown>));
   const despesas = (despesasRes.data ?? []).map((r) => mapDespesaRow(r as Record<string, unknown>));
   const maquinas = (maquinasRes.data ?? []).map((r) => mapMaquinaRkwRow(r as Record<string, unknown>));
+  const rkwIntegracao = extrairIntegracaoRkw(configFinanceira);
 
-  const resultado = computeRkwState(centros, despesas, maquinas);
+  const resultado = computeRkwState(centros, despesas, maquinas, {
+    funcionarios: auxRes.funcionarios,
+    imobilizado: auxRes.imobilizado,
+    integracao: rkwIntegracao,
+  });
   const nowIso = new Date().toISOString();
 
   await Promise.all([
@@ -633,7 +838,10 @@ export async function reprocessarRkwOrg(
   ]);
 
   const nextVersion = Number(lastVerRes.data?.versao_numero ?? 0) + 1;
-  const observacao = opts?.observacao ?? "Reprocessamento manual do Mapa RKW";
+  const cenarioLabel = rotuloCenarioRkw(rkwIntegracao);
+  const observacao = opts?.observacao
+    ? `${opts.observacao} • ${cenarioLabel}`
+    : `Reprocessamento manual do Mapa RKW • ${cenarioLabel}`;
 
   const { data: insertedVer, error: verErr } = await supabase
     .from("mg_rkw_historico_versoes")

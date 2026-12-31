@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +53,17 @@ export async function GET(): Promise<Response> {
     .eq("ativo", true)
     .order("codigo", { ascending: true })
     .order("nome", { ascending: true });
-  if (error) return fail("rkw_funcionarios_load_error", error.message, 500, { requestId });
+  if (error) {
+    const missing = error.code === "42P01" || error.code === "PGRST205" || /does not exist/i.test(error.message ?? "");
+    return fail(
+      missing ? "rkw_funcionarios_table_missing" : "rkw_funcionarios_load_error",
+      missing
+        ? "Tabela de funcionários do RKW ainda não foi criada no banco. Atualize o servidor para aplicar o schema mais recente."
+        : error.message,
+      missing ? 503 : 500,
+      { requestId },
+    );
+  }
   return ok({ funcionarios: data ?? [] }, { requestId });
 }
 
@@ -79,6 +90,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       .eq("organization_id", orgId)
       .eq("id", parsed.data.id);
     if (error) return fail("rkw_funcionario_delete_error", error.message, 500, { requestId });
+    void audit({
+      action: "mg.rkw_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_rkw_funcionarios",
+      resourceId: parsed.data.id,
+      requestId,
+      metadata: { tipo: "funcionario", operacao: "delete" },
+    });
     return ok({ deleted: true }, { requestId });
   }
 
@@ -114,6 +134,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       .select("*")
       .single();
     if (error) return fail("rkw_funcionario_update_error", error.message, 500, { requestId });
+    void audit({
+      action: "mg.rkw_updated",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "mg_rkw_funcionarios",
+      resourceId: parsed.data.id,
+      requestId,
+      metadata: { tipo: "funcionario", operacao: "update", nome: p.nome },
+    });
     return ok({ funcionario: data }, { requestId });
   }
 
@@ -123,5 +152,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     .select("*")
     .single();
   if (error) return fail("rkw_funcionario_insert_error", error.message, 500, { requestId });
+  void audit({
+    action: "mg.rkw_updated",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "mg_rkw_funcionarios",
+    resourceId: String(data?.id ?? ""),
+    requestId,
+    metadata: { tipo: "funcionario", operacao: "create", nome: p.nome },
+  });
   return ok({ funcionario: data }, { status: 201, requestId });
 }

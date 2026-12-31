@@ -17,8 +17,10 @@ import {
   Scissors,
   Search,
   Settings2,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { RkwFuncionariosImobilizadoPanel } from "@/components/metrikgraf/rkw/RkwFuncionariosImobilizadoPanel";
 import { PillNav } from "@/components/metrikgraf/ui/MotionPrimitives";
 import { extractMgApiError } from "@/components/metrikgraf/ui/mgApiError";
 import { useT } from "@/hooks/i18n/useT";
@@ -30,7 +32,9 @@ import {
   resolveMachineFamily,
   resolveSubstrateFamily,
   SUBSTRATE_FAMILIES,
+  SUBSTRATE_FORMAT_OPTIONS,
 } from "@/lib/metrikgraf/catalog/categories";
+import { resolveMachineColorCapability } from "@/lib/metrikgraf/orcamentos/machineRules";
 import { formatBRL, formatNumberBR } from "@/lib/metrikgraf/format";
 import {
   FinishSchema,
@@ -62,7 +66,12 @@ import {
   type TabId,
 } from "./types";
 
-type WorkspaceTabId = TabId | "tipos_orcamento" | "calculadora_custo" | "config_geral";
+type WorkspaceTabId =
+  | TabId
+  | "tipos_orcamento"
+  | "funcionarios"
+  | "calculadora_custo"
+  | "config_geral";
 
 interface CadastrosApiData {
   maquinas: MachineRecord[];
@@ -70,6 +79,7 @@ interface CadastrosApiData {
   acabamentos: FinishRecord[];
   formulas: FormulaRecord[];
   centrosCustoRkw: CentroCustoRkwOption[];
+  fornecedores?: Array<{ id: string; nome: string }>;
   presets: PresetCatalogItem[];
   tiposOrcamento?: TipoOrcamentoItem[];
 }
@@ -247,6 +257,7 @@ function CadastrosWorkspaceInner() {
     tabParam === "acabamentos" ||
     tabParam === "formulas" ||
     tabParam === "tipos_orcamento" ||
+    tabParam === "funcionarios" ||
     tabParam === "calculadora_custo" ||
     tabParam === "config_geral"
       ? tabParam
@@ -258,6 +269,8 @@ function CadastrosWorkspaceInner() {
   const [importingBatch, setImportingBatch] = useState(false);
 
   const [searchQ, setSearchQ] = useState("");
+  const [filterFamily, setFilterFamily] = useState("all");
+  const [filterExtra, setFilterExtra] = useState("all");
   const [showInactive, setShowInactive] = useState(false);
   const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [machineTypePickerOpen, setMachineTypePickerOpen] = useState(false);
@@ -269,6 +282,7 @@ function CadastrosWorkspaceInner() {
   const [formulas, setFormulas] = useState<FormulaRecord[]>(FORMULA_DEFAULT_SEED);
   const [tiposOrcamento, setTiposOrcamento] = useState<TipoOrcamentoItem[]>([]);
   const [centrosRkw, setCentrosRkw] = useState<CentroCustoRkwOption[]>([]);
+  const [fornecedores, setFornecedores] = useState<Array<{ id: string; nome: string }>>([]);
   const [presets, setPresets] = useState<{
     maquina: PresetCatalogItem[];
     substrato: PresetCatalogItem[];
@@ -297,6 +311,7 @@ function CadastrosWorkspaceInner() {
     const fList = data.formulas && data.formulas.length > 0 ? data.formulas : FORMULA_DEFAULT_SEED;
 
     setCentrosRkw(data.centrosCustoRkw ?? []);
+    setFornecedores(data.fornecedores ?? []);
     setMachines(mList);
     setSubstrates(sList);
     setFinishes(aList);
@@ -348,6 +363,8 @@ function CadastrosWorkspaceInner() {
 
   const setTab = (tab: WorkspaceTabId) => {
     setFichaOpen(false);
+    setFilterFamily("all");
+    setFilterExtra("all");
     router.push(`/app/cadastros-tecnicos?tab=${tab}`);
   };
 
@@ -688,6 +705,9 @@ function CadastrosWorkspaceInner() {
   const filteredMachines = useMemo(() => {
     return machines.filter((m) => {
       if (!showInactive && !m.ativo) return false;
+      if (filterFamily !== "all" && resolveMachineFamily(m.categoria) !== filterFamily) return false;
+      if (filterExtra === "colorida" && resolveMachineColorCapability(m) === "somente_pb") return false;
+      if (filterExtra === "pb" && resolveMachineColorCapability(m) !== "somente_pb") return false;
       if (!q) return true;
       return (
         m.nome.toLowerCase().includes(q) ||
@@ -695,26 +715,31 @@ function CadastrosWorkspaceInner() {
         (m.fabricante ?? "").toLowerCase().includes(q)
       );
     });
-  }, [machines, q, showInactive]);
+  }, [machines, q, showInactive, filterFamily, filterExtra]);
 
   const filteredSubstrates = useMemo(() => {
     return substrates.filter((s) => {
       if (!showInactive && !s.ativo) return false;
+      if (filterFamily !== "all" && resolveSubstrateFamily(s.categoria, s.nome, s.formato_tipo) !== filterFamily) {
+        return false;
+      }
+      if (filterExtra !== "all" && s.formato_tipo !== filterExtra) return false;
       if (!q) return true;
       return s.nome.toLowerCase().includes(q) || s.categoria.toLowerCase().includes(q);
     });
-  }, [substrates, q, showInactive]);
+  }, [substrates, q, showInactive, filterFamily, filterExtra]);
 
   const filteredFinishes = useMemo(() => {
     return finishes.filter((f) => {
       if (!showInactive && !f.ativo) return false;
+      if (filterFamily !== "all" && f.categoria !== filterFamily) return false;
       if (!q) return true;
       return (
         f.nome.toLowerCase().includes(q) ||
         getFinishCategoryLabel(f.categoria).toLowerCase().includes(q)
       );
     });
-  }, [finishes, q, showInactive]);
+  }, [finishes, q, showInactive, filterFamily]);
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1600px] space-y-5">
@@ -834,6 +859,12 @@ function CadastrosWorkspaceInner() {
               ),
             },
             {
+              id: "funcionarios",
+              label: t("Funcionários & Patrimônio"),
+              shortLabel: t("Funcionários"),
+              icon: <Users className="h-4 w-4 shrink-0" />,
+            },
+            {
               id: "formulas",
               label: t("Fórmulas Técnicas"),
               shortLabel: t("Fórmulas"),
@@ -868,6 +899,11 @@ function CadastrosWorkspaceInner() {
 
       {activeTab === "config_geral" ? (
         <TabConfiguracoesGerais />
+      ) : activeTab === "funcionarios" ? (
+        <RkwFuncionariosImobilizadoPanel
+          centros={centrosRkw}
+          maquinas={machines}
+        />
       ) : activeTab === "tipos_orcamento" ? (
         <TabTiposOrcamento
           items={tiposOrcamento}
@@ -962,12 +998,12 @@ function CadastrosWorkspaceInner() {
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <div
               className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-xl border px-3.5"
               style={{
                 borderColor: "var(--crm-border-strong)",
-                backgroundColor: "var(--crm-surface-muted)",
+                backgroundColor: "var(--crm-surface)",
               }}
             >
               <Search className="h-4 w-4 shrink-0" style={{ color: "var(--crm-text-subtle)" }} />
@@ -980,6 +1016,103 @@ function CadastrosWorkspaceInner() {
                 style={{ color: "var(--crm-text)" }}
               />
             </div>
+
+            {/* Filtro rápido por Família / Categoria */}
+            {activeTab === "maquinas" && (
+              <>
+                <select
+                  value={filterFamily}
+                  onChange={(e) => setFilterFamily(e.target.value)}
+                  className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface)",
+                    color: "var(--crm-text)",
+                  }}
+                >
+                  <option value="all">{t("Todas as famílias")}</option>
+                  {MACHINE_FAMILIES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {t(f.shortLabel)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterExtra}
+                  onChange={(e) => setFilterExtra(e.target.value)}
+                  className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface)",
+                    color: "var(--crm-text)",
+                  }}
+                >
+                  <option value="all">{t("Todas as cores")}</option>
+                  <option value="colorida">{t("Colorida (4×0 / 4×4)")}</option>
+                  <option value="pb">{t("Somente P&B (1×0 / 1×1)")}</option>
+                </select>
+              </>
+            )}
+
+            {activeTab === "substratos" && (
+              <>
+                <select
+                  value={filterFamily}
+                  onChange={(e) => setFilterFamily(e.target.value)}
+                  className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface)",
+                    color: "var(--crm-text)",
+                  }}
+                >
+                  <option value="all">{t("Todas as famílias")}</option>
+                  {SUBSTRATE_FAMILIES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {t(f.shortLabel)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterExtra}
+                  onChange={(e) => setFilterExtra(e.target.value)}
+                  className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+                  style={{
+                    borderColor: "var(--crm-border-strong)",
+                    backgroundColor: "var(--crm-surface)",
+                    color: "var(--crm-text)",
+                  }}
+                >
+                  <option value="all">{t("Todos os formatos")}</option>
+                  {SUBSTRATE_FORMAT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {activeTab === "acabamentos" && (
+              <select
+                value={filterFamily}
+                onChange={(e) => setFilterFamily(e.target.value)}
+                className="h-10 rounded-xl border px-3 text-xs font-semibold outline-hidden"
+                style={{
+                  borderColor: "var(--crm-border-strong)",
+                  backgroundColor: "var(--crm-surface)",
+                  color: "var(--crm-text)",
+                }}
+              >
+                <option value="all">{t("Todas as categorias")}</option>
+                {Object.entries(FINISH_CATEGORY_LABELS).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium" style={{ color: "var(--crm-text-muted)" }}>
               <input
                 type="checkbox"
@@ -1026,16 +1159,38 @@ function CadastrosWorkspaceInner() {
                     {
                       key: "nome",
                       label: t("EQUIPAMENTO"),
-                      render: (m) => (
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
-                            {m.nome}
+                      render: (m) => {
+                        const isPb = resolveMachineColorCapability(m) === "somente_pb";
+                        return (
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-semibold" style={{ color: "var(--crm-text)" }}>
+                                {m.nome}
+                              </span>
+                              <span
+                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                                style={{
+                                  backgroundColor: isPb ? "var(--crm-surface-muted)" : "var(--crm-accent-soft)",
+                                  color: isPb ? "var(--crm-text-muted)" : "var(--crm-accent)",
+                                }}
+                              >
+                                {isPb ? "P&B" : "Color"}
+                              </span>
+                              {!m.ativo && (
+                                <span
+                                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                                  style={{ backgroundColor: "var(--crm-coral-soft)", color: "var(--crm-coral-fg)" }}
+                                >
+                                  {t("Inativa")}
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
+                              {m.tipo_alimentacao.replace(/_/g, " ")} • {m.velocidade_nominal} {m.unidade_velocidade}
+                            </div>
                           </div>
-                          <div className="truncate text-[13px]" style={{ color: "var(--crm-text-subtle)" }}>
-                            {m.tipo_alimentacao.replace(/_/g, " ")} • {m.velocidade_nominal} {m.unidade_velocidade}
-                          </div>
-                        </div>
-                      ),
+                        );
+                      },
                     },
                     {
                       key: "formato",
@@ -1410,6 +1565,8 @@ function CadastrosWorkspaceInner() {
                 <FichaSubstrato
                   substrate={draftSubstrate}
                   presets={presets.substrato}
+                  fornecedores={fornecedores}
+                  machines={machines}
                   saving={saving}
                   onChange={setDraftSubstrate}
                   onSave={() => void handleSaveSubstrate()}

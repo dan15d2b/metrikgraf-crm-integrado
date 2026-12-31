@@ -42,6 +42,8 @@ export interface MaquinaRkwInput {
   horasMesReferencia: number;
   custosDiretosEspecificosHora?: number;
   custoHoraManualOverride?: number | null;
+  /** Quando true, a depreciação já está embutida no clique/m² (evita cobrança dupla no RKW/h). */
+  depreciacaoEmbutidaNoInsumo?: boolean;
 }
 
 export interface ResultadoCentroRkw {
@@ -53,6 +55,9 @@ export interface ResultadoCentroRkw {
   custoDiretoMensal: number;
   custoIndiretoRateado: number;
   custoTotalCentro: number;
+  /** Custo-hora real puro (sem multiplicador de cenário). */
+  custoHoraBaseSetorReal: number;
+  /** Custo-hora aplicado considerando o cenário selecionado (Real, Segurança ou Volume). */
   custoHoraBaseSetor: number;
 }
 
@@ -62,6 +67,7 @@ export interface ResultadoMaquinaRkw {
   centroCustoId: string | null;
   custoHoraSetorBase: number;
   depreciacaoHora: number;
+  depreciacaoSuprimidaPorInsumo: boolean;
   custosDiretosEspecificosHora: number;
   custoHoraRkwCalculado: number;
   custoHoraRkwEfetivo: number;
@@ -121,6 +127,11 @@ function obterPesoCentroPorCriterio(
   }
 }
 
+export interface CalcularMapaRkwOptions {
+  /** Fator do cenário escolhido (1 = Custo Real, 1.15 = Segurança +15%, 0.9 = Volume -10%). */
+  cenarioMultiplicador?: number;
+}
+
 /**
  * Executa o mapa completo RKW: apropria despesas diretas, rateia custos de centros auxiliares
  * e despesas globais entre centros produtivos, calcula custo-hora de setor e depreciação/h por máquina.
@@ -128,8 +139,14 @@ function obterPesoCentroPorCriterio(
 export function calcularMapaRkw(
   centros: CentroCustoRkwInput[],
   despesas: DespesaMensalRkwInput[],
-  maquinas: MaquinaRkwInput[]
+  maquinas: MaquinaRkwInput[],
+  options?: CalcularMapaRkwOptions
 ): ResultadoMapaRkw {
+  const cenarioMultRaw = options?.cenarioMultiplicador;
+  const cenarioMult =
+    typeof cenarioMultRaw === "number" && Number.isFinite(cenarioMultRaw) && cenarioMultRaw > 0
+      ? cenarioMultRaw
+      : 1;
   const horasMap = new Map<string, number>();
   const diretoMap = new Map<string, number>();
   const indiretoMap = new Map<string, number>();
@@ -196,13 +213,15 @@ export function calcularMapaRkw(
         custoDiretoMensal: direto,
         custoIndiretoRateado: round(-direto, 2),
         custoTotalCentro: 0,
+        custoHoraBaseSetorReal: 0,
         custoHoraBaseSetor: 0,
       };
     }
 
     const indireto = round(indiretoMap.get(c.id) ?? 0, 2);
     const total = round(direto + indireto, 2);
-    const custoHora = horas > 0 ? round(total / horas, 4) : 0;
+    const custoHoraReal = horas > 0 ? round(total / horas, 4) : 0;
+    const custoHora = round(custoHoraReal * cenarioMult, 4);
 
     return {
       id: c.id,
@@ -213,6 +232,7 @@ export function calcularMapaRkw(
       custoDiretoMensal: direto,
       custoIndiretoRateado: indireto,
       custoTotalCentro: total,
+      custoHoraBaseSetorReal: custoHoraReal,
       custoHoraBaseSetor: custoHora,
     };
   });
@@ -222,12 +242,15 @@ export function calcularMapaRkw(
   const resultadosMaquinas: ResultadoMaquinaRkw[] = maquinas.map((m) => {
     const centro = m.centroCustoId ? centroResultadoMap.get(m.centroCustoId) : undefined;
     const custoHoraSetorBase = centro ? centro.custoHoraBaseSetor : 0;
-    const depreciacaoHora = calcularDepreciacaoHora(
-      m.valorEquipamento,
-      m.valorResidual,
-      m.vidaUtilMeses,
-      m.horasMesReferencia
-    );
+    const suprimirDep = Boolean(m.depreciacaoEmbutidaNoInsumo);
+    const depreciacaoHora = suprimirDep
+      ? 0
+      : calcularDepreciacaoHora(
+          m.valorEquipamento,
+          m.valorResidual,
+          m.vidaUtilMeses,
+          m.horasMesReferencia
+        );
     const especificos = m.custosDiretosEspecificosHora ?? 0;
     const calculado = round(custoHoraSetorBase + depreciacaoHora + especificos, 4);
     const usandoOverride = m.custoHoraManualOverride != null && m.custoHoraManualOverride > 0;
@@ -239,6 +262,7 @@ export function calcularMapaRkw(
       centroCustoId: m.centroCustoId,
       custoHoraSetorBase: round(custoHoraSetorBase, 2),
       depreciacaoHora: round(depreciacaoHora, 2),
+      depreciacaoSuprimidaPorInsumo: suprimirDep,
       custosDiretosEspecificosHora: round(especificos, 2),
       custoHoraRkwCalculado: round(calculado, 2),
       custoHoraRkwEfetivo: round(efetivo, 2),

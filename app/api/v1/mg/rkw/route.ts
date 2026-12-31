@@ -15,6 +15,7 @@ import {
   salvarCentroRkwOrg,
   salvarConfigFinanceiraOrg,
   salvarDespesaRkwOrg,
+  salvarIntegracaoRkwOrg,
   vincularMaquinaRkwOrg,
 } from "@/lib/metrikgraf/rkw/repo";
 import {
@@ -48,6 +49,14 @@ const ConfigFinanceiraPatchSchema = z.object({
   condicoes_pagamento_json: z.array(CondicaoPagamentoPatchSchema).max(30).optional(),
   custo_hora_homem_padrao: z.number().finite().min(0).max(5000).optional(),
   alerta_vencimento_dias: z.number().int().min(0).max(60).optional(),
+});
+
+const RkwIntegracaoPatchSchema = z.object({
+  incluir_folha_funcionarios: z.boolean().optional(),
+  incluir_imobilizado: z.boolean().optional(),
+  cenario_ativo: z.enum(["real", "ms1", "ms2"]).optional(),
+  ms1_pct: z.number().finite().min(-80).max(300).optional(),
+  ms2_pct: z.number().finite().min(-80).max(300).optional(),
 });
 
 const RkwPostSchema = z.discriminatedUnion("action", [
@@ -84,6 +93,10 @@ const RkwPostSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("save_config_financeira"),
     payload: ConfigFinanceiraPatchSchema,
+  }),
+  z.object({
+    action: z.literal("save_rkw_integracao"),
+    payload: RkwIntegracaoPatchSchema,
   }),
 ]);
 
@@ -176,7 +189,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
 
       case "delete_despesa": {
-        const result = await inativarDespesaRkwOrg(supabase, orgId, body.id);
+        await inativarDespesaRkwOrg(supabase, orgId, body.id);
         void audit({
           action: "mg.rkw_updated",
           actorUserId: userId,
@@ -281,6 +294,24 @@ export async function POST(req: NextRequest): Promise<Response> {
           },
         });
         return ok(saved, { requestId });
+      }
+
+      case "save_rkw_integracao": {
+        const saved = await salvarIntegracaoRkwOrg(supabase, orgId, body.payload);
+        void audit({
+          action: "mg.rkw_updated",
+          actorUserId: userId,
+          organizationId: orgId,
+          resourceType: "mg_config_financeira",
+          resourceId: orgId,
+          requestId,
+          metadata: {
+            tipo: "rkw_integracao",
+            ...saved,
+          },
+        });
+        const state = await listarEstadoRkwOrg(supabase, orgId, false);
+        return ok({ rkwIntegracao: saved, state }, { requestId });
       }
     }
   } catch (err) {

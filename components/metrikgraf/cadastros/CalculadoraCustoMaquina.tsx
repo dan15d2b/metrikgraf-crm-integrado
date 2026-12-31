@@ -331,6 +331,11 @@ export function CalculadoraCustoMaquina({
                     <span className="text-muted-foreground">
                       (+R$ {formatNumberBR(laserResult.depreciacaoPorA4Brl, 3)}/A4). Deixe desmarcado se você já soma depreciação no Custo-Hora RKW.
                     </span>
+                    {input.incluirDepreciacaoNoClique && (
+                      <span className="mt-1 block font-medium text-amber-700 dark:text-amber-300">
+                        Trava anti-duplicidade ativa: ao aplicar na máquina, a depreciação/hora no RKW será zerada automaticamente para não cobrar em dobro.
+                      </span>
+                    )}
                   </span>
                 </label>
               </div>
@@ -433,6 +438,11 @@ export function CalculadoraCustoMaquina({
                     <span className="text-muted-foreground">
                       (+R$ {formatNumberBR(plotterResult.depreciacaoM2Brl, 2)}/m²). Desmarcado por padrão para não duplicar com o Custo-Hora RKW.
                     </span>
+                    {input.incluirDepreciacaoNoM2 && (
+                      <span className="mt-1 block font-medium text-amber-700 dark:text-amber-300">
+                        Trava anti-duplicidade ativa: ao aplicar na máquina, a depreciação/hora no RKW será zerada automaticamente para não cobrar em dobro.
+                      </span>
+                    )}
                   </span>
                 </label>
               </div>

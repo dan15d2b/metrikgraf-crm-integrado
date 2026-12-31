@@ -102,17 +102,32 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   try {
     const supabase = await createClient();
-    const data = await listarCadastrosCompletoOrg(supabase, authz.org.orgId, includeInactive);
+    const [data, fornRes] = await Promise.all([
+      listarCadastrosCompletoOrg(supabase, authz.org.orgId, includeInactive),
+      supabase
+        .from("mg_fornecedores")
+        .select("id, nome_fantasia, razao_social")
+        .eq("organization_id", authz.org.orgId)
+        .eq("ativo", true)
+        .order("nome_fantasia", { ascending: true })
+        .limit(300),
+    ]);
+    const fornecedores = (fornRes.error ? [] : (fornRes.data ?? [])).map((f) => ({
+      id: String(f.id),
+      nome: String(f.nome_fantasia || f.razao_social || "Fornecedor"),
+    }));
+    const fullData = { ...data, fornecedores };
     const payload = podeVerCustos
-      ? data
+      ? fullData
       : {
           ...sanitizarOrcamentoPorPapel(
             {
-              ...data,
+              ...fullData,
               centrosCustoRkw: [],
             },
             visRole,
           ),
+          fornecedores,
           centrosCustoRkw: [],
         };
     return ok(payload, { requestId });

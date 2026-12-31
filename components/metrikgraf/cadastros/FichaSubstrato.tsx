@@ -39,6 +39,7 @@ import {
 import {
   createSubstrateDefaultsForFamily,
   FAMILY_COLORS,
+  type MachineRecord,
   type PresetCatalogItem,
   type SubstrateRecord,
 } from "./types";
@@ -164,6 +165,8 @@ function QuickPresetPills({
 export function FichaSubstrato({
   substrate,
   presets: _presets,
+  fornecedores = [],
+  machines = [],
   saving,
   onChange,
   onSave,
@@ -174,6 +177,8 @@ export function FichaSubstrato({
 }: {
   substrate: SubstrateRecord;
   presets: PresetCatalogItem[];
+  fornecedores?: Array<{ id: string; nome: string }>;
+  machines?: MachineRecord[];
   saving: boolean;
   onChange: (next: SubstrateRecord) => void;
   onSave: () => void;
@@ -1982,7 +1987,7 @@ export function FichaSubstrato({
                 onChange={(e) => setRegra("dtuaj", e.target.value)}
                 className="h-10 w-full rounded-lg border px-3 text-sm outline-hidden"
                 style={{
-                  backgroundColor: "var(--crm-surface-muted)",
+                  backgroundColor: "var(--crm-surface)",
                   borderColor: "var(--crm-border-strong)",
                   color: "var(--crm-text)",
                 }}
@@ -2001,7 +2006,7 @@ export function FichaSubstrato({
                 onChange={(e) => setRegra("dtvalpr", e.target.value)}
                 className="h-10 w-full rounded-lg border px-3 text-sm outline-hidden"
                 style={{
-                  backgroundColor: "var(--crm-surface-muted)",
+                  backgroundColor: "var(--crm-surface)",
                   borderColor: "var(--crm-border-strong)",
                   color: "var(--crm-text)",
                 }}
@@ -2034,6 +2039,107 @@ export function FichaSubstrato({
           )}
         </SectionCard>
       )}
+
+      <SectionCard className="p-5 sm:p-6">
+        <FieldGroupLabel
+          label={t("Fornecedor Padrão & Máquinas Compatíveis")}
+          badge={
+            Array.isArray(regras.maquinas_compativeis_ids) &&
+            (regras.maquinas_compativeis_ids as string[]).length > 0
+              ? `${(regras.maquinas_compativeis_ids as string[]).length} ${t("máquina(s)")}`
+              : t("Todas compatíveis")
+          }
+        />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {fornecedores.length > 0 ? (
+            <SelectField
+              label={t("Fornecedor Padrão (Cadastro de Compras)")}
+              value={getStr(regras, "fornecedor_id", "")}
+              onChange={(val) => {
+                const f = fornecedores.find((x) => x.id === val);
+                onChange({
+                  ...substrate,
+                  regras_calculo_json: {
+                    ...regras,
+                    fornecedor_id: val || null,
+                    fornecedor_nome: f ? f.nome : "",
+                  },
+                });
+              }}
+              options={[
+                { value: "", label: t("Nenhum fornecedor padrão definido") },
+                ...fornecedores.map((f) => ({ value: f.id, label: f.nome })),
+              ]}
+            />
+          ) : (
+            <TextField
+              label={t("Fornecedor Padrão")}
+              hint={t("Opcional")}
+              value={getStr(regras, "fornecedor_nome", "")}
+              onChange={(val) => setRegra("fornecedor_nome", val)}
+              placeholder={t("Ex.: Suzano, Dist. Papéis, Alko...")}
+            />
+          )}
+          <TextField
+            label={t("Referência / Código no Fornecedor")}
+            hint={t("Opcional")}
+            value={getStr(regras, "codigo_fornecedor", "")}
+            onChange={(val) => setRegra("codigo_fornecedor", val)}
+            placeholder={t("Ex.: COU-300-6696")}
+          />
+        </div>
+
+        {machines.length > 0 && !isLiquidOrInk && !isUnitAccessory && (() => {
+          const selectedIds = Array.isArray(regras.maquinas_compativeis_ids)
+            ? (regras.maquinas_compativeis_ids as unknown[]).map(String)
+            : [];
+          const activeMaqs = machines.filter((m) => m.ativo !== false);
+          const toggleMaq = (id: string) => {
+            const exists = selectedIds.includes(id);
+            const next = exists ? selectedIds.filter((x) => x !== id) : [...selectedIds, id];
+            setRegra("maquinas_compativeis_ids", next);
+          };
+          return (
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold" style={{ color: "var(--crm-text-muted)" }}>
+                  {t("Restringir a máquinas específicas (deixe nenhuma marcada para aceitar qualquer máquina compatível)")}
+                </span>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setRegra("maquinas_compativeis_ids", [])}
+                    className="text-[11px] font-semibold underline"
+                    style={{ color: "var(--crm-accent)" }}
+                  >
+                    {t("Limpar seleção (liberar todas)")}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeMaqs.slice(0, 32).map((m) => {
+                  const active = selectedIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleMaq(m.id)}
+                      className="rounded-lg border px-2.5 py-1 text-xs font-semibold transition active:scale-[0.97]"
+                      style={{
+                        borderColor: active ? "var(--crm-accent)" : "var(--crm-border-strong)",
+                        backgroundColor: active ? "var(--crm-accent-soft)" : "var(--crm-surface)",
+                        color: active ? "var(--crm-accent)" : "var(--crm-text-muted)",
+                      }}
+                    >
+                      {m.nome}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+      </SectionCard>
 
       <SectionCard className="p-5 sm:p-6">
         <FieldGroupLabel label={t("Estoque")} />

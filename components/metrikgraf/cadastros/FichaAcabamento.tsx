@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { SearchableSelect } from "@/components/metrikgraf/ui/SearchableSelect";
 import { useT } from "@/hooks/i18n/useT";
 import {
@@ -72,6 +73,7 @@ export function FichaAcabamento({
 }) {
   const t = useT();
   const params = (finish.parametros_json ?? {}) as Record<string, unknown>;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const setParam = (key: string, val: unknown) => {
     onChange({
@@ -79,6 +81,8 @@ export function FichaAcabamento({
       parametros_json: { ...params, [key]: val },
     });
   };
+
+  const valorMinimo = getNum(params, "valor_minimo", 0);
 
   const simCustoExemplo = useMemo(() => {
     const setupCost = (finish.tempo_setup_min / 60) * finish.custo_hora_rkw;
@@ -88,8 +92,9 @@ export function FichaAcabamento({
         ? (qtyRef / finish.velocidade_hora) * finish.custo_hora_rkw
         : 0;
     const insumoCost = qtyRef * finish.custo_insumo_unitario;
-    return setupCost + prodCost + insumoCost;
-  }, [finish]);
+    const calc = setupCost + prodCost + insumoCost;
+    return valorMinimo > 0 ? Math.max(calc, valorMinimo) : calc;
+  }, [finish, valorMinimo]);
 
   return (
     <div className="space-y-5">
@@ -208,9 +213,16 @@ export function FichaAcabamento({
             value={finish.quebra_variavel_pct}
             onValueChange={(v) => onChange({ ...finish, quebra_variavel_pct: v })}
           />
+          <CurrencyField
+            label={t("Valor Mínimo por Pedido (R$)")}
+            hint={t("0 = sem mínimo")}
+            value={valorMinimo}
+            step={5}
+            onValueChange={(v) => setParam("valor_minimo", Math.max(0, v))}
+          />
           <div className="flex items-end">
             <CheckboxField
-              label={t("Exige Operador (soma Hora-Homem padrão da empresa)")}
+              label={t("Exige Operador (soma Hora-Homem padrão)")}
               checked={finish.exige_operador ?? true}
               onChange={(checked) => onChange({ ...finish, exige_operador: checked })}
             />
@@ -220,7 +232,7 @@ export function FichaAcabamento({
             style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
           >
             <span className="text-[10px]" style={{ color: "var(--crm-text-subtle)" }}>
-              {t("Simulação")} (100 {finish.unidade_calculo})
+              {t("Simulação")} (100 {finish.unidade_calculo}){valorMinimo > 0 ? " • c/ mínimo" : ""}
             </span>
             <span className="font-mono text-xs font-bold tabular-nums" style={{ color: "var(--crm-accent)" }}>
               {formatBRL(simCustoExemplo)}
@@ -230,7 +242,7 @@ export function FichaAcabamento({
       </SectionCard>
 
       <SectionCard>
-        <FieldGroupLabel label={t("Vínculo Operacional & Fórmula de Cálculo")} />
+        <FieldGroupLabel label={t("Vínculo Operacional (Máquina)")} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FieldShell label={t("Máquina Vinculada (Puxa Custo-Hora RKW)")}>
             <SearchableSelect
@@ -257,101 +269,132 @@ export function FichaAcabamento({
                 }))}
             />
           </FieldShell>
-          <FieldShell label={t("Fórmula Configurável (AST)")}>
-            <SearchableSelect
-              value={finish.formula_id ?? ""}
-              onChange={(val) => onChange({ ...finish, formula_id: val || null })}
-              allowClear
-              clearLabel={t("Padrão da Unidade de Cálculo")}
-              placeholder={t("Selecionar fórmula...")}
-              searchPlaceholder={t("Buscar fórmula pelo nome ou código...")}
-              options={formulas.map((f) => ({
-                value: f.id,
-                label: `${f.codigo} — ${f.nome}`,
-              }))}
-            />
-          </FieldShell>
-        </div>
-
-        <FieldGroupLabel label={t("Parâmetros de Fórmula (Painel de Acabamentos)")} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TextField
             label={t("Sigla / Código Curto")}
+            hint={t("Opcional")}
             value={getStr(params, "sigla", "")}
             onChange={(v) => setParam("sigla", v.toUpperCase())}
-            placeholder="Ex.: BOPPFOIN, COLILHOS, WIREOG"
-          />
-          <TextField
-            label={t("Centro de Custo RKW")}
-            value={getStr(params, "cc", "")}
-            onChange={(v) => setParam("cc", v)}
-            placeholder="Ex.: 401, 403, 404, 3OS"
-          />
-          <TextField
-            label={t("Rótulo Parâmetro 1 (PAR1)")}
-            value={getStr(params, "par1_label", "")}
-            onChange={(v) => setParam("par1_label", v || undefined)}
-            placeholder="Ex.: Espaçamento (cm) ou Lados"
-          />
-          <TextField
-            label={t("Rótulo Parâmetro 2 (PAR2)")}
-            value={getStr(params, "par2_label", "")}
-            onChange={(v) => setParam("par2_label", v || undefined)}
-            placeholder="Ex.: Qt. anéis/un ou Nº pessoas"
-          />
-          <TextField
-            label={t("Rótulo Parâmetro 3 (PAR3)")}
-            value={getStr(params, "par3_label", "")}
-            onChange={(v) => setParam("par3_label", v || undefined)}
-            placeholder="Ex.: Deslocamento (R$)"
+            placeholder="Ex.: BOPPFOIN, ILHOS, WIREO"
           />
         </div>
 
-        <FieldGroupLabel
-          label={t("Regras Programáveis & Tabela de Parâmetros")}
-          badge={typeof params.ge4_script === "string" && params.ge4_script.trim() ? t("Regra Ativa") : undefined}
-        />
-        <div className="space-y-3">
-          {Array.isArray(params.ge4_tbvals) && (params.ge4_tbvals as number[]).length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {(params.ge4_tbvals as number[]).map((val, idx) => {
-                const refs = Array.isArray(params.ge4_tbrefs) ? (params.ge4_tbrefs as string[]) : [];
-                const refLabel = refs[idx] ? `${t("Parâm.")} ${idx + 1} (${refs[idx]})` : `${t("Parâm.")} ${idx + 1}`;
-                return (
-                  <NumericField
-                    key={idx}
-                    label={refLabel}
-                    value={Number(val) || 0}
-                    step={0.01}
-                    onValueChange={(nextVal) => {
-                      const nextArr = [...(params.ge4_tbvals as number[])];
-                      nextArr[idx] = nextVal;
-                      setParam("ge4_tbvals", nextArr);
-                    }}
+        {/* Gaveta recolhível: Fórmulas & Parâmetros Avançados */}
+        <div className="rounded-xl border" style={{ borderColor: "var(--crm-border)" }}>
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold transition hover:opacity-85"
+            style={{ color: "var(--crm-text-muted)" }}
+          >
+            <span className="inline-flex items-center gap-2">
+              <SlidersHorizontal className="h-3.5 w-3.5" style={{ color: "var(--crm-accent)" }} />
+              {t("Avançado: Fórmulas & Parâmetros Personalizados")}
+              {(Boolean(finish.formula_id) ||
+                (typeof params.ge4_script === "string" && params.ge4_script.trim().length > 0)) && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  style={{ backgroundColor: "var(--crm-accent-soft)", color: "var(--crm-accent)" }}
+                >
+                  {t("Regra ativa")}
+                </span>
+              )}
+            </span>
+            {advancedOpen ? (
+              <ChevronDown className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0" />
+            )}
+          </button>
+
+          {advancedOpen && (
+            <div className="space-y-4 border-t p-3.5" style={{ borderColor: "var(--crm-border)" }}>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FieldShell label={t("Fórmula Configurável")}>
+                  <SearchableSelect
+                    value={finish.formula_id ?? ""}
+                    onChange={(val) => onChange({ ...finish, formula_id: val || null })}
+                    allowClear
+                    clearLabel={t("Padrão da Unidade de Cálculo")}
+                    placeholder={t("Selecionar fórmula...")}
+                    searchPlaceholder={t("Buscar fórmula pelo nome ou código...")}
+                    options={formulas.map((f) => ({
+                      value: f.id,
+                      label: `${f.codigo} — ${f.nome}`,
+                    }))}
                   />
-                );
-              })}
+                </FieldShell>
+                <TextField
+                  label={t("Centro de Custo RKW (referência)")}
+                  value={getStr(params, "cc", "")}
+                  onChange={(v) => setParam("cc", v)}
+                  placeholder="Ex.: CC-ACB"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <TextField
+                  label={t("Rótulo Parâmetro 1")}
+                  value={getStr(params, "par1_label", "")}
+                  onChange={(v) => setParam("par1_label", v || undefined)}
+                  placeholder="Ex.: Espaçamento (cm) ou Lados"
+                />
+                <TextField
+                  label={t("Rótulo Parâmetro 2")}
+                  value={getStr(params, "par2_label", "")}
+                  onChange={(v) => setParam("par2_label", v || undefined)}
+                  placeholder="Ex.: Qt. anéis/un ou Nº pessoas"
+                />
+                <TextField
+                  label={t("Rótulo Parâmetro 3")}
+                  value={getStr(params, "par3_label", "")}
+                  onChange={(v) => setParam("par3_label", v || undefined)}
+                  placeholder="Ex.: Deslocamento (R$)"
+                />
+              </div>
+
+              {Array.isArray(params.ge4_tbvals) && (params.ge4_tbvals as number[]).length > 0 && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(params.ge4_tbvals as number[]).map((val, idx) => {
+                    const refs = Array.isArray(params.ge4_tbrefs) ? (params.ge4_tbrefs as string[]) : [];
+                    const refLabel = refs[idx] ? `${t("Parâm.")} ${idx + 1} (${refs[idx]})` : `${t("Parâm.")} ${idx + 1}`;
+                    return (
+                      <NumericField
+                        key={idx}
+                        label={refLabel}
+                        value={Number(val) || 0}
+                        step={0.01}
+                        onValueChange={(nextVal) => {
+                          const nextArr = [...(params.ge4_tbvals as number[])];
+                          nextArr[idx] = nextVal;
+                          setParam("ge4_tbvals", nextArr);
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
+              <div>
+                <label
+                  className="mb-1 block text-xs font-semibold"
+                  style={{ color: "var(--crm-text-subtle)" }}
+                >
+                  {t("Fórmula Avançada de Cálculo")}
+                </label>
+                <textarea
+                  rows={4}
+                  value={getStr(params, "ge4_script", "")}
+                  onChange={(e) => setParam("ge4_script", e.target.value)}
+                  placeholder="Opcional — usado apenas para processos com regra matemática própria"
+                  className="w-full rounded-lg border px-2.5 py-2 font-mono text-xs outline-hidden"
+                  style={{
+                    backgroundColor: "var(--crm-surface)",
+                    borderColor: "var(--crm-border-strong)",
+                  }}
+                />
+              </div>
             </div>
           )}
-          <div>
-            <label
-              className="mb-1 block text-xs font-semibold"
-              style={{ color: "var(--crm-text-subtle)" }}
-            >
-              {t("Fórmula Avançada de Cálculo")}
-            </label>
-            <textarea
-              rows={5}
-              value={getStr(params, "ge4_script", "")}
-              onChange={(e) => setParam("ge4_script", e.target.value)}
-              placeholder="Ex.: NHR = VTB[1]/60 + (NM2FC*PAR1)/VTB[2]"
-              className="w-full rounded-lg border px-2.5 py-2 font-mono text-xs outline-hidden"
-              style={{
-                backgroundColor: "var(--crm-surface)",
-                borderColor: "var(--crm-border-strong)",
-              }}
-            />
-          </div>
         </div>
 
         {(finish.categoria === "corte_dobra_vinco" || finish.categoria === "embalagem_montagem") && (

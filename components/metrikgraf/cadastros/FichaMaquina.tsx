@@ -96,6 +96,7 @@ export function FichaMaquina({
   const insumo = (machine.custo_insumo_json ?? {}) as Record<string, unknown>;
   const [newModo, setNewModo] = useState("");
   const [calcModalOpen, setCalcModalOpen] = useState(false);
+  const [fichaTab, setFichaTab] = useState<"essencial" | "custos" | "avancado">("essencial");
 
   const setParam = (key: string, val: unknown) => {
     onChange({
@@ -256,6 +257,36 @@ export function FichaMaquina({
         onOpenModal={onOpenPresetModal}
       />
 
+      {/* Navegação limpa em 3 abas */}
+      <div
+        className="flex flex-wrap items-center gap-1.5 rounded-xl border p-2"
+        style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+      >
+        {(
+          [
+            { id: "essencial", label: t("1. Essencial, Formatos & Cores") },
+            { id: "custos", label: t("2. Velocidade, Cliques & RKW") },
+            { id: "avancado", label: t("3. Limites & Regras Avançadas") },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFichaTab(tab.id)}
+            className="h-8 rounded-lg px-3.5 text-xs font-semibold transition active:scale-[0.98]"
+            style={{
+              backgroundColor: fichaTab === tab.id ? "var(--crm-accent)" : "var(--crm-surface)",
+              color: fichaTab === tab.id ? "var(--crm-accent-fg)" : "var(--crm-text-muted)",
+              border: `1px solid ${fichaTab === tab.id ? "var(--crm-accent)" : "var(--crm-border-strong)"}`,
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {fichaTab === "essencial" && (
+      <>
       <SectionCard>
         <FieldGroupLabel label={t("Identificação & Categoria do Equipamento")} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -939,7 +970,11 @@ export function FichaMaquina({
           </div>
         </div>
       </SectionCard>
+      </>
+      )}
 
+      {fichaTab === "custos" && (
+      <>
       <SectionCard>
         <FieldGroupLabel
           label={t("Produtividade, Setup & Perdas")}
@@ -1394,8 +1429,11 @@ export function FichaMaquina({
           </SectionCard>
         );
       })()}
+      </>
+      )}
 
-      {/* LIMITES, MÍNIMOS & REGRAS OPERACIONAIS (ORC-MAQ) */}
+      {/* LIMITES, MÍNIMOS & REGRAS OPERACIONAIS */}
+      {fichaTab === "avancado" && (
       <SectionCard>
         <FieldGroupLabel
           label={t("Limites de Mídia, Mínimos & Regras Operacionais")}
@@ -1508,7 +1546,9 @@ export function FichaMaquina({
           />
         </div>
       </SectionCard>
+      )}
 
+      {fichaTab === "custos" && (
       <SectionCard>
         <FieldGroupLabel
           label={t("Investimento, Depreciação/h & Vínculo RKW")}
@@ -1642,6 +1682,7 @@ export function FichaMaquina({
           )}
         </div>
       </SectionCard>
+      )}
 
       <FichaActions
         isNew={machine.isNew}
