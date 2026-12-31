@@ -688,15 +688,25 @@ export function Ge4PlanoTechGrid({
 
         const defaultRoletesCm =
           Math.round(((planoCalc?.machine?.margem_lateral_mm ?? 10) / 10) * 10) / 10;
-        const bobCfg: BobinaNestingConfig = plano.bobinaNestingConfig ?? {
-          margemRoletesCm: defaultRoletesCm,
-          espacamentoPecasMm: 0,
+        const defaultAcertoCm =
+          planoCalc?.bobinaDiagnostico?.acertoMaquinaCm ??
+          (planoCalc?.machine?.perda_acerto_fixa && planoCalc.machine.perda_acerto_fixa > 0
+            ? Math.round(planoCalc.machine.perda_acerto_fixa * 100)
+            : 40);
+        const bobCfg: BobinaNestingConfig = {
+          margemRoletesCm: plano.bobinaNestingConfig?.margemRoletesCm ?? defaultRoletesCm,
+          espacamentoPecasMm: plano.bobinaNestingConfig?.espacamentoPecasMm ?? 0,
+          acertoMaquinaCm: plano.bobinaNestingConfig?.acertoMaquinaCm ?? defaultAcertoCm,
+          sobreposicaoEmendaCm: plano.bobinaNestingConfig?.sobreposicaoEmendaCm ?? 1,
+          ajustarNaBocaUtil: plano.bobinaNestingConfig?.ajustarNaBocaUtil,
+          confirmarEmenda: plano.bobinaNestingConfig?.confirmarEmenda,
         };
         const updateBobCfg = (patch: Partial<BobinaNestingConfig>) =>
           onChangePlano((pl) => ({
             ...pl,
             bobinaNestingConfig: { ...bobCfg, ...patch },
           }));
+        const bobDiag = planoCalc?.bobinaDiagnostico ?? null;
 
         return (
           <div className="space-y-2 rounded-lg border border-border bg-surface-elevated px-3 py-2.5 text-[13px]">
@@ -839,9 +849,164 @@ export function Ge4PlanoTechGrid({
                       <span className="text-[10.5px] text-muted-foreground">mm</span>
                     </div>
                   </label>
+
+                  <label
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+                    title="Perda inicial / acerto de máquina no início do rolo (padrão 40 cm, editável)"
+                  >
+                    <span>Acerto:</span>
+                    <div className="flex h-7 w-16 items-center rounded-md border border-border-strong bg-surface px-1">
+                      <SafeTechInput
+                        value={formatNumberBR(bobCfg.acertoMaquinaCm ?? 40, 0, 0)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 500) updateBobCfg({ acertoMaquinaCm: n });
+                        }}
+                      />
+                      <span className="text-[10.5px] text-muted-foreground">cm</span>
+                    </div>
+                  </label>
                 </div>
               )}
             </div>
+
+            {/* AVISO DE BOCA ÚTIL (EX.: 98 CM ÚTEIS EM BOBINA 100 CM) OU EMENDA SOMENTE COM CONFIRMAÇÃO */}
+            {isBobina && bobDiag && bobDiag.limiteMotivo === "roletes_boca_util" && (
+              <div
+                role="status"
+                data-testid="bobina-aviso-boca-util"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                style={{
+                  borderColor: bobDiag.ajusteBocaUtilConfirmado ? "var(--crm-accent)" : "var(--crm-amber)",
+                  backgroundColor: bobDiag.ajusteBocaUtilConfirmado
+                    ? "var(--crm-accent-soft)"
+                    : "var(--crm-amber-soft)",
+                  color: bobDiag.ajusteBocaUtilConfirmado
+                    ? "var(--crm-accent)"
+                    : "var(--crm-amber-fg)",
+                }}
+              >
+                <span className="font-semibold">
+                  {bobDiag.ajusteBocaUtilConfirmado ? (
+                    <>
+                      Confirmado na mídia de {formatNumberBR(bobDiag.bocaBobinaCm, 0, 0)} cm: impressão
+                      inteira em{" "}
+                      <strong>
+                        {formatNumberBR(bobDiag.larguraImpressaUtilCm, 0, 1)}×
+                        {formatNumberBR(bobDiag.alturaImpressaUtilCm, 0, 1)} cm úteis
+                      </strong>{" "}
+                      (sem emenda).
+                    </>
+                  ) : (
+                    <>
+                      Atenção: a bobina de {formatNumberBR(bobDiag.bocaBobinaCm, 0, 0)} cm tem apenas{" "}
+                      <strong>{formatNumberBR(bobDiag.bocaUtilCm, 0, 1)} cm úteis</strong> (roletes). Se
+                      mantiver nesta mídia, a impressão ficará em{" "}
+                      <strong>
+                        {formatNumberBR(bobDiag.larguraImpressaUtilCm, 0, 1)}×
+                        {formatNumberBR(bobDiag.alturaImpressaUtilCm, 0, 1)} cm
+                      </strong>{" "}
+                      (sem emenda).
+                    </>
+                  )}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!bobDiag.ajusteBocaUtilConfirmado && (
+                    <button
+                      type="button"
+                      data-testid="btn-confirmar-boca-util"
+                      onClick={() =>
+                        updateBobCfg({ ajustarNaBocaUtil: true, confirmarEmenda: false })
+                      }
+                      className="rounded-md px-2.5 py-1 text-[11px] font-bold transition hover:opacity-90"
+                      style={{
+                        backgroundColor: "var(--crm-accent)",
+                        color: "var(--crm-accent-fg)",
+                      }}
+                    >
+                      Confirmar {formatNumberBR(bobDiag.bocaUtilCm, 0, 0)} cm úteis
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="btn-forcar-emenda-bobina"
+                    onClick={() =>
+                      updateBobCfg({ ajustarNaBocaUtil: false, confirmarEmenda: true })
+                    }
+                    className="rounded-md border border-border-strong bg-surface px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-surface-elevated"
+                  >
+                    Emendar (sobrep. {formatNumberBR(bobCfg.sobreposicaoEmendaCm ?? 1, 0, 1)}cm)
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isBobina && bobDiag && bobDiag.precisaEmenda && (
+              <div
+                role="alert"
+                data-testid="bobina-aviso-emenda"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                style={{
+                  borderColor: bobDiag.emendaConfirmada ? "var(--crm-accent)" : "var(--crm-coral)",
+                  backgroundColor: bobDiag.emendaConfirmada
+                    ? "var(--crm-accent-soft)"
+                    : "var(--crm-coral-soft)",
+                  color: bobDiag.emendaConfirmada ? "var(--crm-accent)" : "var(--crm-coral-fg)",
+                }}
+              >
+                <span className="font-semibold">
+                  {bobDiag.emendaConfirmada ? (
+                    <>
+                      Emenda confirmada: <strong>{bobDiag.numeroFaixas} faixas</strong> na bobina{" "}
+                      {formatNumberBR(bobDiag.bocaBobinaCm, 0, 0)} cm (sobreposição{" "}
+                      {formatNumberBR(bobDiag.sobreposicaoEmendaCm, 0, 1)} cm RIP).
+                    </>
+                  ) : (
+                    <>
+                      Atenção: o tamanho excede a largura útil da{" "}
+                      {bobDiag.limiteMotivo === "excede_maquina" ? "máquina" : "mídia"} (
+                      {formatNumberBR(bobDiag.bocaUtilCm, 0, 1)} cm) — calculado com{" "}
+                      <strong>emenda em {bobDiag.numeroFaixas} faixas</strong> (sobreposição{" "}
+                      {formatNumberBR(bobDiag.sobreposicaoEmendaCm, 0, 1)} cm). Confirme a emenda ou
+                      troque para uma mídia maior.
+                    </>
+                  )}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1 text-[11px] font-semibold">
+                    <span>Sobrep.:</span>
+                    <div className="flex h-6 w-14 items-center rounded border border-border-strong bg-surface px-1 text-foreground">
+                      <SafeTechInput
+                        value={formatNumberBR(bobCfg.sobreposicaoEmendaCm ?? 1, 0, 1)}
+                        align="right"
+                        onCommit={(raw) => {
+                          const n = parsePtNumber(raw);
+                          if (n !== null && n >= 0 && n <= 20)
+                            updateBobCfg({ sobreposicaoEmendaCm: n });
+                        }}
+                      />
+                      <span className="text-[10px] text-muted-foreground">cm</span>
+                    </div>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2 py-1 text-[11px] font-bold text-foreground">
+                    <input
+                      type="checkbox"
+                      data-testid="toggle-confirmar-emenda-bobina"
+                      checked={Boolean(bobDiag.emendaConfirmada)}
+                      onChange={(e) =>
+                        updateBobCfg({
+                          confirmarEmenda: e.target.checked,
+                          ...(e.target.checked ? { ajustarNaBocaUtil: false } : {}),
+                        })
+                      }
+                      className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                    />
+                    <span>Confirmar emenda</span>
+                  </label>
+                </div>
+              </div>
+            )}
 
             {sobraCfg.enabled && (
               <div className="flex flex-wrap items-end justify-between gap-2.5 border-t border-border pt-2">
@@ -1314,6 +1479,89 @@ export function Ge4PlanoTechGrid({
                 )}
               </div>
             )}
+
+            {/* AVISO DE CHAPA EXCEDENDO ÁREA ÚTIL (FATIAMENTO SEM SOBREPOSIÇÃO AUTOMÁTICA) */}
+            {planoCalc?.chapaDiagnostico &&
+              (planoCalc.chapaDiagnostico.fatiada || planoCalc.chapaDiagnostico.ajustadoNaAreaUtil) && (() => {
+                const cd = planoCalc.chapaDiagnostico!;
+                return (
+                  <div
+                    role="status"
+                    data-testid="chapa-aviso-fatiamento"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                    style={{
+                      borderColor:
+                        cd.fatiamentoConfirmado || cd.ajustadoNaAreaUtil
+                          ? "var(--crm-accent)"
+                          : "var(--crm-amber)",
+                      backgroundColor:
+                        cd.fatiamentoConfirmado || cd.ajustadoNaAreaUtil
+                          ? "var(--crm-accent-soft)"
+                          : "var(--crm-amber-soft)",
+                      color:
+                        cd.fatiamentoConfirmado || cd.ajustadoNaAreaUtil
+                          ? "var(--crm-accent)"
+                          : "var(--crm-amber-fg)",
+                    }}
+                  >
+                    <span className="font-semibold">
+                      {cd.ajustadoNaAreaUtil ? (
+                        <>
+                          Peça ajustada à área útil da chapa (
+                          <strong>
+                            {formatNumberBR(cd.chapaUtilWCm, 0, 1)}×
+                            {formatNumberBR(cd.chapaUtilHCm, 0, 1)} cm
+                          </strong>
+                          ) sem fatiar.
+                        </>
+                      ) : (
+                        <>
+                          A peça excede a área útil da chapa (
+                          {formatNumberBR(cd.chapaUtilWCm, 0, 1)}×
+                          {formatNumberBR(cd.chapaUtilHCm, 0, 1)} cm) — dividida em{" "}
+                          <strong>
+                            {cd.colsFatiamento}×{cd.rowsFatiamento} partes
+                          </strong>{" "}
+                          lado a lado (sem sobreposição).
+                        </>
+                      )}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {cd.cabeNaChapaFisica && !cd.ajustadoNaAreaUtil && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCorte({ ajustarNaAreaUtil: true, confirmarFatiamento: false })
+                          }
+                          className="rounded-md px-2.5 py-1 text-[11px] font-bold"
+                          style={{
+                            backgroundColor: "var(--crm-accent)",
+                            color: "var(--crm-accent-fg)",
+                          }}
+                        >
+                          Ajustar à área útil (sem fatiar)
+                        </button>
+                      )}
+                      {cd.fatiada && (
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2 py-1 text-[11px] font-bold text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={cd.fatiamentoConfirmado}
+                            onChange={(e) =>
+                              updateCorte({
+                                confirmarFatiamento: e.target.checked,
+                                ...(e.target.checked ? { ajustarNaAreaUtil: false } : {}),
+                              })
+                            }
+                            className="h-3.5 w-3.5 accent-[var(--crm-accent)]"
+                          />
+                          <span>Confirmar fatiamento</span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
           </div>
         );
       })()}

@@ -140,9 +140,11 @@ export function calcularTelemetriaPainelVisual(
       quantidade: qty * pages,
       bocaBobinaCm: input.stockWidthCm,
       margemLateralMm: input.margemLateralBobinaMm ?? 10,
-      sobreposicaoEmendaMm: Math.max(10, (input.larguraSoldaCm ?? 2) * 10),
-      perdaInicialMetros: 0.5,
+      espacamentoPecasMm: input.espacamentoPecasBobinaMm ?? 0,
+      sobreposicaoEmendaMm: Math.round((input.larguraSoldaCm ?? 1) * 10),
+      perdaInicialMetros: input.acertoBobinaMetros ?? 0.4,
       rotacaoModo: input.bobinaRotacaoModo ?? (rotatedManual ? "90" : "auto"),
+      ajustarNaBocaUtil: !input.confirmarEmendaBobina,
     });
     const aparaPct = round1(Math.max(2, (2 / Math.max(10, input.stockWidthCm)) * 100));
     const retalhoPct = round1(Math.max(0, 100 - bobRes.aproveitamentoBocaPct - aparaPct));

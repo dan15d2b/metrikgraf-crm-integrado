@@ -11,7 +11,7 @@ import {
   FitaDuplaFaceConfigSchema,
   LonaIlhosConfigSchema,
   SobraAcabamentoConfigSchema,
-} from "@/lib/metrikgraf/validators/orcamentos";
+} from "./planoConfigs";
 
 export const TipoPessoaEnum = z.enum(["PF", "PJ"]);
 export const GrupoClienteEnum = z.enum(["empresa", "governo", "cliente_final"]);

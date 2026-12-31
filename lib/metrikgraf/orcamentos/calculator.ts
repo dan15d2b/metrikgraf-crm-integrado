@@ -136,7 +136,10 @@ export interface PainelVisualInput {
   sobraResumo?: string;
   bobinaRotacaoModo?: "auto" | "0" | "90";
   margemLateralBobinaMm?: number;
+  espacamentoPecasBobinaMm?: number;
+  acertoBobinaMetros?: number;
   larguraSoldaCm?: number;
+  confirmarEmendaBobina?: boolean;
 }
 
 export interface CatalogoCalculo {
@@ -214,6 +217,35 @@ export interface ChapaNestingPreviewData {
   }>;
 }
 
+export interface BobinaDiagnostico {
+  bocaBobinaCm: number;
+  bocaUtilCm: number;
+  bocaMaquinaCm: number;
+  limiteMotivo: "ok" | "roletes_boca_util" | "excede_midia" | "excede_maquina";
+  precisaEmenda: boolean;
+  emendaConfirmada: boolean;
+  ajustadoNaBocaUtil: boolean;
+  ajusteBocaUtilConfirmado: boolean;
+  numeroFaixas: number;
+  sobreposicaoEmendaCm: number;
+  acertoMaquinaCm: number;
+  metrosLiquidos: number;
+  larguraImpressaUtilCm: number;
+  alturaImpressaUtilCm: number;
+}
+
+export interface ChapaDiagnostico {
+  fatiada: boolean;
+  colsFatiamento: number;
+  rowsFatiamento: number;
+  chapaUtilWCm: number;
+  chapaUtilHCm: number;
+  cabeNaChapaFisica: boolean;
+  fatiamentoConfirmado: boolean;
+  ajustadoNaAreaUtil: boolean;
+  sobreposicaoManualCm: number;
+}
+
 export interface CalculatedPlanoResult {
   planoId: string;
   planoNome: string;
@@ -264,6 +296,8 @@ export interface CalculatedPlanoResult {
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
   bobinaRotated90?: boolean;
+  bobinaDiagnostico?: BobinaDiagnostico | null;
+  chapaDiagnostico?: ChapaDiagnostico | null;
   chapaNestingPreview?: ChapaNestingPreviewData | null;
   tempoMinCalculado: number;
   tempoMinAplicado: number;
@@ -1266,6 +1300,8 @@ function evaluateSingleMachineOnPlano(params: {
   metrosLinearesBobina: number;
   metrosQuadradosTotais: number;
   bobinaRotated90?: boolean;
+  bobinaDiagnostico?: BobinaDiagnostico | null;
+  chapaDiagnostico?: ChapaDiagnostico | null;
   chapaNestingPreview?: ChapaNestingPreviewData | null;
   tempoMinCalculado: number;
   tempoMinAplicado: number;
@@ -1464,13 +1500,44 @@ function evaluateSingleMachineOnPlano(params: {
       ? resolveCorteChapaSpacingMm(plano.corteChapaConfig)
       : null;
 
+    const chapaWOrigCm = Math.max(30, substrate.largura_mm / 10);
+    const chapaHOrigCm = Math.max(30, substrate.altura_mm / 10);
+    const bordaEfetivaMm = corteSpacing ? corteSpacing.bordaMm : cfg.margemBordaChapaMm;
+    const bordaEfetivaCm = round(Math.max(0, bordaEfetivaMm) / 10, 2);
+    const chapaUtilWCm = Math.max(10, round(chapaWOrigCm - 2 * bordaEfetivaCm, 2));
+    const chapaUtilHCm = Math.max(10, round(chapaHOrigCm - 2 * bordaEfetivaCm, 2));
+    const cabeNaChapaFisica =
+      (plano.larguraCm <= chapaWOrigCm + 0.01 && plano.alturaCm <= chapaHOrigCm + 0.01) ||
+      (plano.larguraCm <= chapaHOrigCm + 0.01 && plano.alturaCm <= chapaWOrigCm + 0.01);
+    const cabeNaChapaUtil =
+      (plano.larguraCm <= chapaUtilWCm + 0.01 && plano.alturaCm <= chapaUtilHCm + 0.01) ||
+      (plano.larguraCm <= chapaUtilHCm + 0.01 && plano.alturaCm <= chapaUtilWCm + 0.01);
+
+    // Se excede apenas pela margem de borda e o operador confirmou ajuste à área útil, evita fatiamento
+    const ajustadoNaAreaUtil =
+      !cabeNaChapaUtil &&
+      cabeNaChapaFisica &&
+      Boolean(plano.corteChapaConfig?.ajustarNaAreaUtil);
+    const chapaLargPecaEfetiva = ajustadoNaAreaUtil
+      ? Math.min(plano.larguraCm, Math.max(chapaUtilWCm, chapaUtilHCm))
+      : plano.larguraCm;
+    const chapaAltPecaEfetiva = ajustadoNaAreaUtil
+      ? Math.min(plano.alturaCm, Math.min(chapaUtilWCm, chapaUtilHCm))
+      : plano.alturaCm;
+
+    // Chapas não possuem sobreposição automática (são lado a lado); só aplica se o usuário preencher manualmente
+    const sobreposicaoManualChapaCm = Math.max(
+      0,
+      Number(plano.corteChapaConfig?.sobreposicaoManualCm ?? 0) || 0,
+    );
+
     const chapaRes = calcularNestingChapaAcm({
       tipoServico: cfg.tipoServico,
       fatiamentoModo: cfg.fatiamentoModo,
       colunasManuais: cfg.colunasManuais,
       linhasManuais: cfg.linhasManuais,
-      larguraTotalCm: plano.larguraCm,
-      alturaTotalCm: plano.alturaCm,
+      larguraTotalCm: chapaLargPecaEfetiva,
+      alturaTotalCm: chapaAltPecaEfetiva,
       profundidadeTotemCm: cfg.profundidadeTotemCm,
       facesTotem: cfg.facesTotem,
       dobraUniforme: cfg.dobraUniforme,
@@ -1480,14 +1547,26 @@ function evaluateSingleMachineOnPlano(params: {
       dobraDireitaCm: cfg.dobraDireitaCm,
       retornoDobraCm: cfg.retornoDobraCm,
       juntaDilatacaoMm: cfg.juntaDilatacaoCm * 10,
-      chapaLarguraCm: Math.max(30, substrate.largura_mm / 10),
-      chapaAlturaCm: Math.max(30, substrate.altura_mm / 10),
+      chapaLarguraCm: chapaWOrigCm,
+      chapaAlturaCm: chapaHOrigCm,
       diametroFresaMm: corteSpacing ? corteSpacing.fresaOuKerfMm : cfg.diametroFresaMm,
       distanciaEntrePecasMm: corteSpacing ? corteSpacing.folgaMm : cfg.distanciaEntrePecasMm,
-      margemBordaChapaMm: corteSpacing ? corteSpacing.bordaMm : cfg.margemBordaChapaMm,
+      margemBordaChapaMm: bordaEfetivaMm,
       quantidade: qty,
       custoChapaUnitario: params.custoUnitarioSub,
     });
+
+    const chapaDiagnostico: ChapaDiagnostico = {
+      fatiada: chapaRes.fatiado,
+      colsFatiamento: chapaRes.colunasFatiamento,
+      rowsFatiamento: chapaRes.linhasFatiamento,
+      chapaUtilWCm,
+      chapaUtilHCm,
+      cabeNaChapaFisica,
+      fatiamentoConfirmado: Boolean(plano.corteChapaConfig?.confirmarFatiamento),
+      ajustadoNaAreaUtil,
+      sobreposicaoManualCm: sobreposicaoManualChapaCm,
+    };
 
     const bandejasChapa1Raw = chapaRes.bandejas.filter((b) => b.chapaIndice === 1);
     const uniqueYRows = new Set(bandejasChapa1Raw.map((b) => Math.round(b.yCm * 10)));
@@ -1662,6 +1741,7 @@ function evaluateSingleMachineOnPlano(params: {
       ...densMeta,
       metrosLinearesBobina: 0,
       metrosQuadradosTotais: usaFracaoM2 ? areaCobrancaM2 : areaM2,
+      chapaDiagnostico,
       chapaNestingPreview,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
@@ -1683,25 +1763,80 @@ function evaluateSingleMachineOnPlano(params: {
       plano.alturaCm,
       plano.sobraAcabamentoConfig,
     );
+    const bocaMidiaCm = Math.max(30, substrate.largura_mm / 10);
+    const bocaMaquinaCm = Math.max(30, machine.formato_max_w_mm / 10);
+    const bocaEfetivaCm = Math.min(bocaMidiaCm, bocaMaquinaCm);
+    const margemLatMm = plano.bobinaNestingConfig
+      ? Math.round(Math.max(0, plano.bobinaNestingConfig.margemRoletesCm) * 10)
+      : (machine.margem_lateral_mm || 10);
+    // Acerto / perda inicial de bobina: override do plano > cadastro da máquina > padrão 40 cm (0,40 m)
+    const acertoMaquinaM =
+      plano.bobinaNestingConfig?.acertoMaquinaCm !== undefined
+        ? Math.max(0, plano.bobinaNestingConfig.acertoMaquinaCm) / 100
+        : machine.perda_acerto_fixa > 0
+          ? machine.perda_acerto_fixa
+          : 0.4;
+    const acertoMaquinaCm = round(acertoMaquinaM * 100, 1);
+    // Sobreposição padrão RIP em bobinas: 1 cm (10 mm), editável pelo operador
+    const sobreposicaoEmendaCm =
+      plano.bobinaNestingConfig?.sobreposicaoEmendaCm !== undefined
+        ? Math.max(0, plano.bobinaNestingConfig.sobreposicaoEmendaCm)
+        : 1;
+    // Emenda somente com confirmação: se a peça cabe na boca física (ex.: 100 cm) e só passa dos roletes (ex.: 98 cm úteis),
+    // mantém inteira na boca útil sem emendar (salvo se o usuário explicitamente confirmar emenda).
+    const permitirAjusteBocaUtil = !plano.bobinaNestingConfig?.confirmarEmenda;
+
     const bobRes = calcularNestingBobina({
       larguraPecaCm: sobraBob.larguraComSobraCm,
       alturaPecaCm: sobraBob.alturaComSobraCm,
       sangriaMm: item.sangriaMm,
       quantidade: qty * Math.max(1, plano.paginasOuVias),
-      bocaBobinaCm: Math.min(
-        Math.max(30, substrate.largura_mm / 10),
-        Math.max(30, machine.formato_max_w_mm / 10)
-      ),
-      margemLateralMm: plano.bobinaNestingConfig
-        ? Math.round(Math.max(0, plano.bobinaNestingConfig.margemRoletesCm) * 10)
-        : (machine.margem_lateral_mm || 10),
+      bocaBobinaCm: bocaEfetivaCm,
+      margemLateralMm: margemLatMm,
       espacamentoPecasMm: plano.bobinaNestingConfig
         ? Math.max(0, plano.bobinaNestingConfig.espacamentoPecasMm)
         : 0,
-      sobreposicaoEmendaMm: Math.max(10, Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) * 10),
-      perdaInicialMetros: 0.5,
+      sobreposicaoEmendaMm: Math.round(sobreposicaoEmendaCm * 10),
+      perdaInicialMetros: acertoMaquinaM,
       rotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
+      ajustarNaBocaUtil: permitirAjusteBocaUtil,
     });
+
+    const limiteMotivo: BobinaDiagnostico["limiteMotivo"] = bobRes.precisaEmenda
+      ? bocaMaquinaCm < bocaMidiaCm
+        ? "excede_maquina"
+        : "excede_midia"
+      : bobRes.ajustadoNaBocaUtil
+        ? "roletes_boca_util"
+        : "ok";
+
+    const larguraImpressaUtilCm = bobRes.ajustadoNaBocaUtil
+      ? bobRes.rotacionada90
+        ? plano.larguraCm
+        : Math.min(plano.larguraCm, bobRes.bocaUtilCm)
+      : plano.larguraCm;
+    const alturaImpressaUtilCm = bobRes.ajustadoNaBocaUtil
+      ? bobRes.rotacionada90
+        ? Math.min(plano.alturaCm, bobRes.bocaUtilCm)
+        : plano.alturaCm
+      : plano.alturaCm;
+
+    const bobinaDiagnostico: BobinaDiagnostico = {
+      bocaBobinaCm: bobRes.bocaBobinaCm,
+      bocaUtilCm: bobRes.bocaUtilCm,
+      bocaMaquinaCm,
+      limiteMotivo,
+      precisaEmenda: bobRes.precisaEmenda,
+      emendaConfirmada: Boolean(plano.bobinaNestingConfig?.confirmarEmenda),
+      ajustadoNaBocaUtil: Boolean(bobRes.ajustadoNaBocaUtil),
+      ajusteBocaUtilConfirmado: Boolean(plano.bobinaNestingConfig?.ajustarNaBocaUtil),
+      numeroFaixas: bobRes.numeroFaixas,
+      sobreposicaoEmendaCm,
+      acertoMaquinaCm,
+      metrosLiquidos: bobRes.metrosLinearesLiquidos,
+      larguraImpressaUtilCm: round(larguraImpressaUtilCm, 1),
+      alturaImpressaUtilCm: round(alturaImpressaUtilCm, 1),
+    };
 
     const m2Base = bobRes.metrosQuadradosTotais;
     const m2Totais =
@@ -1794,6 +1929,7 @@ function evaluateSingleMachineOnPlano(params: {
       metrosLinearesBobina: bobRes.metrosLinearesBrutos,
       metrosQuadradosTotais: m2Totais,
       bobinaRotated90: bobRes.rotacionada90,
+      bobinaDiagnostico,
       tempoMinCalculado: round(horasCalc * 60, 1),
       tempoMinAplicado: round(horasAplic * 60, 1),
       velocidadeNominalAplicada: speedCfg.velocidadeNominal,
@@ -2264,10 +2400,16 @@ export function buildPainelVisualInputFromPlano(params: {
   const sobraAlturaExtraCm = sobraInfo?.enabled
     ? round(sobraInfo.cimaCm + sobraInfo.baixoCm, 2)
     : 0;
-  const larguraSoldaCm = Math.max(
-    1,
-    Number((substrate.regras_calculo_json as Record<string, unknown> | undefined)?.largura_solda_cm ?? 2) || 2,
-  );
+  const larguraSoldaCm =
+    plano.bobinaNestingConfig?.sobreposicaoEmendaCm !== undefined
+      ? Math.max(0, plano.bobinaNestingConfig.sobreposicaoEmendaCm)
+      : 1;
+  const acertoBobinaMetros =
+    plano.bobinaNestingConfig?.acertoMaquinaCm !== undefined
+      ? Math.max(0, plano.bobinaNestingConfig.acertoMaquinaCm) / 100
+      : machine.perda_acerto_fixa > 0
+        ? machine.perda_acerto_fixa
+        : 0.4;
 
   return {
     itemLabel: item.tituloServico,
@@ -2304,8 +2446,15 @@ export function buildPainelVisualInputFromPlano(params: {
     sobraAlturaExtraCm,
     sobraResumo: sobraInfo?.enabled ? sobraInfo.resumo : undefined,
     bobinaRotacaoModo: plano.bobinaRotacaoModo ?? (plano.rotatedManual ? "90" : "auto"),
-    margemLateralBobinaMm: machine.margem_lateral_mm || 10,
+    margemLateralBobinaMm: plano.bobinaNestingConfig
+      ? Math.round(Math.max(0, plano.bobinaNestingConfig.margemRoletesCm) * 10)
+      : (machine.margem_lateral_mm || 10),
+    espacamentoPecasBobinaMm: plano.bobinaNestingConfig
+      ? Math.max(0, plano.bobinaNestingConfig.espacamentoPecasMm)
+      : 0,
+    acertoBobinaMetros,
     larguraSoldaCm,
+    confirmarEmendaBobina: Boolean(plano.bobinaNestingConfig?.confirmarEmenda),
   };
 }
 
@@ -3384,6 +3533,7 @@ export function calcularItemOrcamento(
 
     if (candidates.length > 0) {
       let bestCost = Number.POSITIVE_INFINITY;
+      let bestEmendaRank = 99;
       let bestCand = candidates[0]!;
       let bestMachine =
         explicitMachine ??
@@ -3445,7 +3595,24 @@ export function calcularItemOrcamento(
           escolhido: false,
         });
 
-        if (evalCand.custoTotalPlano < bestCost) {
+        // Prioridade absoluta no Auto para bobina/chapa INTEIRA (sem emenda / sem corte de área útil):
+        // Rank 0 = 100% inteiro dentro da boca útil; Rank 1 = inteiro ajustado na boca útil; Rank 2 = exige emenda/fatiamento.
+        const candEmendaRank = evalCand.bobinaDiagnostico
+          ? evalCand.bobinaDiagnostico.precisaEmenda
+            ? 2
+            : evalCand.bobinaDiagnostico.ajustadoNaBocaUtil
+              ? 1
+              : 0
+          : evalCand.chapaDiagnostico?.fatiada
+            ? 2
+            : 0;
+
+        const isBetterCandidate =
+          candEmendaRank < bestEmendaRank ||
+          (candEmendaRank === bestEmendaRank && evalCand.custoTotalPlano < bestCost);
+
+        if (isBetterCandidate) {
+          bestEmendaRank = candEmendaRank;
           bestCost = evalCand.custoTotalPlano;
           bestCand = cand;
           bestMachine = machineForCand;
@@ -3657,6 +3824,8 @@ export function calcularItemOrcamento(
       metrosLinearesBobina: evaluated.metrosLinearesBobina,
       metrosQuadradosTotais: evaluated.metrosQuadradosTotais,
       bobinaRotated90: evaluated.bobinaRotated90,
+      bobinaDiagnostico: evaluated.bobinaDiagnostico ?? null,
+      chapaDiagnostico: evaluated.chapaDiagnostico ?? null,
       chapaNestingPreview: evaluated.chapaNestingPreview ?? null,
       tempoMinCalculado: evaluated.tempoMinCalculado,
       tempoMinAplicado: tempoMinAplicadoFinal,

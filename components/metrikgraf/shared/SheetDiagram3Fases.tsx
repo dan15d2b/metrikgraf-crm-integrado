@@ -62,6 +62,13 @@ export interface SheetDiagram3FasesData {
   bobinaNestingConfig?: BobinaNestingConfig | null;
   sobraAcabamentoConfig?: SobraAcabamentoConfig | null;
   chapaNestingPreview?: ChapaNestingPreviewData | null;
+  bobinaAcertoCm?: number;
+  bobinaMetrosLiquidos?: number;
+  bobinaEmendaFaixas?: number;
+  bobinaSobreposicaoCm?: number;
+  bobinaAjustadoNaBocaUtil?: boolean;
+  bobinaLarguraImpressaUtilCm?: number;
+  bobinaAlturaImpressaUtilCm?: number;
 }
 
 function r1(v: number): number {
@@ -169,6 +176,15 @@ export function buildSheetDiagramDataFromPlano(
     bobinaNestingConfig: plano.bobinaNestingConfig ?? null,
     sobraAcabamentoConfig: plano.sobraAcabamentoConfig ?? null,
     chapaNestingPreview: calc?.chapaNestingPreview ?? null,
+    bobinaAcertoCm: calc?.bobinaDiagnostico?.acertoMaquinaCm,
+    bobinaMetrosLiquidos: calc?.bobinaDiagnostico?.metrosLiquidos,
+    bobinaEmendaFaixas: calc?.bobinaDiagnostico?.precisaEmenda
+      ? calc.bobinaDiagnostico.numeroFaixas
+      : 1,
+    bobinaSobreposicaoCm: calc?.bobinaDiagnostico?.sobreposicaoEmendaCm ?? 1,
+    bobinaAjustadoNaBocaUtil: Boolean(calc?.bobinaDiagnostico?.ajustadoNaBocaUtil),
+    bobinaLarguraImpressaUtilCm: calc?.bobinaDiagnostico?.larguraImpressaUtilCm,
+    bobinaAlturaImpressaUtilCm: calc?.bobinaDiagnostico?.alturaImpressaUtilCm,
   };
 }
 
@@ -240,6 +256,10 @@ export function buildSheetDiagramDataFromOsPlano(
     bobinaNestingConfig: plano.bobinaNestingConfig ?? null,
     sobraAcabamentoConfig: plano.sobraAcabamentoConfig ?? null,
     chapaNestingPreview: null,
+    bobinaAcertoCm: plano.acertoBobinaCm ?? plano.bobinaNestingConfig?.acertoMaquinaCm ?? 40,
+    bobinaEmendaFaixas: plano.emendaFaixas ?? 1,
+    bobinaSobreposicaoCm: plano.sobreposicaoEmendaCm ?? plano.bobinaNestingConfig?.sobreposicaoEmendaCm ?? 1,
+    bobinaAjustadoNaBocaUtil: Boolean(plano.areaUtilAjustadaLabel || plano.bobinaNestingConfig?.ajustarNaBocaUtil),
   };
 }
 
@@ -629,6 +649,10 @@ function BobinaPlotterVersaWorksSvg({
   const gapMm = data.bobinaNestingConfig?.espacamentoPecasMm ?? 0;
   const gapCm = gapMm / 10;
   const bocaUtilCm = Math.max(10, bocaCm - roleteCm * 2);
+  const acertoCm = Math.max(0, data.bobinaAcertoCm ?? data.bobinaNestingConfig?.acertoMaquinaCm ?? 40);
+  const emendaFaixas = Math.max(1, data.bobinaEmendaFaixas ?? 1);
+  const ehEmenda = emendaFaixas > 1;
+  const sobrepCm = Math.max(0, data.bobinaSobreposicaoCm ?? data.bobinaNestingConfig?.sobreposicaoEmendaCm ?? 1);
 
   const sobraRes = calcularSobrasAcabamentoCm(
     data.comercialWCm,
@@ -639,47 +663,66 @@ function BobinaPlotterVersaWorksSvg({
   const pecaBrutaW = Math.max(1, sobraRes.larguraComSobraCm + sangriaCm * 2);
   const pecaBrutaH = Math.max(1, sobraRes.alturaComSobraCm + sangriaCm * 2);
 
-  const wNaBocaCm = data.rotated ? pecaBrutaH : pecaBrutaW;
+  const wNaBocaCm = data.bobinaAjustadoNaBocaUtil
+    ? bocaUtilCm
+    : data.rotated
+      ? pecaBrutaH
+      : pecaBrutaW;
   const compPecaCm = data.rotated ? pecaBrutaW : pecaBrutaH;
-  const colsNaBoca = Math.max(1, data.cols);
+  const colsNaBoca = ehEmenda ? 1 : Math.max(1, data.cols);
   const totalPecas = Math.max(1, (data.quantidadePecas ?? colsNaBoca) * data.paginasOuVias);
-  const totalLinhas = Math.max(1, Math.ceil(totalPecas / colsNaBoca));
+  const totalLinhas = ehEmenda
+    ? totalPecas * emendaFaixas
+    : Math.max(1, Math.ceil(totalPecas / colsNaBoca));
 
+  const metrosLiquidosCalc =
+    data.bobinaMetrosLiquidos !== undefined
+      ? data.bobinaMetrosLiquidos
+      : Math.round(((totalLinhas * compPecaCm + Math.max(0, totalLinhas - 1) * gapCm) / 100) * 1000) /
+        1000;
   const metrosLineares = Math.max(
     0.1,
-    data.metrosLinearesBobina || (totalLinhas * compPecaCm) / 100,
+    data.metrosLinearesBobina || metrosLiquidosCalc + acertoCm / 100,
   );
-  const avancoTotalCm = Math.max(compPecaCm, metrosLineares * 100);
   const maxLinhasDraw = Math.min(totalLinhas, 6);
-  const viewLenCm = Math.max(
-    compPecaCm + 12,
-    Math.min(avancoTotalCm, maxLinhasDraw * (compPecaCm + gapCm) + 12),
-  );
+  const visiblePrintCm =
+    maxLinhasDraw === totalLinhas
+      ? Math.max(compPecaCm, metrosLiquidosCalc * 100)
+      : maxLinhasDraw * (compPecaCm + gapCm);
+  const viewLenCm = Math.max(30, acertoCm + visiblePrintCm);
 
-  // Área do rolo dentro do viewBox 640×228
+  // Área do rolo dentro do viewBox 640×250 (com folga extra no rodapé para nunca cortar texto)
   const rollX = 56;
-  const rollY = 36;
+  const rollY = 38;
   const rollW = 556;
   const rollH = 148;
 
   const scaleY = rollH / bocaCm;
   const scaleX = rollW / viewLenCm;
-  const roletePx = Math.max(6, Math.min(18, r1(roleteCm * scaleY)));
+  const roletePx = Math.max(7, Math.min(18, r1(roleteCm * scaleY)));
   const utilTopY = rollY + roletePx;
   const utilH = Math.max(24, rollH - roletePx * 2);
+  const acertoPx = acertoCm > 0 ? Math.max(18, Math.min(90, r1(acertoCm * scaleX))) : 0;
+  const printStartX = rollX + acertoPx;
+  const printAvailW = Math.max(40, rollW - acertoPx - 4);
+  const printScaleX = printAvailW / Math.max(10, visiblePrintCm);
 
-  const larguraOcupadaCm = Math.min(
-    bocaUtilCm,
-    colsNaBoca * wNaBocaCm + Math.max(0, colsNaBoca - 1) * gapCm,
-  );
+  const larguraOcupadaCm = ehEmenda
+    ? bocaUtilCm
+    : Math.min(
+        bocaUtilCm,
+        colsNaBoca * wNaBocaCm + Math.max(0, colsNaBoca - 1) * gapCm,
+      );
   const sobraLateralCm = Math.max(0, Math.round((bocaUtilCm - larguraOcupadaCm) * 10) / 10);
 
-  const piecePxW = Math.max(16, r1(compPecaCm * scaleX));
-  const piecePxH = Math.max(
-    12,
-    Math.min(r1(wNaBocaCm * scaleY), (utilH - Math.max(0, colsNaBoca - 1) * 2) / colsNaBoca),
-  );
-  const gapPxX = Math.max(2, Math.min(10, r1(gapCm * scaleX)));
+  const piecePxW = Math.max(18, r1(compPecaCm * printScaleX));
+  const piecePxH = ehEmenda
+    ? Math.max(16, utilH - 4)
+    : Math.max(
+        12,
+        Math.min(r1(wNaBocaCm * scaleY), (utilH - Math.max(0, colsNaBoca - 1) * 2) / colsNaBoca),
+      );
+  const gapPxX = Math.max(2, Math.min(10, r1(gapCm * printScaleX)));
   const gapPxY = Math.max(2, Math.min(8, r1(gapCm * scaleY)));
 
   const hasSobraBorda = Boolean(sobraRes.enabled && sobraRes.resumo);
@@ -689,28 +732,38 @@ function BobinaPlotterVersaWorksSvg({
       ? t("Bainha")
       : t("Bolsa");
 
-  // Régua superior (6 marcações lineares em metros)
+  // Régua superior (6 marcações lineares em metros — batendo com o consumo total visível!)
   const ticksCount = 5;
+  const rulerTotalM = maxLinhasDraw === totalLinhas ? metrosLineares : viewLenCm / 100;
   const rulerTicks = Array.from({ length: ticksCount + 1 }, (_, i) => {
     const frac = i / ticksCount;
     const tx = r1(rollX + frac * rollW);
-    const metersVal = (viewLenCm * frac) / 100;
+    const metersVal = rulerTotalM * frac;
     return { tx, label: `${formatNumberBR(metersVal, 2, 2)} m` };
   });
 
+  const dispW = data.bobinaAjustadoNaBocaUtil
+    ? (data.bobinaLarguraImpressaUtilCm ?? Math.min(data.comercialWCm, bocaUtilCm))
+    : data.comercialWCm;
+  const dispH = data.bobinaAjustadoNaBocaUtil
+    ? (data.bobinaAlturaImpressaUtilCm ?? data.comercialHCm)
+    : data.comercialHCm;
+
   const renderedPieces: React.ReactNode[] = [];
   let pieceNum = 1;
+  const totalSlots = ehEmenda ? totalLinhas : totalPecas;
   for (let l = 0; l < maxLinhasDraw; l++) {
     for (let c = 0; c < Math.min(colsNaBoca, 8); c++) {
-      if (pieceNum > totalPecas) break;
-      const px = r1(rollX + 6 + l * (piecePxW + gapPxX));
+      if (pieceNum > totalSlots) break;
+      const px = r1(printStartX + 2 + l * (piecePxW + (ehEmenda ? 2 : gapPxX)));
       const py = r1(utilTopY + 2 + c * (piecePxH + gapPxY));
-      if (px + 10 > rollX + rollW - 4 || py + 8 > utilTopY + utilH) continue;
-      const clampedW = Math.min(piecePxW, rollX + rollW - 4 - px);
+      if (px + 10 > rollX + rollW - 2 || py + 8 > utilTopY + utilH) continue;
+      const clampedW = Math.min(piecePxW, rollX + rollW - 2 - px);
       const clampedH = Math.min(piecePxH, utilTopY + utilH - 1 - py);
       if (clampedW < 10 || clampedH < 8) continue;
 
       const innerPad = hasSobraBorda ? Math.min(5, clampedW * 0.14, clampedH * 0.18) : 0;
+      const faixaIdx = ((pieceNum - 1) % emendaFaixas) + 1;
 
       renderedPieces.push(
         <g key={pieceNum}>
@@ -720,11 +773,11 @@ function BobinaPlotterVersaWorksSvg({
             width={clampedW}
             height={clampedH}
             rx="2"
-            fill={hasSobraBorda ? pal.warnFill : pal.accentFill}
-            stroke={pal.accentStroke}
+            fill={ehEmenda ? pal.dangerFill : hasSobraBorda ? pal.warnFill : pal.accentFill}
+            stroke={ehEmenda ? pal.dangerStroke : pal.accentStroke}
             strokeWidth="1.2"
           />
-          {hasSobraBorda && clampedW > 18 && clampedH > 14 && (
+          {hasSobraBorda && !ehEmenda && clampedW > 18 && clampedH > 14 && (
             <rect
               x={r1(px + innerPad)}
               y={r1(py + innerPad)}
@@ -737,6 +790,17 @@ function BobinaPlotterVersaWorksSvg({
               strokeDasharray="3,2"
             />
           )}
+          {ehEmenda && faixaIdx < emendaFaixas && clampedW > 20 && (
+            <line
+              x1={r1(px + clampedW - 4)}
+              y1={py + 1}
+              x2={r1(px + clampedW - 4)}
+              y2={py + clampedH - 1}
+              stroke={pal.dangerStroke}
+              strokeWidth="1"
+              strokeDasharray="2.5,2"
+            />
+          )}
           {clampedW >= 24 && clampedH >= 14 && (
             <text
               x={px + clampedW / 2}
@@ -746,7 +810,7 @@ function BobinaPlotterVersaWorksSvg({
               fontWeight="800"
               fill={pal.ink}
             >
-              #{pieceNum}
+              {ehEmenda ? `${t("Faixa")} ${faixaIdx}/${emendaFaixas}` : `#${pieceNum}`}
             </text>
           )}
           {clampedW > 66 && clampedH > 28 && (
@@ -758,7 +822,9 @@ function BobinaPlotterVersaWorksSvg({
               fontWeight="600"
               fill={pal.subtle}
             >
-              {formatNumberBR(data.comercialWCm, 0, 1)}×{formatNumberBR(data.comercialHCm, 0, 1)} cm
+              {ehEmenda
+                ? `${t("Emenda")} (+${formatNumberBR(sobrepCm, 0, 1)}cm)`
+                : `${formatNumberBR(dispW, 0, 1)}×${formatNumberBR(dispH, 0, 1)} cm`}
             </text>
           )}
         </g>,
@@ -777,7 +843,7 @@ function BobinaPlotterVersaWorksSvg({
       : Math.min(100, Math.round((larguraOcupadaCm / bocaCm) * 1000) / 10);
 
   return (
-    <svg viewBox="0 0 640 228" className="block h-auto w-full">
+    <svg viewBox="0 0 640 248" className="block h-auto w-full">
       <defs>
         <pattern
           id={roleteHatchId}
@@ -800,13 +866,13 @@ function BobinaPlotterVersaWorksSvg({
       </defs>
 
       {/* Régua superior de avanço linear */}
-      <rect x={rollX} y="10" width={rollW} height="18" rx="2" fill={pal.rulerBg} stroke={pal.gridLine} strokeWidth="1" />
+      <rect x={rollX} y="14" width={rollW} height="18" rx="2" fill={pal.rulerBg} stroke={pal.gridLine} strokeWidth="1" />
       {rulerTicks.map((tk, idx) => (
         <g key={idx}>
-          <line x1={tk.tx} y1="22" x2={tk.tx} y2="28" stroke={pal.subtle} strokeWidth="1" />
+          <line x1={tk.tx} y1="26" x2={tk.tx} y2="32" stroke={pal.subtle} strokeWidth="1" />
           <text
             x={idx === 0 ? tk.tx + 2 : idx === rulerTicks.length - 1 ? tk.tx - 2 : tk.tx}
-            y="20"
+            y="24"
             textAnchor={idx === 0 ? "start" : idx === rulerTicks.length - 1 ? "end" : "middle"}
             fontSize="8"
             fontWeight="700"
@@ -816,8 +882,9 @@ function BobinaPlotterVersaWorksSvg({
           </text>
         </g>
       ))}
-      <text x={rollX + rollW / 2} y="8.5" textAnchor="middle" fontSize="8" fontWeight="800" fill={pal.accentText}>
-        {t("Avanço do Rolo →")} ({t("Consumo total:")} {formatNumberBR(metrosLineares, 2, 2)} m)
+      <text x={rollX + rollW / 2} y="10.5" textAnchor="middle" fontSize="8.3" fontWeight="800" fill={pal.accentText}>
+        {t("Avanço do Rolo →")} ({t("Peça")} {formatNumberBR(metrosLiquidosCalc, 2, 2)} m + {t("Acerto")}{" "}
+        {formatNumberBR(acertoCm / 100, 2, 2)} m = {formatNumberBR(metrosLineares, 2, 2)} m)
       </text>
 
       {/* Régua vertical esquerda (Boca da bobina) */}
@@ -846,20 +913,48 @@ function BobinaPlotterVersaWorksSvg({
       {/* Corpo da bobina */}
       <rect x={rollX} y={rollY} width={rollW} height={rollH} rx="2.5" fill={pal.sheetFill} stroke={pal.ink} strokeWidth="1.5" />
 
+      {/* Faixa de Acerto Inicial da máquina (ex.: 40 cm) */}
+      {acertoPx > 0 && (
+        <g>
+          <rect
+            x={rollX + 1}
+            y={utilTopY}
+            width={Math.max(12, acertoPx - 2)}
+            height={utilH}
+            fill={`url(#${sobraHatchId})`}
+            stroke={pal.subtle}
+            strokeWidth="0.9"
+            strokeDasharray="3,2"
+          />
+          <text
+            x={rollX + acertoPx / 2}
+            y={utilTopY + utilH / 2}
+            textAnchor="middle"
+            fontSize="7.4"
+            fontWeight="800"
+            fill={pal.muted}
+            transform={`rotate(-90 ${rollX + acertoPx / 2} ${utilTopY + utilH / 2})`}
+          >
+            {t("Acerto")} {formatNumberBR(acertoCm, 0, 0)}cm
+          </text>
+        </g>
+      )}
+
       {/* Faixa superior e inferior de roletes (Pinch Rollers) */}
       <rect x={rollX} y={rollY} width={rollW} height={roletePx} fill={`url(#${roleteHatchId})`} stroke={pal.gripperStroke} strokeWidth="0.7" />
       <rect x={rollX} y={rollY + rollH - roletePx} width={rollW} height={roletePx} fill={`url(#${roleteHatchId})`} stroke={pal.gripperStroke} strokeWidth="0.7" />
-      <text x={rollX + rollW - 6} y={rollY + roletePx - 2} textAnchor="end" fontSize="6.8" fontWeight="800" fill={pal.gripperText}>
+      <rect x={rollX + rollW - 64} y={rollY + 0.5} width="62" height={Math.max(9, roletePx - 1)} rx="2" fill={pal.sheetFill} opacity="0.92" />
+      <text x={rollX + rollW - 33} y={rollY + Math.max(7.5, roletePx - 2)} textAnchor="middle" fontSize="6.8" fontWeight="800" fill={pal.gripperText}>
         {t("Roletes")} {formatNumberBR(roleteCm, 0, 1)}cm
       </text>
 
       {/* Faixa de sobra lateral */}
-      {wasteBandH >= 12 && sobraLateralCm >= 2 && (
+      {!ehEmenda && wasteBandH >= 12 && sobraLateralCm >= 2 && (
         <g>
           <rect
-            x={rollX + 2}
+            x={printStartX + 1}
             y={usedBottomY + 1}
-            width={rollW - 4}
+            width={Math.max(20, rollW - acertoPx - 3)}
             height={wasteBandH}
             fill={`url(#${sobraHatchId})`}
             stroke={pal.hatchStroke}
@@ -867,7 +962,7 @@ function BobinaPlotterVersaWorksSvg({
             strokeDasharray="3,2"
           />
           <text
-            x={rollX + rollW / 2}
+            x={printStartX + (rollW - acertoPx) / 2}
             y={usedBottomY + wasteBandH / 2 + 3}
             textAnchor="middle"
             fontSize="8"
@@ -887,21 +982,25 @@ function BobinaPlotterVersaWorksSvg({
         <g>
           <rect x={rollX + rollW - 92} y={utilTopY + 6} width="84" height="20" rx="4" fill={pal.sheetFill} stroke={pal.accentStroke} strokeWidth="1" />
           <text x={rollX + rollW - 50} y={utilTopY + 19} textAnchor="middle" fontSize="8" fontWeight="800" fill={pal.accentText}>
-            +{totalPecas - Math.min(totalPecas, maxLinhasDraw * colsNaBoca)} {t("pçs no rolo")}
+            +{totalSlots - Math.min(totalSlots, maxLinhasDraw * colsNaBoca)} {ehEmenda ? t("faixas") : t("pçs no rolo")}
           </text>
         </g>
       )}
 
-      {/* Rodapé técnico */}
-      <text x="320" y="203" textAnchor="middle" fontSize="8.8" fontWeight="800" fill={pal.ink}>
-        {colsNaBoca} {t("por largura")} ({data.rotated ? t("Rot. 90°") : "0°"}) • {t("Consumo:")}{" "}
-        {formatNumberBR(metrosLineares, 2, 2)} m ({formatNumberBR(data.metrosQuadradosTotais ?? 0, 2, 2)} m²) •{" "}
+      {/* Rodapé técnico com espaço confortável (nunca corta!) */}
+      <text x="320" y="212" textAnchor="middle" fontSize="8.8" fontWeight="800" fill={ehEmenda ? pal.dangerText : pal.ink}>
+        {ehEmenda
+          ? `${t("EMENDA:")} ${emendaFaixas} ${t("faixas")} (${t("sobrep.")} ${formatNumberBR(sobrepCm, 0, 1)} cm)`
+          : `${colsNaBoca} ${t("por largura")} (${data.rotated ? t("Rot. 90°") : "0°"})`}{" "}
+        • {t("Consumo:")} {formatNumberBR(metrosLineares, 2, 2)} m ({formatNumberBR(data.metrosQuadradosTotais ?? 0, 2, 2)} m²) •{" "}
         {t("Aprov.:")} {formatNumberBR(aproPct, 1, 1)}%
       </text>
-      <text x="320" y="218" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={hasSobraBorda ? pal.warnText : pal.muted}>
-        {t("Peça:")} {formatNumberBR(data.comercialWCm, 0, 1)}×{formatNumberBR(data.comercialHCm, 0, 1)} cm
-        {hasSobraBorda ? ` • ${sobraTipoLabel}: ${sobraRes.resumo} → ${formatNumberBR(sobraRes.larguraComSobraCm, 0, 1)}×${formatNumberBR(sobraRes.alturaComSobraCm, 0, 1)} cm` : ""}
-        {` • ${t("Útil:")} ${formatNumberBR(bocaUtilCm, 0, 1)} cm • ${t("Espaço:")} ${formatNumberBR(gapMm, 0, 1)} mm`}
+      <text x="320" y="229" textAnchor="middle" fontSize="8.2" fontWeight="700" fill={hasSobraBorda ? pal.warnText : pal.muted}>
+        {data.bobinaAjustadoNaBocaUtil
+          ? `${t("Impressão ajustada:")} ${formatNumberBR(dispW, 0, 1)}×${formatNumberBR(dispH, 0, 1)} cm (${t("sem emenda")})`
+          : `${t("Peça:")} ${formatNumberBR(data.comercialWCm, 0, 1)}×${formatNumberBR(data.comercialHCm, 0, 1)} cm`}
+        {hasSobraBorda ? ` • ${sobraTipoLabel}: ${sobraRes.resumo}` : ""}
+        {` • ${t("Acerto:")} ${formatNumberBR(acertoCm, 0, 0)} cm • ${t("Útil:")} ${formatNumberBR(bocaUtilCm, 0, 1)} cm`}
       </text>
     </svg>
   );

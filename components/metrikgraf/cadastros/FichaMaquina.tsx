@@ -1012,10 +1012,14 @@ export function FichaMaquina({
                   ? t("chapas / pçs")
                   : t("folhas máq.")
             })`}
-            hint={t("Desperdício inicial por ordem")}
+            hint={
+              machine.tipo_alimentacao === "bobina_rolo"
+                ? t("Desperdício inicial por ordem (ex: 0,4 m = 40 cm)")
+                : t("Desperdício inicial por ordem")
+            }
             value={machine.perda_acerto_fixa}
             min={0}
-            step={0.5}
+            step={machine.tipo_alimentacao === "bobina_rolo" ? 0.1 : 1}
             onValueChange={(v) => onChange({ ...machine, perda_acerto_fixa: v })}
           />
           <PercentField label={t("Perda Variável de Tiragem")} step={0.5} value={machine.perda_variavel_pct} onValueChange={(v) => onChange({ ...machine, perda_variavel_pct: v })} />

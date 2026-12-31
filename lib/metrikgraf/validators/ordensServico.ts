@@ -131,6 +131,10 @@ export const OsPlanoSnapshotSchema = z.object({
   corteChapaConfig: CorteChapaConfigSchema.nullable().optional(),
   bobinaNestingConfig: BobinaNestingConfigSchema.nullable().optional(),
   sobraAcabamentoConfig: SobraAcabamentoConfigSchema.nullable().optional(),
+  acertoBobinaCm: z.number().finite().nonnegative().nullable().optional(),
+  emendaFaixas: z.number().int().min(1).nullable().optional(),
+  sobreposicaoEmendaCm: z.number().finite().nonnegative().nullable().optional(),
+  areaUtilAjustadaLabel: z.string().nullable().optional(),
   instrucaoAlmoxarifado: z.string().default(""),
   estruturaMetalon: OsEstruturaMetalonSnapshotSchema.nullable().optional().default(null),
 });

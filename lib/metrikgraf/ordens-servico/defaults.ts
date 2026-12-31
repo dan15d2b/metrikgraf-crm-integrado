@@ -828,17 +828,38 @@ export function buildOrdemServicoFromOrcamento(params: {
       const resolvedSobraCfg = planoDraft.sobraAcabamentoConfig?.enabled
         ? planoDraft.sobraAcabamentoConfig
         : null;
-      const setupExtraTexto =
-        substratoTipo === "chapa"
-          ? formatCorteChapaResumoOs(resolvedCorteChapa)
-          : substratoTipo === "bobina"
-            ? formatBobinaSetupResumoOs(
-                resolvedBobinaCfg,
-                resolvedSobraCfg,
-                planoDraft.larguraCm,
-                planoDraft.alturaCm,
-              )
-            : "";
+      const bobDiag = calcPlano?.bobinaDiagnostico ?? null;
+      const acertoBobCm = bobDiag?.acertoMaquinaCm ?? null;
+      const emendaFaixas = bobDiag?.precisaEmenda ? bobDiag.numeroFaixas : null;
+      const sobrepEmendaCm = bobDiag?.precisaEmenda ? bobDiag.sobreposicaoEmendaCm : null;
+      const areaUtilAjustadaLabel = bobDiag?.ajustadoNaBocaUtil
+        ? `Área útil ajustada: ${formatNumberBR(bobDiag.larguraImpressaUtilCm, 0, 1)}×${formatNumberBR(bobDiag.alturaImpressaUtilCm, 0, 1)} cm (boca útil ${formatNumberBR(bobDiag.bocaUtilCm, 0, 1)} cm • sem emenda)`
+        : null;
+
+      const setupExtraParts: string[] = [];
+      if (substratoTipo === "chapa") {
+        const cTxt = formatCorteChapaResumoOs(resolvedCorteChapa);
+        if (cTxt) setupExtraParts.push(cTxt);
+      } else if (substratoTipo === "bobina") {
+        const bTxt = formatBobinaSetupResumoOs(
+          resolvedBobinaCfg,
+          resolvedSobraCfg,
+          planoDraft.larguraCm,
+          planoDraft.alturaCm,
+        );
+        if (bTxt) setupExtraParts.push(bTxt);
+        if (acertoBobCm !== null) {
+          setupExtraParts.push(`Acerto ${formatNumberBR(acertoBobCm, 0, 0)} cm`);
+        }
+        if (areaUtilAjustadaLabel) {
+          setupExtraParts.push(areaUtilAjustadaLabel);
+        } else if (emendaFaixas && emendaFaixas > 1) {
+          setupExtraParts.push(
+            `Emenda ${emendaFaixas} faixas (sobreposição ${formatNumberBR(sobrepEmendaCm ?? 1, 0, 1)} cm)`,
+          );
+        }
+      }
+      const setupExtraTexto = setupExtraParts.join(" • ");
 
       return {
         planoId: uniquePlanoId,
@@ -893,6 +914,10 @@ export function buildOrdemServicoFromOrcamento(params: {
         corteChapaConfig: resolvedCorteChapa,
         bobinaNestingConfig: resolvedBobinaCfg,
         sobraAcabamentoConfig: resolvedSobraCfg,
+        acertoBobinaCm: acertoBobCm,
+        emendaFaixas,
+        sobreposicaoEmendaCm: sobrepEmendaCm,
+        areaUtilAjustadaLabel,
         instrucaoAlmoxarifado: buildInstrucaoAlmoxarifado({
           substratoTipo,
           folhasInteirasEstoque: folhasInteiras,

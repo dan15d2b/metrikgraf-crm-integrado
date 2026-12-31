@@ -9,6 +9,7 @@ import {
   SheetDiagram3Fases,
 } from "@/components/metrikgraf/shared/SheetDiagram3Fases";
 import type { MachineRecord, SubstrateRecord } from "@/lib/metrikgraf/cadastros/defaults";
+import { buildSubstrateProfileGroups } from "@/lib/metrikgraf/catalog/substrateVariations";
 import { calcularNestingBobina } from "@/lib/metrikgraf/engine";
 import { calcularOrcamentoCompleto } from "@/lib/metrikgraf/orcamentos/calculator";
 import {
@@ -405,6 +406,113 @@ describe("Nesting Dinâmico — Chapa (Serra / Router CNC / Laser), Bobina (Plot
     expect(screen.getByTestId("nesting-diagram-bobina")).toBeTruthy();
     expect(screen.getByText(/Plotter \/ Bobina/i)).toBeTruthy();
     expect(screen.getByText(/Bolsa:/i)).toBeTruthy();
+  });
+
+  it("banner 100x150 com bolsa 12cm (100x174) na bobina 100cm (98cm úteis) NÃO emenda sozinho e calcula 1,74m + 0,40m = 2,14m", () => {
+    const subLona100: SubstrateRecord = {
+      ...SUB_LONA,
+      id: "sub-lona-100",
+      preset_origem_codigo: "SUB-LONA-100",
+      nome: "Lona Frontlight 340g Brilho",
+      largura_mm: 1000,
+    };
+    const subLona120: SubstrateRecord = {
+      ...SUB_LONA,
+      id: "sub-lona-120",
+      preset_origem_codigo: "SUB-LONA-120",
+      nome: "Lona Frontlight 340g Brilho",
+      largura_mm: 1200,
+    };
+    const cat = {
+      substrates: [subLona100, subLona120],
+      machines: [MAQ_PLOTTER],
+      finishes: [],
+    };
+
+    // 1) Mídia 100cm escolhida manualmente -> NÃO emenda, avisa 98cm úteis e consome 1,74 + 0,40 = 2,14m
+    const orc100 = createBlankOrcamento({ nextNumeroSeq: 2010, catalog: cat });
+    orc100.itens[0]!.quantidade = 1;
+    orc100.itens[0]!.sangriaMm = 0;
+    orc100.itens[0]!.planos[0] = {
+      ...orc100.itens[0]!.planos[0]!,
+      larguraCm: 100,
+      alturaCm: 150,
+      cores: "4x0",
+      substratoCodigo: subLona100.id,
+      substratoNome: subLona100.nome,
+      substratoFormatoModo: "especifico",
+      maquinaCodigo: MAQ_PLOTTER.preset_origem_codigo ?? null,
+      maquinaNome: MAQ_PLOTTER.nome,
+      sobraAcabamentoConfig: {
+        enabled: true,
+        tipoSobra: "bolsa",
+        modo: "cima_baixo",
+        valorCm: 12,
+        ladoUnico: "cima",
+        cimaCm: 12,
+        baixoCm: 12,
+        esquerdaCm: 0,
+        direitaCm: 0,
+      },
+    };
+
+    const res100 = calcularOrcamentoCompleto(orc100, cat, DEFAULT_CONFIG_FINANCEIRA_COMPLETA);
+    const p100 = res100.itens[0]!.planos[0]!;
+    expect(p100.bobinaDiagnostico?.precisaEmenda).toBe(false);
+    expect(p100.bobinaDiagnostico?.limiteMotivo).toBe("roletes_boca_util");
+    expect(p100.bobinaDiagnostico?.ajustadoNaBocaUtil).toBe(true);
+    expect(p100.bobinaDiagnostico?.larguraImpressaUtilCm).toBe(98);
+    expect(p100.bobinaDiagnostico?.acertoMaquinaCm).toBe(40);
+    expect(p100.metrosLinearesBobina).toBeCloseTo(2.14, 2);
+
+    // 2) Se o operador escolher explicitamente emendar -> usa sobreposição de 1 cm (padrão RIP)
+    orc100.itens[0]!.planos[0]!.bobinaNestingConfig = {
+      margemRoletesCm: 1,
+      espacamentoPecasMm: 0,
+      acertoMaquinaCm: 40,
+      sobreposicaoEmendaCm: 1,
+      confirmarEmenda: true,
+    };
+    const resEmenda = calcularOrcamentoCompleto(orc100, cat, DEFAULT_CONFIG_FINANCEIRA_COMPLETA);
+    const pEmenda = resEmenda.itens[0]!.planos[0]!;
+    expect(pEmenda.bobinaDiagnostico?.precisaEmenda).toBe(true);
+    expect(pEmenda.bobinaDiagnostico?.sobreposicaoEmendaCm).toBe(1);
+    expect(pEmenda.bobinaDiagnostico?.emendaConfirmada).toBe(true);
+
+    // 3) No modo Auto entre 1,00m (98cm útil) e 1,20m (118cm útil) -> Auto prioriza 1,20m inteira sem corte/emenda!
+    const lonaProfileKey = buildSubstrateProfileGroups([subLona100, subLona120])[0]!.profileKey;
+    const orcAuto = createBlankOrcamento({ nextNumeroSeq: 2011, catalog: cat });
+    orcAuto.itens[0]!.quantidade = 1;
+    orcAuto.itens[0]!.sangriaMm = 0;
+    orcAuto.itens[0]!.planos[0] = {
+      ...orcAuto.itens[0]!.planos[0]!,
+      larguraCm: 100,
+      alturaCm: 150,
+      cores: "4x0",
+      substratoPerfilKey: lonaProfileKey,
+      substratoCodigo: subLona100.id,
+      substratoNome: subLona100.nome,
+      substratoFormatoModo: "auto_melhor",
+      maquinaCodigo: MAQ_PLOTTER.preset_origem_codigo ?? null,
+      maquinaNome: MAQ_PLOTTER.nome,
+      sobraAcabamentoConfig: {
+        enabled: true,
+        tipoSobra: "bolsa",
+        modo: "cima_baixo",
+        valorCm: 12,
+        ladoUnico: "cima",
+        cimaCm: 12,
+        baixoCm: 12,
+        esquerdaCm: 0,
+        direitaCm: 0,
+      },
+    };
+    const resAuto = calcularOrcamentoCompleto(orcAuto, cat, DEFAULT_CONFIG_FINANCEIRA_COMPLETA);
+    const pAuto = resAuto.itens[0]!.planos[0]!;
+    expect(pAuto.bobinaDiagnostico?.bocaBobinaCm).toBe(120);
+    expect(pAuto.bobinaDiagnostico?.precisaEmenda).toBe(false);
+    expect(pAuto.bobinaDiagnostico?.ajustadoNaBocaUtil).toBe(false);
+    expect(pAuto.metrosLinearesBobina).toBeCloseTo(2.14, 2);
   });
 
   it("exibe alerta de segurança quando PVC é selecionado em Corte a Laser na barra de chapa", () => {

@@ -13,6 +13,11 @@ export interface BobinaNestingInput {
   perdaInicialMetros?: number;
   /** "auto" escolhe a orientação de menor consumo; "0" fixa 0°; "90" força giro de 90°. */
   rotacaoModo?: "auto" | "0" | "90";
+  /**
+   * Quando true e a peça cabe na boca física da bobina (ex.: 100 cm) passando apenas dos roletes (ex.: 98 cm úteis),
+   * encaixa 1 peça inteira ajustada na boca útil em vez de fatiar com emenda.
+   */
+  ajustarNaBocaUtil?: boolean;
 }
 
 export interface FaixaBobinaItem {
@@ -38,6 +43,14 @@ export interface ResultadoNestingBobina {
   metrosQuadradosTotais: number;
   aproveitamentoBocaPct: number;
   retalhoLateralCm: number;
+  /** True quando a peça excede a boca útil apenas pelos roletes (cabe na boca física da mídia). */
+  cabeNaBocaFisica?: boolean;
+  /** True quando foi mantida inteira ajustada à boca útil (ex.: 98 cm) sem emenda. */
+  ajustadoNaBocaUtil?: boolean;
+  /** Largura efetiva impressa na boca (ex.: 98 cm quando ajustado à boca útil). */
+  larguraImpressaUtilCm?: number;
+  /** Sobreposição de emenda usada (cm). */
+  sobreposicaoEmendaCm?: number;
   faixas: FaixaBobinaItem[];
 }
 
@@ -62,6 +75,10 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
   const cabeGirado = pecaBrutaHCm <= bocaUtilCm;
   const permiteNormalSemEmenda = cabeNormal && rotacaoModo !== "90";
   const permiteGiradoSemEmenda = cabeGirado && rotacaoModo !== "0";
+
+  const cabeFisicaNormal = pecaBrutaWCm <= input.bocaBobinaCm + 0.01 && rotacaoModo !== "90";
+  const cabeFisicaGirado = pecaBrutaHCm <= input.bocaBobinaCm + 0.01 && rotacaoModo !== "0";
+  const cabeNaBocaFisica = cabeFisicaNormal || cabeFisicaGirado;
 
   if (permiteNormalSemEmenda || permiteGiradoSemEmenda) {
     const cols0 = permiteNormalSemEmenda
@@ -112,7 +129,55 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
       metrosQuadradosTotais,
       aproveitamentoBocaPct,
       retalhoLateralCm: round(Math.max(0, bocaUtilCm - larguraOcupada), 1),
+      cabeNaBocaFisica: true,
+      ajustadoNaBocaUtil: false,
+      larguraImpressaUtilCm: wNaBoca,
+      sobreposicaoEmendaCm: round(emendaCm, 2),
       faixas,
+    };
+  }
+
+  // Peça cabe na boca física (ex.: 100 cm) e só ultrapassou pela margem dos roletes (ex.: 98 cm úteis):
+  // quando ajustarNaBocaUtil = true, imprime inteira na boca útil sem emenda.
+  if (input.ajustarNaBocaUtil && cabeNaBocaFisica) {
+    const usar90 =
+      cabeFisicaNormal && cabeFisicaGirado
+        ? pecaBrutaWCm < pecaBrutaHCm
+        : !cabeFisicaNormal;
+    const compPecaCm = usar90 ? pecaBrutaWCm : pecaBrutaHCm;
+    const metrosLinearesLiquidos = round((qty * compPecaCm + Math.max(0, qty - 1) * gapCm) / 100, 3);
+    const metrosLinearesBrutos = round(metrosLinearesLiquidos + perdaM, 3);
+    const metrosQuadradosTotais = round(metrosLinearesBrutos * (input.bocaBobinaCm / 100), 3);
+    const aproveitamentoBocaPct = round(Math.min(100, (bocaUtilCm / input.bocaBobinaCm) * 100), 1);
+
+    return {
+      bocaBobinaCm: input.bocaBobinaCm,
+      bocaUtilCm,
+      pecaBrutaWCm,
+      pecaBrutaHCm,
+      rotacionada90: usar90,
+      precisaEmenda: false,
+      numeroFaixas: 1,
+      colunasPorBoca: 1,
+      metrosLinearesLiquidos,
+      metrosLinearesPerda: perdaM,
+      metrosLinearesBrutos,
+      metrosQuadradosTotais,
+      aproveitamentoBocaPct,
+      retalhoLateralCm: 0,
+      cabeNaBocaFisica: true,
+      ajustadoNaBocaUtil: true,
+      larguraImpressaUtilCm: bocaUtilCm,
+      sobreposicaoEmendaCm: round(emendaCm, 2),
+      faixas: [
+        {
+          indice: 1,
+          larguraNaBocaCm: bocaUtilCm,
+          comprimentoMetro: round(compPecaCm / 100, 3),
+          rotacionada90: usar90,
+          ehEmenda: false,
+        },
+      ],
     };
   }
 
@@ -158,6 +223,10 @@ export function calcularNestingBobina(input: BobinaNestingInput): ResultadoNesti
     metrosQuadradosTotais,
     aproveitamentoBocaPct,
     retalhoLateralCm: round(Math.max(0, bocaUtilCm - larguraCadaFaixa), 1),
+    cabeNaBocaFisica,
+    ajustadoNaBocaUtil: false,
+    larguraImpressaUtilCm: larguraCadaFaixa,
+    sobreposicaoEmendaCm: round(emendaCm, 2),
     faixas,
   };
 }
