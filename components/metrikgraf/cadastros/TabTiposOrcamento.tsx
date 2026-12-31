@@ -18,9 +18,20 @@ import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
 } from "@/lib/metrikgraf/catalog/substrateVariations";
-import { MOTORES_ORCAMENTO_OPTIONS, type MotorOrcamentoId } from "@/lib/metrikgraf/orcamentos/compatibilidade";
+import {
+  filtrarMaquinasCompativeis,
+  filtrarSubstratosCompativeis,
+  MOTORES_ORCAMENTO_OPTIONS,
+  resolverMotorOrcamento,
+  type MotorOrcamentoId,
+} from "@/lib/metrikgraf/orcamentos/compatibilidade";
+import { getTipoMotorProfile } from "@/lib/metrikgraf/cadastros/tipoOrcamentoProfile";
 import { getMachineDensityModes } from "@/lib/metrikgraf/orcamentos/calculator";
 import { formatBRL } from "@/lib/metrikgraf/format";
+import {
+  TipoOrcamentoConfigEspecifica,
+  type TipoOrcamentoExtraConfig,
+} from "./TipoOrcamentoConfigEspecifica";
 import type { MachineRecord, SubstrateRecord, FinishRecord } from "./types";
 
 export interface TipoOrcamentoPlanoConfig {
@@ -76,8 +87,19 @@ export interface TipoOrcamentoItem {
     num_vias_padrao?: number;
     folhas_por_bloco_padrao?: number;
     paginas_por_caderno?: number;
-    banner_config?: Record<string, unknown>;
-    lona_ilhos_config?: Record<string, unknown>;
+    materiais_mais_usados_keys?: string[];
+    sobra_acabamento_padrao?: TipoOrcamentoExtraConfig["sobra_acabamento_padrao"];
+    bobina_nesting_padrao?: TipoOrcamentoExtraConfig["bobina_nesting_padrao"];
+    corte_chapa_padrao?: TipoOrcamentoExtraConfig["corte_chapa_padrao"];
+    chapa_modo_cobranca_padrao?: TipoOrcamentoExtraConfig["chapa_modo_cobranca_padrao"];
+    metalon_config_padrao?: TipoOrcamentoExtraConfig["metalon_config_padrao"];
+    bloco_capa_contracapa_padrao?: TipoOrcamentoExtraConfig["bloco_capa_contracapa_padrao"];
+    banner_config?: TipoOrcamentoExtraConfig["banner_config"];
+    lona_ilhos_config?: TipoOrcamentoExtraConfig["lona_ilhos_config"];
+    adesivo_config?: TipoOrcamentoExtraConfig["adesivo_config"];
+    fita_dupla_face_config?: TipoOrcamentoExtraConfig["fita_dupla_face_config"];
+    editorial_config?: TipoOrcamentoExtraConfig["editorial_config"];
+    chapa_config?: TipoOrcamentoExtraConfig["chapa_config"];
     planos_padrao_json?: TipoOrcamentoPlanoConfig[];
     acabamentos_padrao_codigos?: string[];
   };
@@ -105,7 +127,7 @@ export function TabTiposOrcamento({
   items,
   machines,
   substrates,
-  finishes: _finishes,
+  finishes,
   onRefresh,
 }: TabTiposOrcamentoProps) {
   const t = useT();
@@ -142,14 +164,8 @@ export function TabTiposOrcamento({
   const handleToggleAtivoCard = async (item: TipoOrcamentoItem) => {
     setTogglingId(item.id);
     try {
-      await apiClient.put(`/api/v1/products/${item.id}`, {
-        id: item.id,
-        codigo: item.codigo,
-        nome: normalizeDisplayName(item.nome),
-        descricao: item.descricao ?? null,
-        categoria: item.categoria,
+      await apiClient.patch(`/api/v1/products/${item.id}`, {
         ativo: !item.ativo,
-        config_tecnica_grafica: item.config_tecnica_grafica,
       });
       toast.success(
         item.ativo ? t("Tipo de orçamento inativado.") : t("Tipo de orçamento reativado!"),
@@ -174,6 +190,88 @@ export function TabTiposOrcamento({
     () => machines.filter((m) => m.ativo !== false),
     [machines],
   );
+
+  // Perfil dinâmico do motor ativo no modal (elimina campos genéricos em TODOS os tipos)
+  const editingRegraMotor = useMemo(() => {
+    if (!editingItem) return null;
+    return resolverMotorOrcamento({
+      motorExplicito: editingItem.config_tecnica_grafica?.motor_calculo ?? null,
+      categoria: editingItem.categoria ?? null,
+      nomeProduto: editingItem.nome ?? null,
+    });
+  }, [editingItem]);
+
+  const editingMotorProfile = useMemo(
+    () => getTipoMotorProfile(editingRegraMotor?.motor ?? "impressos"),
+    [editingRegraMotor],
+  );
+
+  const compatibleSubstrateGroupsForModal = useMemo(() => {
+    if (!editingRegraMotor) return substrateProfileGroups;
+    const compatSubs = filtrarSubstratosCompativeis(
+      substrates.filter((s) => s.ativo !== false),
+      editingRegraMotor,
+    );
+    const groups = buildSubstrateProfileGroups(compatSubs).sort((a, b) =>
+      a.profileName.localeCompare(b.profileName, "pt-BR"),
+    );
+    return groups.length > 0 ? groups : substrateProfileGroups;
+  }, [editingRegraMotor, substrates, substrateProfileGroups]);
+
+  const compatibleMachinesForModal = useMemo(() => {
+    if (!editingRegraMotor) return activeMachines;
+    const base = filtrarMaquinasCompativeis(activeMachines, editingRegraMotor);
+    if (!editingMotorProfile.incluirMaquinasCorteCnc) return base;
+    const cncLaser = activeMachines.filter((m) => {
+      const cat = (m.categoria ?? "").toLowerCase();
+      return cat === "router_cnc" || cat === "laser" || m.tipo_alimentacao === "corte_cnc";
+    });
+    const seen = new Set(base.map((m) => m.id));
+    return [...base, ...cncLaser.filter((m) => !seen.has(m.id))];
+  }, [editingRegraMotor, editingMotorProfile.incluirMaquinasCorteCnc, activeMachines]);
+
+  const handleMotorChange = (nextMotor: MotorOrcamentoId) => {
+    const prof = getTipoMotorProfile(nextMotor);
+    setEditingItem((prev) => {
+      if (!prev) return prev;
+      const prevCfg = prev.config_tecnica_grafica ?? {};
+      const prevPlanos = prevCfg.planos_padrao_json ?? [];
+      const nextPlanos: TipoOrcamentoPlanoConfig[] =
+        prevPlanos.length > 0
+          ? prevPlanos.map((pl, idx) => ({
+              ...pl,
+              nome: pl.nome.trim() ? pl.nome : idx === 0 ? prof.nomePlanoPadrao : `Plano ${idx + 1}`,
+              aplicacao: prof.aplicacaoPadrao,
+              cores: pl.cores || prof.coresPadrao,
+              paginas: prof.mostrarPaginasNoPlano ? (pl.paginas ?? 1) : 1,
+            }))
+          : [
+              {
+                nome: prof.nomePlanoPadrao,
+                aplicacao: prof.aplicacaoPadrao,
+                largura_mm: Math.round(prof.larguraPadraoCm * 10),
+                altura_mm: Math.round(prof.alturaPadraoCm * 10),
+                paginas: 1,
+                cores: prof.coresPadrao,
+                familia_maquina: "grande_formato",
+                familia_substrato: "bobinas_vinis",
+              },
+            ];
+      return {
+        ...prev,
+        categoria: prof.categoriaSugerida,
+        config_tecnica_grafica: {
+          ...prevCfg,
+          motor_calculo: nextMotor,
+          processo_impressao: prof.processoSugerido,
+          exige_paginas: prof.mostrarCheckPaginado,
+          exige_vias: prof.mostrarCheckVias,
+          trava_fibra: prof.mostrarCheckTravaFibra ? Boolean(prevCfg.trava_fibra) : false,
+          planos_padrao_json: nextPlanos,
+        },
+      };
+    });
+  };
 
   const updateCfg = (patch: Partial<NonNullable<TipoOrcamentoItem["config_tecnica_grafica"]>>) => {
     setEditingItem((prev) =>
@@ -223,21 +321,36 @@ export function TabTiposOrcamento({
 
     setSaving(true);
     try {
-      const payload = {
-        id: editingItem.id,
-        codigo: editingItem.codigo || `PROD-${Date.now().toString(36).toUpperCase()}`,
+      const normalizedPlanos = (editingItem.config_tecnica_grafica?.planos_padrao_json ?? []).map(
+        (pl, idx) => ({
+          ...pl,
+          nome:
+            pl.nome.trim() ||
+            (idx === 0 ? editingMotorProfile.nomePlanoPadrao : `Plano ${String(idx + 1).padStart(2, "0")}`),
+        }),
+      );
+      const nextCfg = {
+        ...editingItem.config_tecnica_grafica,
+        motor_calculo: editingRegraMotor?.motor ?? editingItem.config_tecnica_grafica?.motor_calculo,
+        planos_padrao_json: normalizedPlanos,
+      };
+      const basePayload = {
+        codigo: editingItem.codigo?.trim() || `PROD-${Date.now().toString(36).toUpperCase()}`,
         nome: editingItem.nome.trim(),
-        descricao: editingItem.descricao?.trim() || null,
+        descricao: editingItem.descricao?.trim() || undefined,
         categoria: editingItem.categoria,
         ativo: editingItem.ativo,
-        config_tecnica_grafica: editingItem.config_tecnica_grafica,
+        config_tecnica_grafica: nextCfg,
       };
 
       if (editingItem.id && !editingItem.id.startsWith("novo-")) {
-        await apiClient.put(`/api/v1/products/${editingItem.id}`, payload);
+        await apiClient.patch(`/api/v1/products/${editingItem.id}`, basePayload);
         toast.success(t("Modelo de orçamento atualizado com sucesso!"));
       } else {
-        await apiClient.post(`/api/v1/products`, payload);
+        await apiClient.post(`/api/v1/products`, {
+          ...basePayload,
+          preco_cents: editingItem.preco_cents ?? 0,
+        });
         toast.success(t("Novo modelo de orçamento cadastrado!"));
       }
 
@@ -576,20 +689,13 @@ export function TabTiposOrcamento({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold">{t("Motor de Cálculo (Compatibilidade)")}</label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">{t("Motor de Cálculo (define regras, materiais e campos do orçamento)")}</label>
                   <select
-                    value={(editingItem.config_tecnica_grafica as Record<string, unknown> | undefined)?.motor_calculo as string ?? "impressos"}
-                    onChange={(e) =>
-                      setEditingItem({
-                        ...editingItem,
-                        config_tecnica_grafica: {
-                          ...editingItem.config_tecnica_grafica,
-                          motor_calculo: e.target.value as MotorOrcamentoId,
-                        } as TipoOrcamentoItem["config_tecnica_grafica"],
-                      })
-                    }
+                    data-testid="tipo-select-motor"
+                    value={editingRegraMotor?.motor ?? "impressos"}
+                    onChange={(e) => handleMotorChange(e.target.value as MotorOrcamentoId)}
                     className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-hidden"
                     style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-accent)" }}
                   >
@@ -599,21 +705,36 @@ export function TabTiposOrcamento({
                       </option>
                     ))}
                   </select>
+                  {(() => {
+                    const descMotor = MOTORES_ORCAMENTO_OPTIONS.find(
+                      (m) => m.id === (editingRegraMotor?.motor ?? "impressos"),
+                    )?.descricao;
+                    return descMotor ? (
+                      <p className="mt-1 text-[11px] text-muted-foreground">{descMotor}</p>
+                    ) : null;
+                  })()}
                 </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold">{t("Processo Principal")}</label>
                   <select
-                    value={editingItem.config_tecnica_grafica?.processo_impressao ?? "hibrido"}
+                    data-testid="tipo-select-processo"
+                    value={
+                      editingMotorProfile.processosDisponiveis.some(
+                        (p) => p.value === editingItem.config_tecnica_grafica?.processo_impressao,
+                      )
+                        ? editingItem.config_tecnica_grafica?.processo_impressao
+                        : editingMotorProfile.processoSugerido
+                    }
                     onChange={(e) => updateCfg({ processo_impressao: e.target.value })}
                     className="h-10 w-full rounded-xl border px-3 text-sm font-semibold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
                   >
-                    <option value="hibrido">Flexível (Digital / Offset)</option>
-                    <option value="offset">Offset Plana</option>
-                    <option value="ctp">CTP / Fotolito</option>
-                    <option value="digital">Digital Laser / Jato</option>
-                    <option value="plana">Plana / Grande Formato</option>
+                    {editingMotorProfile.processosDisponiveis.map((proc) => (
+                      <option key={proc.value} value={proc.value}>
+                        {proc.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -623,7 +744,7 @@ export function TabTiposOrcamento({
                     value={editingItem.categoria}
                     onChange={(e) => setEditingItem({ ...editingItem, categoria: e.target.value })}
                     className="h-10 w-full rounded-xl border px-3 text-sm font-bold outline-hidden"
-                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
+                    style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border-strong)" }}
                   >
                     {CATEGORIAS_PRODUTO.filter((c) => c.id !== "todas").map((c) => (
                       <option key={c.id} value={c.id}>
@@ -740,39 +861,45 @@ export function TabTiposOrcamento({
                   {t("Regras Técnicas & Fiscais do Tipo")}
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold">{t("Aba / Dobra (cm)")}</label>
-                    <NumericInput
-                      min={0}
-                      step={0.5}
-                      value={editingItem.config_tecnica_grafica?.aba_padrao_cm ?? 0}
-                      onValueChange={(val) => updateCfg({ aba_padrao_cm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
-                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold">{t("Refile Padrão (mm)")}</label>
-                    <NumericInput
-                      min={0}
-                      step={0.5}
-                      value={editingItem.config_tecnica_grafica?.refile_padrao_mm ?? 0}
-                      onValueChange={(val) => updateCfg({ refile_padrao_mm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
-                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold">{t("Solda Padrão (cm)")}</label>
-                    <NumericInput
-                      min={0}
-                      step={0.5}
-                      value={editingItem.config_tecnica_grafica?.solda_padrao_cm ?? 0}
-                      onValueChange={(val) => updateCfg({ solda_padrao_cm: val })}
-                      className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
-                      style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
-                    />
-                  </div>
+                  {editingMotorProfile.mostrarAbaDobra && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold">{t("Aba / Dobra (cm)")}</label>
+                      <NumericInput
+                        min={0}
+                        step={0.5}
+                        value={editingItem.config_tecnica_grafica?.aba_padrao_cm ?? 0}
+                        onValueChange={(val) => updateCfg({ aba_padrao_cm: val })}
+                        className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                    </div>
+                  )}
+                  {editingMotorProfile.mostrarRefile && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold">{t("Refile Padrão (mm)")}</label>
+                      <NumericInput
+                        min={0}
+                        step={0.5}
+                        value={editingItem.config_tecnica_grafica?.refile_padrao_mm ?? 0}
+                        onValueChange={(val) => updateCfg({ refile_padrao_mm: val })}
+                        className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                    </div>
+                  )}
+                  {editingMotorProfile.mostrarSolda && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold">{t("Solda Padrão (cm)")}</label>
+                      <NumericInput
+                        min={0}
+                        step={0.5}
+                        value={editingItem.config_tecnica_grafica?.solda_padrao_cm ?? 0}
+                        onValueChange={(val) => updateCfg({ solda_padrao_cm: val })}
+                        className="h-8 w-full rounded-lg border px-2 text-xs font-mono outline-hidden"
+                        style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold">{t("Tipo de Nota")}</label>
                     <select
@@ -838,37 +965,49 @@ export function TabTiposOrcamento({
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-1">
-                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editingItem.config_tecnica_grafica?.exige_paginas)}
-                      onChange={(e) => updateCfg({ exige_paginas: e.target.checked })}
-                      className="h-4 w-4 accent-[var(--crm-accent)]"
-                    />
-                    <span>{t("Paginado / Cadernos (Revista/Livro)")}</span>
-                  </label>
-                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editingItem.config_tecnica_grafica?.exige_vias)}
-                      onChange={(e) => updateCfg({ exige_vias: e.target.checked })}
-                      className="h-4 w-4 accent-[var(--crm-accent)]"
-                    />
-                    <span>{t("Vias / Blocagem (Bloco/Talão)")}</span>
-                  </label>
-                  <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editingItem.config_tecnica_grafica?.trava_fibra)}
-                      onChange={(e) => updateCfg({ trava_fibra: e.target.checked })}
-                      className="h-4 w-4 accent-[var(--crm-accent)]"
-                    />
-                    <span>{t("Travar sentido da fibra")}</span>
-                  </label>
-                </div>
-                {(editingItem.config_tecnica_grafica?.exige_paginas ||
-                  editingItem.config_tecnica_grafica?.exige_vias) && (
+                {(editingMotorProfile.mostrarCheckPaginado ||
+                  editingMotorProfile.mostrarCheckVias ||
+                  editingMotorProfile.mostrarCheckTravaFibra) && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-1">
+                    {editingMotorProfile.mostrarCheckPaginado && (
+                      <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingItem.config_tecnica_grafica?.exige_paginas)}
+                          onChange={(e) => updateCfg({ exige_paginas: e.target.checked })}
+                          className="h-4 w-4 accent-[var(--crm-accent)]"
+                        />
+                        <span>{t("Paginado / Cadernos (Revista/Livro)")}</span>
+                      </label>
+                    )}
+                    {editingMotorProfile.mostrarCheckVias && (
+                      <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingItem.config_tecnica_grafica?.exige_vias)}
+                          onChange={(e) => updateCfg({ exige_vias: e.target.checked })}
+                          className="h-4 w-4 accent-[var(--crm-accent)]"
+                        />
+                        <span>{t("Vias / Blocagem (Bloco/Talão)")}</span>
+                      </label>
+                    )}
+                    {editingMotorProfile.mostrarCheckTravaFibra && (
+                      <label className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer" style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingItem.config_tecnica_grafica?.trava_fibra)}
+                          onChange={(e) => updateCfg({ trava_fibra: e.target.checked })}
+                          className="h-4 w-4 accent-[var(--crm-accent)]"
+                        />
+                        <span>{t("Travar sentido da fibra")}</span>
+                      </label>
+                    )}
+                  </div>
+                )}
+                {((editingMotorProfile.mostrarCheckPaginado &&
+                  editingItem.config_tecnica_grafica?.exige_paginas) ||
+                  (editingMotorProfile.mostrarCheckVias &&
+                    editingItem.config_tecnica_grafica?.exige_vias)) && (
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {editingItem.config_tecnica_grafica?.exige_paginas && (
                       <div>
@@ -941,15 +1080,16 @@ export function TabTiposOrcamento({
               </>
               )}
 
-              {/* PLANOS PADRÃO COM MATERIAL + GRAM./ESP. + MÁQUINA + DENSIDADE */}
+              {/* PLANOS PADRÃO + MATERIAIS MAIS USADOS + CONFIGURAÇÕES ESPECÍFICAS DO SERVIÇO */}
               {modalTab === "planos" && (
+              <div className="space-y-3">
               <div
                 className="rounded-xl border p-3.5 space-y-2.5"
                 style={{ backgroundColor: "var(--crm-surface-muted)", borderColor: "var(--crm-border)" }}
               >
                 <div className="flex items-center justify-between">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    {t("Planos Padrão (Material, Gramatura, Máquina & Densidade)")}
+                    {t("Planos Padrão (Estrutura, Material Inicial & Máquina)")}
                   </div>
                   <button
                     type="button"
@@ -959,12 +1099,19 @@ export function TabTiposOrcamento({
                         planos_padrao_json: [
                           ...prev,
                           {
-                            nome: prev.length === 0 ? "Plano 01" : `Plano ${String(prev.length + 1).padStart(2, "0")}`,
-                            aplicacao: "grafico",
-                            largura_mm: (editingItem.config_tecnica_grafica?.largura_padrao_cm ?? 10) * 10,
-                            altura_mm: (editingItem.config_tecnica_grafica?.altura_padrao_cm ?? 15) * 10,
+                            nome:
+                              prev.length === 0
+                                ? editingMotorProfile.nomePlanoPadrao
+                                : `Plano ${String(prev.length + 1).padStart(2, "0")}`,
+                            aplicacao: editingMotorProfile.aplicacaoPadrao,
+                            largura_mm:
+                              (editingItem.config_tecnica_grafica?.largura_padrao_cm ??
+                                editingMotorProfile.larguraPadraoCm) * 10,
+                            altura_mm:
+                              (editingItem.config_tecnica_grafica?.altura_padrao_cm ??
+                                editingMotorProfile.alturaPadraoCm) * 10,
                             paginas: 1,
-                            cores: "4x0",
+                            cores: editingMotorProfile.coresPadrao,
                             familia_maquina: "digital_folha",
                             familia_substrato: "papeis",
                             maquina_codigo: null,
@@ -1005,6 +1152,17 @@ export function TabTiposOrcamento({
                       : undefined) ??
                     matchedSub.group ??
                     null;
+                  const favKeysSet = new Set(
+                    editingItem.config_tecnica_grafica?.materiais_mais_usados_keys ?? [],
+                  );
+                  const orderedModalSubGroups = [
+                    ...compatibleSubstrateGroupsForModal.filter((g) => favKeysSet.has(g.profileKey)),
+                    ...compatibleSubstrateGroupsForModal.filter((g) => !favKeysSet.has(g.profileKey)),
+                    ...(activeGroup &&
+                    !compatibleSubstrateGroupsForModal.some((g) => g.profileKey === activeGroup.profileKey)
+                      ? [activeGroup]
+                      : []),
+                  ];
                   const activeMaq =
                     activeMachines.find(
                       (m) =>
@@ -1012,6 +1170,10 @@ export function TabTiposOrcamento({
                           (m.preset_origem_codigo === pl.maquina_codigo || m.id === pl.maquina_codigo)) ||
                         false,
                     ) ?? null;
+                  const modalMachineOptions =
+                    activeMaq && !compatibleMachinesForModal.some((m) => m.id === activeMaq.id)
+                      ? [activeMaq, ...compatibleMachinesForModal]
+                      : compatibleMachinesForModal;
                   const densModes = activeMaq ? getMachineDensityModes(activeMaq) : [];
 
                   return (
@@ -1021,13 +1183,14 @@ export function TabTiposOrcamento({
                       style={{ backgroundColor: "var(--crm-surface)", borderColor: "var(--crm-border)" }}
                     >
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-12">
-                        <div className="sm:col-span-4">
+                        <div className={editingMotorProfile.mostrarPaginasNoPlano ? "sm:col-span-4" : "sm:col-span-5"}>
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
                             Nome do Plano
                           </label>
                           <input
                             type="text"
                             value={pl.nome}
+                            placeholder={editingMotorProfile.nomePlanoPadrao}
                             onChange={(e) => updatePl({ nome: e.target.value })}
                             className="h-8 w-full rounded-md border px-2 text-xs font-semibold outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
@@ -1059,18 +1222,20 @@ export function TabTiposOrcamento({
                             style={{ borderColor: "var(--crm-border)" }}
                           />
                         </div>
-                        <div className="sm:col-span-1">
-                          <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
-                            Págs
-                          </label>
-                          <NumericInput
-                            min={1}
-                            value={pl.paginas ?? 1}
-                            onValueChange={(v) => updatePl({ paginas: Math.max(1, Math.round(v)) })}
-                            className="h-8 w-full rounded-md border px-1.5 text-xs font-mono outline-hidden"
-                            style={{ borderColor: "var(--crm-border)" }}
-                          />
-                        </div>
+                        {editingMotorProfile.mostrarPaginasNoPlano && (
+                          <div className="sm:col-span-1">
+                            <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
+                              {editingMotorProfile.labelPaginasNoPlano}
+                            </label>
+                            <NumericInput
+                              min={1}
+                              value={pl.paginas ?? 1}
+                              onValueChange={(v) => updatePl({ paginas: Math.max(1, Math.round(v)) })}
+                              className="h-8 w-full rounded-md border px-1.5 text-xs font-mono outline-hidden"
+                              style={{ borderColor: "var(--crm-border)" }}
+                            />
+                          </div>
+                        )}
                         <div className="sm:col-span-2">
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
                             Cores
@@ -1109,7 +1274,7 @@ export function TabTiposOrcamento({
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
-                            Material (Substrato)
+                            Material Inicial (Substrato)
                           </label>
                           <select
                             value={activeGroup?.profileKey ?? ""}
@@ -1138,10 +1303,10 @@ export function TabTiposOrcamento({
                             className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
-                            <option value="">Automático</option>
-                            {substrateProfileGroups.map((g) => (
+                            <option value="">Automático (escolher no orçamento)</option>
+                            {orderedModalSubGroups.map((g) => (
                               <option key={g.profileKey} value={g.profileKey}>
-                                {g.profileName}
+                                {favKeysSet.has(g.profileKey) ? `★ ${g.profileName}` : g.profileName}
                               </option>
                             ))}
                           </select>
@@ -1149,7 +1314,7 @@ export function TabTiposOrcamento({
 
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
-                            Gram. / Esp.
+                            {editingMotorProfile.labelEspecificacaoSubstrato}
                           </label>
                           <select
                             value={pl.substrato_codigo ?? ""}
@@ -1179,7 +1344,7 @@ export function TabTiposOrcamento({
 
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
-                            IMPRES (Máquina)
+                            Equipamento (Máquina)
                           </label>
                           <select
                             value={pl.maquina_codigo ?? ""}
@@ -1206,8 +1371,8 @@ export function TabTiposOrcamento({
                             className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
-                            <option value="">Automática</option>
-                            {activeMachines.map((m) => (
+                            <option value="">Automática (menor custo)</option>
+                            {modalMachineOptions.map((m) => (
                               <option key={m.id} value={m.preset_origem_codigo || m.id}>
                                 {m.nome}
                               </option>
@@ -1217,7 +1382,7 @@ export function TabTiposOrcamento({
 
                         <div>
                           <label className="mb-0.5 block text-[10px] font-semibold text-muted-foreground">
-                            DENS (Densidade)
+                            Modo / Densidade
                           </label>
                           <select
                             value={pl.densidade_modo_id ?? ""}
@@ -1228,7 +1393,9 @@ export function TabTiposOrcamento({
                             className="h-8 w-full rounded-md border px-1.5 text-xs outline-hidden disabled:opacity-50"
                             style={{ borderColor: "var(--crm-border)" }}
                           >
-                            <option value="">Padrão</option>
+                            <option value="">
+                              {activeMaq ? "Padrão" : "Escolha a máquina"}
+                            </option>
                             {densModes.map((dm) => (
                               <option key={dm.id} value={dm.id}>
                                 {dm.label}
@@ -1240,6 +1407,16 @@ export function TabTiposOrcamento({
                     </div>
                   );
                 })}
+              </div>
+
+              <TipoOrcamentoConfigEspecifica
+                profile={editingMotorProfile}
+                cfg={editingItem.config_tecnica_grafica ?? {}}
+                compatibleSubstrateGroups={compatibleSubstrateGroupsForModal}
+                allSubstrateGroups={substrateProfileGroups}
+                finishes={finishes}
+                onPatchCfg={(patch) => updateCfg(patch)}
+              />
               </div>
               )}
 

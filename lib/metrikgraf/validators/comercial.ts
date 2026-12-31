@@ -1,4 +1,17 @@
 import { z } from "zod";
+import {
+  AdesivoConfigSchema,
+  BannerConfigSchema,
+  BlocoCapaContracapaConfigSchema,
+  BobinaNestingConfigSchema,
+  ChapaAcmConfigSchema,
+  CorteChapaConfigSchema,
+  EditorialConfigSchema,
+  EstruturaMetalonConfigSchema,
+  FitaDuplaFaceConfigSchema,
+  LonaIlhosConfigSchema,
+  SobraAcabamentoConfigSchema,
+} from "@/lib/metrikgraf/validators/orcamentos";
 
 export const TipoPessoaEnum = z.enum(["PF", "PJ"]);
 export const GrupoClienteEnum = z.enum(["empresa", "governo", "cliente_final"]);
@@ -211,6 +224,19 @@ export const ProdutoTemplateSchema = z
     impostos_padrao_pct: z.number().finite().min(0).max(95).nullable().optional(),
     planos_padrao_json: z.array(PlanoTemplateItemSchema).default([]),
     acabamentos_comuns_json: z.array(AcabamentoReceitaCompatSchema).default([]),
+    materiais_mais_usados_keys: z.array(z.string().trim().max(160)).max(60).optional(),
+    sobra_acabamento_padrao: SobraAcabamentoConfigSchema.nullable().optional(),
+    bobina_nesting_padrao: BobinaNestingConfigSchema.nullable().optional(),
+    corte_chapa_padrao: CorteChapaConfigSchema.nullable().optional(),
+    chapa_modo_cobranca_padrao: z.enum(["auto", "fracao_m2", "chapa_inteira"]).optional(),
+    metalon_config_padrao: EstruturaMetalonConfigSchema.nullable().optional(),
+    bloco_capa_contracapa_padrao: BlocoCapaContracapaConfigSchema.nullable().optional(),
+    banner_config: BannerConfigSchema.nullable().optional(),
+    lona_ilhos_config: LonaIlhosConfigSchema.nullable().optional(),
+    adesivo_config: AdesivoConfigSchema.nullable().optional(),
+    fita_dupla_face_config: FitaDuplaFaceConfigSchema.nullable().optional(),
+    editorial_config: EditorialConfigSchema.nullable().optional(),
+    chapa_config: ChapaAcmConfigSchema.nullable().optional(),
     ncm_padrao: z.string().trim().max(16).optional(),
     cfop_padrao: z.string().trim().max(8).optional(),
     csosn_cst_padrao: z.string().trim().max(8).optional(),

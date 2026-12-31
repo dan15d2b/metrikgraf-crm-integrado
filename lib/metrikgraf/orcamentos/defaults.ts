@@ -667,111 +667,139 @@ export function createOrcamentoItemFromProduto(
       ? Math.max(4, produto?.paginas_por_caderno ?? 16)
       : undefined,
     cores: prefillMedidaEMaquina ? (planoTpl?.cores || "4x4") : "",
-    sobraAcabamentoConfig: isBanner
-      ? {
-          enabled: true,
-          modo: "cima_baixo",
-          valorCm: 12,
-          ladoUnico: "cima",
-          cimaCm: 12,
-          baixoCm: 12,
-          esquerdaCm: 0,
-          direitaCm: 0,
-        }
-      : isLonaIlhos
+    sobraAcabamentoConfig: produto?.sobra_acabamento_padrao
+      ? { ...produto.sobra_acabamento_padrao }
+      : isBanner
         ? {
             enabled: true,
-            modo: "todos_4",
-            valorCm: 5,
+            tipoSobra: "bolsa",
+            modo: "cima_baixo",
+            valorCm: 12,
             ladoUnico: "cima",
-            cimaCm: 5,
-            baixoCm: 5,
-            esquerdaCm: 5,
-            direitaCm: 5,
+            cimaCm: 12,
+            baixoCm: 12,
+            esquerdaCm: 0,
+            direitaCm: 0,
+          }
+        : isLonaIlhos
+          ? {
+              enabled: true,
+              tipoSobra: "bainha",
+              modo: "todos_4",
+              valorCm: 5,
+              ladoUnico: "cima",
+              cimaCm: 5,
+              baixoCm: 5,
+              esquerdaCm: 5,
+              direitaCm: 5,
+            }
+          : undefined,
+    bobinaNestingConfig: produto?.bobina_nesting_padrao
+      ? { ...produto.bobina_nesting_padrao }
+      : undefined,
+    corteChapaConfig: produto?.corte_chapa_padrao
+      ? { ...produto.corte_chapa_padrao }
+      : undefined,
+    chapaModoCobranca: produto?.chapa_modo_cobranca_padrao ?? undefined,
+    blocoCapaContracapaConfig: produto?.bloco_capa_contracapa_padrao
+      ? { ...produto.bloco_capa_contracapa_padrao }
+      : undefined,
+    bannerConfig: produto?.banner_config
+      ? { ...produto.banner_config }
+      : isBanner
+        ? {
+            enabled: false,
+            tipoBolsa: "cima_baixo",
+            sobraBolsaCm: 12,
+            incluirBastao: true,
+            tipoBastao: "madeira",
+            custoBastaoMetro: 1.2,
+            incluirCordao: true,
+            custoCordaoMetro: 0.4,
+            incluirPonteiras: true,
+            custoPonteiraPar: 0.8,
           }
         : undefined,
-    bannerConfig: isBanner
-      ? {
-          enabled: false,
-          tipoBolsa: "cima_baixo",
-          sobraBolsaCm: 12,
-          incluirBastao: true,
-          tipoBastao: "madeira",
-          custoBastaoMetro: 1.2,
-          incluirCordao: true,
-          custoCordaoMetro: 0.4,
-          incluirPonteiras: true,
-          custoPonteiraPar: 0.8,
-        }
+    lonaIlhosConfig: produto?.lona_ilhos_config
+      ? { ...produto.lona_ilhos_config }
+      : isLonaIlhos
+        ? {
+            enabled: false,
+            reforcoBainha: true,
+            sobraBainhaCm: 5,
+            modoIlhos: "espacamento",
+            espacamentoCm: 30,
+            quantidadeManual: 4,
+            custoIlhosUnitario: 0.08,
+            incluirCordaoReforco: true,
+            custoCordaoMetro: 0.4,
+            incluirAbracadeiras: false,
+            custoAbracadeiraUnitario: 0.15,
+          }
+        : undefined,
+    adesivoConfig: produto?.adesivo_config
+      ? { ...produto.adesivo_config }
+      : isAdesivo
+        ? {
+            enabled: false,
+            tipoCorte: "meio_corte_digital",
+            laminacao: "sem_laminacao",
+            custoLaminacaoM2: 8.5,
+            depilacaoManual: false,
+            custoDepilacaoM2: 6.0,
+            mascaraTransferencia: false,
+            custoMascaraM2: 9.0,
+            instalacaoLocal: false,
+            custoInstalacaoM2: 25.0,
+          }
+        : undefined,
+    fitaDuplaFaceConfig: produto?.fita_dupla_face_config
+      ? { ...produto.fita_dupla_face_config }
       : undefined,
-    lonaIlhosConfig: isLonaIlhos
-      ? {
-          enabled: false,
-          reforcoBainha: true,
-          sobraBainhaCm: 5,
-          modoIlhos: "espacamento",
-          espacamentoCm: 30,
-          quantidadeManual: 4,
-          custoIlhosUnitario: 0.08,
-          incluirCordaoReforco: true,
-          custoCordaoMetro: 0.4,
-          incluirAbracadeiras: false,
-          custoAbracadeiraUnitario: 0.15,
-        }
-      : undefined,
-    adesivoConfig: isAdesivo
-      ? {
-          enabled: false,
-          tipoCorte: "meio_corte_digital",
-          laminacao: "sem_laminacao",
-          custoLaminacaoM2: 8.5,
-          depilacaoManual: false,
-          custoDepilacaoM2: 6.0,
-          mascaraTransferencia: false,
-          custoMascaraM2: 9.0,
-          instalacaoLocal: false,
-          custoInstalacaoM2: 25.0,
-        }
-      : undefined,
-    editorialConfig: isEditorial
-      ? {
-          enabled: false,
-          tipoPublicacao: "livro",
-          paginasMiolo: 80,
-          papelMioloNome: "Papel Sulfite/Offset 75g",
-          espessuraFolhaMm: 0.095,
-          orelhasQtd: "2",
-          larguraOrelhaCm: 7,
-          tipoEncadernacao: "lombada_quadrada",
-          laminacaoCapa: "bopp_fosco",
-          vernizUvLocalizado: false,
-          refileTrilateral: true,
-          numDobras: 1,
-          exigeVinco: false,
-        }
-      : undefined,
-    chapaConfig: isChapa
-      ? {
-          tipoServico: isAcm ? "bandeja_acm" : "chapa_plana",
-          fatiamentoModo: "automatico",
-          colunasManuais: 1,
-          linhasManuais: 1,
-          dobraUniforme: true,
-          dobraSuperiorCm: isAcm ? 3.5 : 0,
-          dobraInferiorCm: isAcm ? 3.5 : 0,
-          dobraEsquerdaCm: isAcm ? 3.5 : 0,
-          dobraDireitaCm: isAcm ? 3.5 : 0,
-          retornoDobraCm: 0,
-          juntaDilatacaoCm: isAcm ? 1 : 0,
-          profundidadeTotemCm: 25,
-          facesTotem: 2,
-          diametroFresaMm: 6,
-          distanciaEntrePecasMm: 10,
-          margemBordaChapaMm: 15,
-        }
-      : undefined,
-    metalonConfig:
-      isAcm || planoTpl?.aplicacao === "fachada"
+    editorialConfig: produto?.editorial_config
+      ? { ...produto.editorial_config }
+      : isEditorial
+        ? {
+            enabled: false,
+            tipoPublicacao: "livro",
+            paginasMiolo: 80,
+            papelMioloNome: "Papel Sulfite/Offset 75g",
+            espessuraFolhaMm: 0.095,
+            orelhasQtd: "2",
+            larguraOrelhaCm: 7,
+            tipoEncadernacao: "lombada_quadrada",
+            laminacaoCapa: "bopp_fosco",
+            vernizUvLocalizado: false,
+            refileTrilateral: true,
+            numDobras: 1,
+            exigeVinco: false,
+          }
+        : undefined,
+    chapaConfig: produto?.chapa_config
+      ? { ...produto.chapa_config }
+      : isChapa
+        ? {
+            tipoServico: isAcm ? "bandeja_acm" : "chapa_plana",
+            fatiamentoModo: "automatico",
+            colunasManuais: 1,
+            linhasManuais: 1,
+            dobraUniforme: true,
+            dobraSuperiorCm: isAcm ? 3.5 : 0,
+            dobraInferiorCm: isAcm ? 3.5 : 0,
+            dobraEsquerdaCm: isAcm ? 3.5 : 0,
+            dobraDireitaCm: isAcm ? 3.5 : 0,
+            retornoDobraCm: 0,
+            juntaDilatacaoCm: isAcm ? 1 : 0,
+            profundidadeTotemCm: 25,
+            facesTotem: 2,
+            diametroFresaMm: 6,
+            distanciaEntrePecasMm: 10,
+            margemBordaChapaMm: 15,
+          }
+        : undefined,
+    metalonConfig: produto?.metalon_config_padrao
+      ? { ...produto.metalon_config_padrao }
+      : isAcm || planoTpl?.aplicacao === "fachada"
         ? {
             enabled: planoTpl?.aplicacao === "fachada",
             perfilLarguraMm: 25,

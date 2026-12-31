@@ -643,6 +643,59 @@ export function mapCatalogProductRowToTemplate(
       typeof cfg.impostos_padrao_pct === "number" ? cfg.impostos_padrao_pct : null,
     planos_padrao_json: planos,
     acabamentos_comuns_json: acabamentos,
+    materiais_mais_usados_keys: Array.isArray(cfg.materiais_mais_usados_keys)
+      ? (cfg.materiais_mais_usados_keys as unknown[]).map(String).filter(Boolean)
+      : undefined,
+    sobra_acabamento_padrao:
+      cfg.sobra_acabamento_padrao && typeof cfg.sobra_acabamento_padrao === "object"
+        ? (cfg.sobra_acabamento_padrao as ProdutoTemplateRecord["sobra_acabamento_padrao"])
+        : undefined,
+    bobina_nesting_padrao:
+      cfg.bobina_nesting_padrao && typeof cfg.bobina_nesting_padrao === "object"
+        ? (cfg.bobina_nesting_padrao as ProdutoTemplateRecord["bobina_nesting_padrao"])
+        : undefined,
+    corte_chapa_padrao:
+      cfg.corte_chapa_padrao && typeof cfg.corte_chapa_padrao === "object"
+        ? (cfg.corte_chapa_padrao as ProdutoTemplateRecord["corte_chapa_padrao"])
+        : undefined,
+    chapa_modo_cobranca_padrao:
+      cfg.chapa_modo_cobranca_padrao === "auto" ||
+      cfg.chapa_modo_cobranca_padrao === "fracao_m2" ||
+      cfg.chapa_modo_cobranca_padrao === "chapa_inteira"
+        ? cfg.chapa_modo_cobranca_padrao
+        : undefined,
+    metalon_config_padrao:
+      cfg.metalon_config_padrao && typeof cfg.metalon_config_padrao === "object"
+        ? (cfg.metalon_config_padrao as ProdutoTemplateRecord["metalon_config_padrao"])
+        : undefined,
+    bloco_capa_contracapa_padrao:
+      cfg.bloco_capa_contracapa_padrao && typeof cfg.bloco_capa_contracapa_padrao === "object"
+        ? (cfg.bloco_capa_contracapa_padrao as ProdutoTemplateRecord["bloco_capa_contracapa_padrao"])
+        : undefined,
+    banner_config:
+      cfg.banner_config && typeof cfg.banner_config === "object"
+        ? (cfg.banner_config as ProdutoTemplateRecord["banner_config"])
+        : undefined,
+    lona_ilhos_config:
+      cfg.lona_ilhos_config && typeof cfg.lona_ilhos_config === "object"
+        ? (cfg.lona_ilhos_config as ProdutoTemplateRecord["lona_ilhos_config"])
+        : undefined,
+    adesivo_config:
+      cfg.adesivo_config && typeof cfg.adesivo_config === "object"
+        ? (cfg.adesivo_config as ProdutoTemplateRecord["adesivo_config"])
+        : undefined,
+    fita_dupla_face_config:
+      cfg.fita_dupla_face_config && typeof cfg.fita_dupla_face_config === "object"
+        ? (cfg.fita_dupla_face_config as ProdutoTemplateRecord["fita_dupla_face_config"])
+        : undefined,
+    editorial_config:
+      cfg.editorial_config && typeof cfg.editorial_config === "object"
+        ? (cfg.editorial_config as ProdutoTemplateRecord["editorial_config"])
+        : undefined,
+    chapa_config:
+      cfg.chapa_config && typeof cfg.chapa_config === "object"
+        ? (cfg.chapa_config as ProdutoTemplateRecord["chapa_config"])
+        : undefined,
     ge4_codigo: cfg.ge4_codigo ? String(cfg.ge4_codigo) : null,
     ge4_sigla: cfg.ge4_sigla ? String(cfg.ge4_sigla) : null,
     ge4_sangr: cfg.ge4_sangr ? String(cfg.ge4_sangr) : null,

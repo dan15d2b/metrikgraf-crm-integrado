@@ -52,6 +52,7 @@ export const ChapaAcmConfigSchema = z.object({
   espessuraAcmMm: z.number().finite().min(1).max(20).optional(),
   folgaEncaixeMm: z.number().finite().min(0).max(30).optional(),
 });
+export type ChapaAcmConfig = z.infer<typeof ChapaAcmConfigSchema>;
 
 export const BannerConfigSchema = z.object({
   enabled: z.boolean().default(false),
@@ -133,6 +134,7 @@ export const EstruturaMetalonConfigSchema = z.object({
   pesoPorMetroKg: z.number().finite().min(0).default(1.03),
   recuoPerimetralCm: z.number().finite().min(0).max(100).optional().default(0),
 });
+export type EstruturaMetalonConfig = z.infer<typeof EstruturaMetalonConfigSchema>;
 
 export const SobraAcabamentoConfigSchema = z.object({
   enabled: z.boolean().default(false),

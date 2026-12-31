@@ -68,6 +68,10 @@ import type {
   SubstrateRecord,
 } from "@/lib/metrikgraf/cadastros/defaults";
 import {
+  filtrarSubstratosCompativeis,
+  resolverMotorOrcamento,
+} from "@/lib/metrikgraf/orcamentos/compatibilidade";
+import {
   buildSubstrateProfileGroups,
   findProfileForSubstrateCode,
   inferSubstrateSpec,
@@ -1457,17 +1461,51 @@ export function OrcamentoEditorView({
     return base;
   }, [tiposOrcamento]);
 
-  const substrateProfileOptions = useMemo(
-    () =>
-      substrateProfileGroups.map((g) => ({
+  const substrateProfileOptions = useMemo(() => {
+    const favKeys = activeTipo?.materiais_mais_usados_keys ?? [];
+    const favSet = new Set(favKeys);
+
+    // Quando há Tipo de Orçamento selecionado, coloca "Mais usados" no topo e os demais compatíveis logo abaixo
+    let baseGroups = substrateProfileGroups;
+    if (activeTipo) {
+      const regra = resolverMotorOrcamento({
+        motorExplicito: activeTipo.motor_calculo ?? null,
+        categoria: activeTipo.categoria ?? null,
+        nomeProduto: activeTipo.nome ?? null,
+      });
+      const compatSubs = filtrarSubstratosCompativeis(activeSubstrates, regra);
+      const compatKeys = new Set(buildSubstrateProfileGroups(compatSubs).map((g) => g.profileKey));
+      const selectedPlanKeys = new Set(
+        (activeItem?.planos ?? [])
+          .map((p) => p.substratoPerfilKey)
+          .filter((k): k is string => Boolean(k)),
+      );
+      const filtered = substrateProfileGroups.filter(
+        (g) => favSet.has(g.profileKey) || compatKeys.has(g.profileKey) || selectedPlanKeys.has(g.profileKey),
+      );
+      if (filtered.length > 0) baseGroups = filtered;
+    }
+
+    const favoritos = baseGroups.filter((g) => favSet.has(g.profileKey));
+    const demais = baseGroups.filter((g) => !favSet.has(g.profileKey));
+
+    return [
+      ...favoritos.map((g) => ({
+        value: g.profileKey,
+        label: g.profileName,
+        group: "★ Mais usados neste serviço",
+        rightText: `${g.candidates.length} ${g.candidates.length === 1 ? "medida" : "medidas"}`,
+        searchText: `mais usados favorito ${g.profileName} ${g.categoria} ${g.especificacoes.join(" ")}`,
+      })),
+      ...demais.map((g) => ({
         value: g.profileKey,
         label: g.profileName,
         group: g.categoria,
         rightText: `${g.candidates.length} ${g.candidates.length === 1 ? "medida" : "medidas"}`,
         searchText: `${g.profileName} ${g.categoria} ${g.especificacoes.join(" ")}`,
       })),
-    [substrateProfileGroups],
-  );
+    ];
+  }, [substrateProfileGroups, activeTipo, activeSubstrates, activeItem?.planos]);
 
   if (!activeItem || !activePlano) {
     return (
